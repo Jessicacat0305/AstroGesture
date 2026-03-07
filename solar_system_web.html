@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Realistic Interactive Solar System</title>
+    <title>AstroGesture: Realistic Solar System</title>
     <style>
         body { margin: 0; overflow: hidden; background-color: #000; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
         #video_container { position: absolute; bottom: 20px; right: 20px; width: 280px; height: 210px; border: 3px solid #00ff88; border-radius: 15px; overflow: hidden; z-index: 100; box-shadow: 0 0 20px rgba(0, 255, 136, 0.4); background: #000; }
@@ -24,8 +24,8 @@
     </style>
 </head>
 <body>
-    <div id="status">👍 Thumbs Up to Enter Selection Mode</div>
-    <div id="selection_hint">✊ Make a Fist to Exit</div>
+    <div id="status">👍🏻 Thumbs Up to Enter Selection Mode</div>
+    <div id="selection_hint">✋🏻 Open Palm to Exit</div>
     <div id="info_panel">
         <h2 id="planet_name">Planet</h2>
         <p id="planet_desc">Information about the planet will appear here.</p>
@@ -89,7 +89,6 @@
             mesh.name = data.name; mesh.userData = data;
             const orbit = new THREE.Object3D(); scene.add(orbit); orbit.add(mesh); mesh.position.x = data.dist;
             
-            // ORBITAL PATH - Thicker and Brighter
             const pathGeo = new THREE.RingGeometry(data.dist - 2, data.dist + 2, 128);
             const pathMat = new THREE.MeshBasicMaterial({ color: 0x00ff88, side: THREE.DoubleSide, transparent: true, opacity: 0.2 });
             const path = new THREE.Mesh(pathGeo, pathMat);
@@ -110,7 +109,7 @@
         function updateUI() {
             if (!isSelectionMode) {
                 leftArrow.style.display = "none"; rightArrow.style.display = "none"; infoPanel.style.display = "none"; selectionHint.style.display = "none"; 
-                return;
+                status.innerHTML = "👍 Thumbs Up to Enter Selection Mode"; return;
             }
             leftArrow.style.display = "block"; rightArrow.style.display = "block"; infoPanel.style.display = "block"; selectionHint.style.display = "block";
             const pData = planets[currentIdx].mesh.userData;
@@ -122,6 +121,7 @@
             document.getElementById("prev_name").innerText = planets[prevIdx].mesh.name;
             document.getElementById("next_name").innerText = planets[nextIdx].mesh.name;
             targetPlanet = planets[currentIdx]; targetDistance = targetPlanet.mesh.userData.size * 3.5;
+            status.innerHTML = "Selection Mode: Swipe to Cycle | Open Palm to Exit";
         }
 
         document.getElementById('reset_btn').addEventListener('click', () => { isSelectionMode = false; targetPlanet = null; updateUI(); });
@@ -144,7 +144,7 @@
             });
         }
 
-        let cameraAngleY = 0, cameraAngleX = 0.3, prevHandPos = null, gestureTimer = 0, swipeDebounce = 0, prevPinchDist = null;
+        let cameraAngleY = 0, cameraAngleX = 0.3, prevHandPos = null, gestureTimer = 0, exitTimer = 0, swipeDebounce = 0, prevPinchDist = null;
         const dist = (p1, p2) => Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
 
         async function predictWebcam() {
@@ -154,18 +154,28 @@
                 canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
                 if (results.landmarks && results.landmarks.length > 0) {
                     const lms = results.landmarks[0], palm = lms[9];
-                    const thumbTip = lms[4], thumbIP = lms[3], indexTip = lms[8], middleTip = lms[12];
+                    const thumbTip = lms[4], thumbIP = lms[3], indexTip = lms[8], middleTip = lms[12], ringTip = lms[16], pinkyTip = lms[20];
                     
                     const isThumbsUp = thumbTip.y < thumbIP.y - 0.05 && dist(indexTip, palm) < 0.1;
-                    const isFist = dist(indexTip, palm) < 0.08 && dist(middleTip, palm) < 0.08;
+                    
+                    // STRICT PALM OPEN: All 4 fingers must be significantly far from palm
+                    const isPalmOpen = dist(indexTip, palm) > 0.15 && 
+                                     dist(middleTip, palm) > 0.15 && 
+                                     dist(ringTip, palm) > 0.15 && 
+                                     dist(pinkyTip, palm) > 0.15;
+                    
                     const pDist = dist(thumbTip, indexTip);
 
-                    canvasCtx.fillStyle = isThumbsUp ? "#00ff88" : (isFist ? "#ff4400" : "#ffffff");
+                    canvasCtx.fillStyle = isThumbsUp ? "#00ff88" : (isPalmOpen && isSelectionMode ? "#ff4400" : "#ffffff");
                     lms.forEach(p => { canvasCtx.beginPath(); canvasCtx.arc(p.x * canvasElement.width, p.y * canvasElement.height, 4, 0, 2 * Math.PI); canvasCtx.fill(); });
 
-                    if (isThumbsUp) { if (++gestureTimer > 30 && !isSelectionMode) { isSelectionMode = true; updateUI(); } }
-                    else if (isFist && isSelectionMode) { isSelectionMode = false; targetPlanet = null; updateUI(); }
-                    else { gestureTimer = 0; }
+                    if (isThumbsUp) { 
+                        gestureTimer++; exitTimer = 0;
+                        if (gestureTimer > 30 && !isSelectionMode) { isSelectionMode = true; updateUI(); }
+                    } else if (isPalmOpen && isSelectionMode) {
+                        exitTimer++; gestureTimer = 0;
+                        if (exitTimer > 30) { isSelectionMode = false; targetPlanet = null; updateUI(); exitTimer = 0; }
+                    } else { gestureTimer = 0; exitTimer = 0; }
 
                     if (isSelectionMode) {
                         if (swipeDebounce > 0) swipeDebounce--;
@@ -182,12 +192,10 @@
                             cameraAngleX += (palm.y - prevHandPos.y) * 1.5;
                             cameraAngleX = Math.max(-1.5, Math.min(cameraAngleX, 1.5));
                         }
-                        // PINCH ZOOM
                         if (prevPinchDist !== null) {
                             const delta = pDist - prevPinchDist;
                             if (Math.abs(delta) > 0.005) {
-                                freeZoom -= delta * 4000;
-                                freeZoom = Math.max(300, Math.min(freeZoom, 5000));
+                                freeZoom -= delta * 4000; freeZoom = Math.max(300, Math.min(freeZoom, 5000));
                             }
                         }
                         prevPinchDist = pDist;
