@@ -1,25 +1,53 @@
 <!DOCTYPE html>
 <html>
 <head>
+    <meta charset="UTF-8">
     <title>AstroGesture: Realistic Solar System</title>
     <style>
+        :root { --accent: #00ff88; --accent-dim: rgba(0, 255, 136, 0.4); }
         body { margin: 0; overflow: hidden; background-color: #000; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-        #video_container { position: absolute; bottom: 20px; right: 20px; width: 280px; height: 210px; border: 3px solid #00ff88; border-radius: 15px; overflow: hidden; z-index: 100; box-shadow: 0 0 20px rgba(0, 255, 136, 0.4); background: #000; }
+
+        #video_container { position: absolute; bottom: 20px; right: 20px; width: 280px; height: 210px; border: 2px solid var(--accent); border-radius: 16px; overflow: hidden; z-index: 100; box-shadow: 0 0 25px var(--accent-dim); background: #000; }
         #webcam { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
         #hand_canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: scaleX(-1); }
-        #status { position: absolute; top: 20px; left: 20px; color: #fff; background: rgba(0,0,0,0.8); padding: 15px 25px; border-radius: 30px; pointer-events: none; border: 1px solid #00ff88; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; font-size: 14px; }
-        #info_panel { position: absolute; top: 80px; left: 20px; width: 300px; padding: 25px; background: rgba(0, 20, 40, 0.85); color: #fff; border: 2px solid #00ff88; border-radius: 20px; display: none; z-index: 102; backdrop-filter: blur(10px); box-shadow: 0 0 30px rgba(0, 255, 136, 0.2); }
-        #info_panel h2 { margin-top: 0; color: #00ff88; text-transform: uppercase; letter-spacing: 2px; }
-        #info_panel p { line-height: 1.6; font-size: 15px; margin: 10px 0; }
-        .stat { font-weight: bold; color: #00ff88; }
-        #selection_hint { position: absolute; bottom: 80px; left: 20px; color: #00ff88; font-weight: bold; text-transform: uppercase; background: rgba(0,0,0,0.7); padding: 10px 20px; border-radius: 20px; border: 1px solid #00ff88; display: none; z-index: 101; font-size: 12px; letter-spacing: 1px; }
-        .nav_arrow { position: absolute; top: 50%; transform: translateY(-50%); padding: 20px; color: #00ff88; font-weight: bold; background: rgba(0,0,0,0.6); border: 2px solid #00ff88; border-radius: 15px; cursor: pointer; display: none; z-index: 105; transition: 0.3s; text-transform: uppercase; }
+
+        #status { position: absolute; top: 20px; left: 20px; color: #fff; background: rgba(5, 12, 22, 0.7); padding: 14px 26px; border-radius: 30px; pointer-events: none; border: 1px solid var(--accent-dim); font-weight: 600; text-transform: uppercase; letter-spacing: 1.5px; font-size: 13px; backdrop-filter: blur(8px); box-shadow: 0 0 20px rgba(0,255,136,0.15); }
+
+        /* Holographic info panel */
+        #info_panel { position: absolute; top: 80px; left: 20px; width: 300px; padding: 26px; color: #eafff5; border-radius: 18px; z-index: 102; backdrop-filter: blur(14px);
+            background: linear-gradient(160deg, rgba(0, 30, 45, 0.78), rgba(0, 12, 24, 0.78));
+            border: 1px solid var(--accent); box-shadow: 0 0 40px rgba(0,255,136,0.18), inset 0 0 30px rgba(0,255,136,0.05);
+            opacity: 0; transform: translateX(-30px); pointer-events: none; transition: opacity .45s ease, transform .45s cubic-bezier(.2,.9,.3,1); overflow: hidden; }
+        #info_panel.show { opacity: 1; transform: translateX(0); }
+        #info_panel::before { content: ''; position: absolute; top: 0; left: -100%; width: 100%; height: 100%; background: linear-gradient(90deg, transparent, rgba(0,255,136,0.08), transparent); animation: scan 4s linear infinite; }
+        @keyframes scan { to { left: 100%; } }
+        #info_panel h2 { margin: 0 0 14px; color: var(--accent); text-transform: uppercase; letter-spacing: 3px; font-size: 22px; text-shadow: 0 0 12px var(--accent-dim); }
+        #info_panel p { line-height: 1.55; font-size: 14px; margin: 8px 0; }
+        .stat { font-weight: 700; color: var(--accent); }
+        .bar { height: 4px; border-radius: 4px; margin: 16px 0 4px; background: linear-gradient(90deg, var(--accent), transparent); opacity: .6; }
+
+        #selection_hint { position: absolute; bottom: 80px; left: 20px; color: var(--accent); font-weight: 600; text-transform: uppercase; background: rgba(5,12,22,0.7); padding: 10px 20px; border-radius: 20px; border: 1px solid var(--accent-dim); display: none; z-index: 101; font-size: 12px; letter-spacing: 1.5px; backdrop-filter: blur(8px); }
+
+        .nav_arrow { position: absolute; top: 50%; transform: translateY(-50%); padding: 18px 22px; color: var(--accent); font-weight: 700; background: rgba(5,12,22,0.6); border: 1px solid var(--accent-dim); border-radius: 14px; cursor: pointer; display: none; z-index: 105; transition: .3s; text-transform: uppercase; backdrop-filter: blur(8px); letter-spacing: 1px; }
         #left_arrow { left: 340px; }
         #right_arrow { right: 20px; }
-        .nav_arrow:hover { background: rgba(0,255,136,0.2); transform: translateY(-50%) scale(1.1); }
-        .planet_name_label { display: block; font-size: 12px; color: #fff; margin-top: 5px; text-align: center; }
-        #reset_btn { position: absolute; bottom: 20px; left: 20px; z-index: 101; background: #00ff88; color: #000; border: none; padding: 12px 24px; border-radius: 30px; cursor: pointer; font-weight: bold; text-transform: uppercase; transition: transform 0.2s; }
-        #reset_btn:hover { transform: scale(1.1); background: #00cc6e; }
+        .nav_arrow:hover { background: rgba(0,255,136,0.18); border-color: var(--accent); transform: translateY(-50%) scale(1.08); box-shadow: 0 0 25px var(--accent-dim); }
+        .planet_name_label { display: block; font-size: 11px; color: #fff; margin-top: 5px; text-align: center; opacity: .8; }
+
+        #reset_btn { position: absolute; bottom: 20px; left: 20px; z-index: 101; background: var(--accent); color: #001a10; border: none; padding: 12px 24px; border-radius: 30px; cursor: pointer; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; transition: transform .2s, box-shadow .2s; box-shadow: 0 0 20px var(--accent-dim); }
+        #reset_btn:hover { transform: scale(1.08); box-shadow: 0 0 35px var(--accent); }
+
+        /* Lock-on reticle */
+        #reticle { position: absolute; width: 130px; height: 130px; margin: -65px 0 0 -65px; z-index: 90; display: none; pointer-events: none; }
+        #reticle .ring { position: absolute; inset: 0; border-radius: 50%; border: 1.5px dashed var(--accent); opacity: .85; animation: spin 8s linear infinite; box-shadow: 0 0 18px var(--accent-dim), inset 0 0 18px var(--accent-dim); }
+        #reticle .ring.inner { inset: 22px; border-style: solid; border-width: 1px; opacity: .5; animation: spin 5s linear infinite reverse; }
+        #reticle .tick { position: absolute; width: 14px; height: 14px; border: 2px solid var(--accent); box-shadow: 0 0 8px var(--accent); }
+        #reticle .tl { top: -2px; left: -2px; border-right: none; border-bottom: none; }
+        #reticle .tr { top: -2px; right: -2px; border-left: none; border-bottom: none; }
+        #reticle .bl { bottom: -2px; left: -2px; border-right: none; border-top: none; }
+        #reticle .br { bottom: -2px; right: -2px; border-left: none; border-top: none; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
         canvas { display: block; }
     </style>
 </head>
@@ -29,9 +57,11 @@
     <div id="info_panel">
         <h2 id="planet_name">Planet</h2>
         <p id="planet_desc">Information about the planet will appear here.</p>
+        <div class="bar"></div>
         <p>Distance from Sun: <span id="planet_dist" class="stat">0</span> million km</p>
         <p>Planet Type: <span id="planet_type" class="stat">Terrestrial</span></p>
     </div>
+    <div id="reticle"><div class="ring"></div><div class="ring inner"></div><div class="tick tl"></div><div class="tick tr"></div><div class="tick bl"></div><div class="tick br"></div></div>
     <div id="left_arrow" class="nav_arrow"><span id="prev_planet">◄ PREV</span><span id="prev_name" class="planet_name_label"></span></div>
     <div id="right_arrow" class="nav_arrow"><span id="next_planet">NEXT ►</span><span id="next_name" class="planet_name_label"></span></div>
     <div id="video_container"><video id="webcam" autoplay playsinline></video><canvas id="hand_canvas"></canvas></div>
@@ -42,14 +72,23 @@
     <script type="module">
         import * as THREE from 'three';
         import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 20000);
         const renderer = new THREE.WebGLRenderer({ antialias: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.setPixelRatio(window.devicePixelRatio);
-        renderer.outputColorSpace = THREE.SRGBColorSpace; 
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.NoToneMapping;   // ACES was hue-shifting the bright additive glow toward green
         document.body.appendChild(renderer.domElement);
+
+        // Filmic tone mapping output (bloom removed — it scattered green orbit-line colour as speckle across the Sun's glow)
+        const composer = new EffectComposer(renderer);
+        composer.addPass(new RenderPass(scene, camera));
+        composer.addPass(new OutputPass());
 
         const controls = new OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
@@ -58,8 +97,27 @@
 
         const textureLoader = new THREE.TextureLoader();
         const skyGeo = new THREE.SphereGeometry(8000, 64, 64);
-        const skyMat = new THREE.MeshBasicMaterial({ map: textureLoader.load('./textures/stars_milky_way.jpg'), side: THREE.BackSide });
+        const skyMat = new THREE.MeshBasicMaterial({ map: textureLoader.load('./textures/stars_milky_way.jpg'), side: THREE.BackSide, color: 0x556070 });
         scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+        // Reusable radial-gradient glow sprite texture (for sun corona + comet head)
+        function makeGlowTexture(inner = '255,230,160', mid = '255,150,40') {
+            const c = document.createElement('canvas'); c.width = c.height = 256;
+            const ctx = c.getContext('2d');
+            // Opaque, fading to BLACK (not transparent). For additive blending black adds nothing,
+            // so the glow looks identical — but there's no semi-transparent alpha for Safari/WebKit to
+            // premultiply differently than Chrome (that mismatch was leaking green into the additive blend).
+            ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 256, 256);
+            const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+            g.addColorStop(0.0, `rgb(${inner})`);
+            g.addColorStop(0.25, `rgb(${mid})`);
+            g.addColorStop(0.55, `rgb(${mid.split(',').map(v => Math.round(v * 0.22)).join(',')})`);
+            g.addColorStop(1.0, 'rgb(0,0,0)');
+            ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
+            const tex = new THREE.CanvasTexture(c);
+            tex.premultiplyAlpha = false;
+            return tex;
+        }
 
         const sunGeometry = new THREE.SphereGeometry(100, 64, 64);
         const sunMaterial = new THREE.MeshBasicMaterial({ map: textureLoader.load('./textures/sun.jpg') });
@@ -67,51 +125,165 @@
         sun.name = "Sun";
         scene.add(sun);
 
-        const sunLight = new THREE.PointLight(0xffffff, 3, 0, 0); 
+        // Layered additive corona around the sun
+        // Layered additive corona around the sun
+        const corona = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+        corona.scale.set(700, 700, 1); sun.add(corona);
+        const coronaOuter = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTexture('255,200,120', '255,90,20'), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.6 }));
+        coronaOuter.scale.set(1100, 1100, 1); sun.add(coronaOuter);
+
+        const sunLight = new THREE.PointLight(0xffffff, 3, 0, 0);
         scene.add(sunLight);
         scene.add(new THREE.AmbientLight(0x444444));
 
-        const planets = [];
+        // (Background stars come from the Milky Way skybox; no separate particle starfield — it speckled the Sun's glow)
+
+        // Atmospheric rim-glow shell builder (classic Fresnel halo)
+        function makeAtmosphere(size, color) {
+            return new THREE.Mesh(
+                new THREE.SphereGeometry(size * 1.18, 48, 48),
+                new THREE.ShaderMaterial({
+                    uniforms: { glowColor: { value: new THREE.Color(color) } },
+                    vertexShader: `varying float intensity;
+                        void main(){ vec3 vNormal = normalize(normalMatrix * normal);
+                        intensity = pow(0.72 - dot(vNormal, vec3(0.0,0.0,1.0)), 3.5);
+                        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+                    fragmentShader: `uniform vec3 glowColor; varying float intensity;
+                        void main(){ gl_FragColor = vec4(glowColor, 1.0) * clamp(intensity, 0.0, 1.0); }`,
+                    side: THREE.BackSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false
+                })
+            );
+        }
+
+        const planets = [], moons = []; let earthClouds = null;
         const planetData = [
-            { name: "Mercury", dist: 300, size: 15, speed: 0.047, tex: './textures/mercury.jpg', type: "Terrestrial", desc: "Smallest planet, closest to the Sun." },
-            { name: "Venus", dist: 450, size: 25, speed: 0.035, tex: './textures/venus.jpg', type: "Terrestrial", desc: "Venus is the hottest planet in our solar system." },
-            { name: "Earth", dist: 650, size: 28, speed: 0.029, tex: './textures/earth.jpg', type: "Terrestrial", desc: "Our home planet, the only known world with life." },
-            { name: "Mars", dist: 850, size: 20, speed: 0.024, tex: './textures/mars.jpg', type: "Terrestrial", desc: "The red planet." },
-            { name: "Jupiter", dist: 1200, size: 65, speed: 0.013, tex: './textures/jupiter.jpg', type: "Gas Giant", desc: "Largest gas giant." },
-            { name: "Saturn", dist: 1600, size: 58, speed: 0.009, tex: './textures/saturn.jpg', hasRings: true, ringTex: './textures/saturn_ring.png', type: "Gas Giant", desc: "Unique ring system." },
-            { name: "Uranus", dist: 2000, size: 42, speed: 0.006, tex: './textures/uranus.jpg', type: "Ice Giant", desc: "Rotates on its side." },
-            { name: "Neptune", dist: 2400, size: 42, speed: 0.005, tex: './textures/neptune.jpg', type: "Ice Giant", desc: "Most distant major planet." }
+            { name: "Mercury", dist: 300, size: 15, speed: 0.047, tex: './textures/mercury.jpg', type: "Terrestrial", desc: "Smallest planet, closest to the Sun.", tilt: 0.03 },
+            { name: "Venus", dist: 450, size: 25, speed: 0.035, tex: './textures/venus.jpg', type: "Terrestrial", desc: "Venus is the hottest planet in our solar system.", glow: 0xffd9a0, tilt: 177 },
+            { name: "Earth", dist: 650, size: 28, speed: 0.029, tex: './textures/earth.jpg', type: "Terrestrial", desc: "Our home planet, the only known world with life.", glow: 0x4fa8ff, tilt: 23.4, moon: true, dayNight: true },
+            { name: "Mars", dist: 850, size: 20, speed: 0.024, tex: './textures/mars.jpg', type: "Terrestrial", desc: "The red planet.", glow: 0xff7755, tilt: 25 },
+            { name: "Jupiter", dist: 1200, size: 65, speed: 0.013, tex: './textures/jupiter.jpg', type: "Gas Giant", desc: "Largest gas giant.", glow: 0xf0d9b5, tilt: 3 },
+            { name: "Saturn", dist: 1600, size: 58, speed: 0.009, tex: './textures/saturn.jpg', hasRings: true, ringTex: './textures/saturn_ring.png', type: "Gas Giant", desc: "Unique ring system.", glow: 0xf5e6c8, tilt: 26.7 },
+            { name: "Uranus", dist: 2000, size: 42, speed: 0.006, tex: './textures/uranus.jpg', type: "Ice Giant", desc: "Rotates on its side.", glow: 0x9fe6ff, tilt: 98 },
+            { name: "Neptune", dist: 2400, size: 42, speed: 0.005, tex: './textures/neptune.jpg', type: "Ice Giant", desc: "Most distant major planet.", glow: 0x6699ff, tilt: 28 }
         ];
 
         planetData.forEach(data => {
-            const material = new THREE.MeshStandardMaterial({ map: textureLoader.load(data.tex), roughness: 1.0, metalness: 0.0 });
+            let material;
+            if (data.dayNight) {
+                // Earth: custom day/night shader — sunlit day texture, glowing city lights on the dark side
+                const dayTex = textureLoader.load(data.tex); dayTex.colorSpace = THREE.SRGBColorSpace;
+                const nightTex = textureLoader.load('./textures/earth_night.png'); nightTex.colorSpace = THREE.SRGBColorSpace;
+                material = new THREE.ShaderMaterial({
+                    uniforms: { dayMap: { value: dayTex }, nightMap: { value: nightTex }, sunPos: { value: new THREE.Vector3(0, 0, 0) } },
+                    vertexShader: `varying vec2 vUv; varying vec3 vWP; varying vec3 vWN;
+                        void main(){ vUv = uv; vWN = normalize(mat3(modelMatrix) * normal); vec4 wp = modelMatrix * vec4(position, 1.0); vWP = wp.xyz; gl_Position = projectionMatrix * viewMatrix * wp; }`,
+                    fragmentShader: `uniform sampler2D dayMap; uniform sampler2D nightMap; uniform vec3 sunPos;
+                        varying vec2 vUv; varying vec3 vWP; varying vec3 vWN;
+                        vec3 s2l(vec3 c){ return pow(c, vec3(2.2)); }
+                        void main(){
+                            vec3 L = normalize(sunPos - vWP);
+                            float d = dot(normalize(vWN), L);
+                            float day = smoothstep(-0.12, 0.30, d);
+                            vec3 dayC = s2l(texture2D(dayMap, vUv).rgb) * (0.06 + 1.1 * max(d, 0.0));
+                            vec3 nightC = s2l(texture2D(nightMap, vUv).rgb) * (1.0 - day) * 1.8;
+                            gl_FragColor = vec4(dayC + nightC, 1.0);
+                        }`
+                });
+            } else {
+                material = new THREE.MeshStandardMaterial({ map: textureLoader.load(data.tex), roughness: 1.0, metalness: 0.0 });
+            }
             const mesh = new THREE.Mesh(new THREE.SphereGeometry(data.size, 64, 64), material);
             mesh.name = data.name; mesh.userData = data;
-            const orbit = new THREE.Object3D(); scene.add(orbit); orbit.add(mesh); mesh.position.x = data.dist;
-            
-            const pathGeo = new THREE.RingGeometry(data.dist - 2, data.dist + 2, 128);
-            const pathMat = new THREE.MeshBasicMaterial({ color: 0x00ff88, side: THREE.DoubleSide, transparent: true, opacity: 0.2 });
-            const path = new THREE.Mesh(pathGeo, pathMat);
-            path.rotation.x = Math.PI / 2;
+            const orbit = new THREE.Object3D(); scene.add(orbit);
+            // Axial tilt: a static pivot at the planet's orbit position; the planet spins around its (tilted) axis inside it
+            const tilt = new THREE.Group(); tilt.position.x = data.dist; tilt.rotation.z = THREE.MathUtils.degToRad(data.tilt || 0);
+            orbit.add(tilt); tilt.add(mesh);
+
+            if (data.glow) mesh.add(makeAtmosphere(data.size, data.glow));
+
+            // Simple LineLoop — no joint geometry, no vertex dots
+            const orbitPts = [];
+            for (let s = 0; s < 128; s++) { const a = (s / 128) * Math.PI * 2; orbitPts.push(new THREE.Vector3(Math.cos(a) * data.dist, 0, Math.sin(a) * data.dist)); }
+            const path = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(orbitPts), new THREE.LineBasicMaterial({ color: 0x00cc55, transparent: true, opacity: 0.4 }));
             scene.add(path);
 
             if (data.hasRings) {
                 const ring = new THREE.Mesh(new THREE.RingGeometry(data.size * 1.4, data.size * 2.8, 64), new THREE.MeshStandardMaterial({ map: textureLoader.load(data.ringTex), side: THREE.DoubleSide, transparent: true, opacity: 0.7 }));
-                ring.rotation.x = Math.PI / 2.3; mesh.add(ring);
+                ring.rotation.x = Math.PI / 2.3; mesh.add(ring);   // rings inherit the planet's tilt
+            }
+            if (data.moon) {   // Earth's Moon, orbiting in the planet's tilted plane
+                const moonOrbit = new THREE.Object3D(); tilt.add(moonOrbit);
+                const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(data.size * 0.27, 32, 32), new THREE.MeshStandardMaterial({ map: textureLoader.load('./textures/moon.jpg'), roughness: 1.0 }));
+                moonMesh.position.x = data.size * 2.8; moonOrbit.add(moonMesh);
+                moons.push({ orbit: moonOrbit, speed: 0.04 });
+            }
+            if (data.dayNight) {
+                // Drifting cloud shell, lit by the Sun (so clouds darken on the night side too)
+                const cloudTex = textureLoader.load('./textures/earth_clouds.png'); cloudTex.colorSpace = THREE.SRGBColorSpace;
+                earthClouds = new THREE.Mesh(new THREE.SphereGeometry(data.size * 1.03, 48, 48),
+                    new THREE.MeshLambertMaterial({ map: cloudTex, transparent: true, opacity: 0.85, depthWrite: false }));
+                tilt.add(earthClouds);
             }
             planets.push({ mesh, orbit, speed: data.speed });
         });
 
+        // --- Asteroid belt between Mars (850) and Jupiter (1200) ---
+        const beltCount = 4000;
+        const asteroidGeo = new THREE.DodecahedronGeometry(1, 0);
+        const asteroidMat = new THREE.MeshStandardMaterial({ roughness: 1.0, metalness: 0.1 }); // white base; per-rock colour below
+        const belt = new THREE.InstancedMesh(asteroidGeo, asteroidMat, beltCount);
+        const dummy = new THREE.Object3D(), rockColor = new THREE.Color();
+        // Bell-curve radius: densest in the middle with soft, faded edges so it reads as a field, not a hard ring
+        const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
+        for (let i = 0; i < beltCount; i++) {
+            const r = 1030 + gauss() * 150;             // ~880..1180, dense core, fuzzy edges (between Mars & Jupiter)
+            const a = Math.random() * Math.PI * 2;
+            dummy.position.set(Math.cos(a) * r, gauss() * 25, Math.sin(a) * r); // slight vertical puff
+            const s = 1.2 + Math.random() * 4.5;
+            dummy.scale.set(s, s, s);
+            dummy.rotation.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+            dummy.updateMatrix();
+            belt.setMatrixAt(i, dummy.matrix);
+            rockColor.setHSL(0.07 + Math.random() * 0.04, 0.25, 0.28 + Math.random() * 0.22); // varied brown-grey rocks
+            belt.setColorAt(i, rockColor);
+        }
+        belt.instanceColor.needsUpdate = true;
+        scene.add(belt);
+
+        // --- Comet on an inclined orbit, with a fading particle tail ---
+        const cometOrbit = new THREE.Object3D();
+        cometOrbit.rotation.z = 0.5; cometOrbit.rotation.x = 0.25;
+        scene.add(cometOrbit);
+        const comet = new THREE.Mesh(new THREE.SphereGeometry(11, 16, 16), new THREE.MeshBasicMaterial({ color: 0xddf3ff }));
+        comet.position.set(2900, 0, 0);
+        const cometHalo = new THREE.Sprite(new THREE.SpriteMaterial({ map: makeGlowTexture('220,240,255', '90,170,255'), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+        cometHalo.scale.set(210, 210, 1); comet.add(cometHalo);
+        cometOrbit.add(comet);
+
+        const tailLen = 100;
+        const tailPositions = new Float32Array(tailLen * 3);
+        const tailGeo = new THREE.BufferGeometry();
+        tailGeo.setAttribute('position', new THREE.BufferAttribute(tailPositions, 3));
+        const tailMat = new THREE.PointsMaterial({ color: 0x99ddff, size: 22, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true });
+        const cometTail = new THREE.Points(tailGeo, tailMat);
+        scene.add(cometTail);
+        const cometWorld = new THREE.Vector3();
+
         let targetPlanet = null, isSelectionMode = false, currentIdx = 0, targetDistance = 1500, freeZoom = 1500;
         const status = document.getElementById("status"), infoPanel = document.getElementById("info_panel");
         const leftArrow = document.getElementById("left_arrow"), rightArrow = document.getElementById("right_arrow"), selectionHint = document.getElementById("selection_hint");
+        const reticle = document.getElementById("reticle"), resetBtn = document.getElementById("reset_btn");
 
         function updateUI() {
             if (!isSelectionMode) {
-                leftArrow.style.display = "none"; rightArrow.style.display = "none"; infoPanel.style.display = "none"; selectionHint.style.display = "none"; 
-                status.innerHTML = "👍 Thumbs Up to Enter Selection Mode"; return;
+                leftArrow.style.display = "none"; rightArrow.style.display = "none"; selectionHint.style.display = "none";
+                infoPanel.classList.remove("show");
+                resetBtn.innerText = "Reset View";
+                status.innerHTML = "👍🏻 Thumbs Up: Select Mode &nbsp;·&nbsp; ✌🏻 V-Sign: Reset View"; return;
             }
-            leftArrow.style.display = "block"; rightArrow.style.display = "block"; infoPanel.style.display = "block"; selectionHint.style.display = "block";
+            leftArrow.style.display = "block"; rightArrow.style.display = "block"; selectionHint.style.display = "block";
+            infoPanel.classList.add("show");
+            resetBtn.innerText = "Exit Selection";
             const pData = planets[currentIdx].mesh.userData;
             document.getElementById("planet_name").innerText = pData.name;
             document.getElementById("planet_desc").innerText = pData.desc;
@@ -124,7 +296,10 @@
             status.innerHTML = "Selection Mode: Swipe to Cycle | Open Palm to Exit";
         }
 
-        document.getElementById('reset_btn').addEventListener('click', () => { isSelectionMode = false; targetPlanet = null; updateUI(); });
+        resetBtn.addEventListener('click', () => {
+            if (isSelectionMode) { isSelectionMode = false; targetPlanet = null; updateUI(); }
+            else { cameraAngleY = 0; cameraAngleX = 0.3; freeZoom = 1500; }   // recentre the home view
+        });
 
         import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9";
         const video = document.getElementById("webcam"), canvasElement = document.getElementById("hand_canvas"), canvasCtx = canvasElement.getContext("2d");
@@ -144,78 +319,150 @@
             });
         }
 
-        let cameraAngleY = 0, cameraAngleX = 0.3, prevHandPos = null, gestureTimer = 0, exitTimer = 0, swipeDebounce = 0, prevPinchDist = null;
-        const dist = (p1, p2) => Math.sqrt(Math.pow(p1.x - p2.x, 2) + Math.pow(p1.y - p2.y, 2));
+        let cameraAngleY = 0, cameraAngleX = 0.3, prevPF = null, prevScale = null, prevRawX = null, prevRawT = 0, thumbHoldStart = null, palmHoldStart = null, victoryHoldStart = null, lastSwipe = 0;
+        const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+        // One-Euro filter: smooths jittery landmarks with minimal lag (far better than a fixed low-pass)
+        function makeOneEuro(minCutoff = 1.2, beta = 0.03, dCutoff = 1.0) {
+            let xPrev = null, dxPrev = 0, tPrev = 0;
+            const alpha = (cutoff, dt) => { const r = 2 * Math.PI * cutoff * dt; return r / (r + 1); };
+            return (x, t) => {
+                if (xPrev === null) { xPrev = x; tPrev = t; return x; }
+                const dt = Math.max((t - tPrev) / 1000, 1e-3);
+                const dx = (x - xPrev) / dt;
+                const aD = alpha(dCutoff, dt); dxPrev = aD * dx + (1 - aD) * dxPrev;
+                const a = alpha(minCutoff + beta * Math.abs(dxPrev), dt);
+                const xHat = a * x + (1 - a) * xPrev;
+                xPrev = xHat; tPrev = t; return xHat;
+            };
+        }
+        const fPalmX = makeOneEuro(), fPalmY = makeOneEuro(), fScale = makeOneEuro(1.0, 0.01);
+        // A finger is "extended" when its tip sits farther from the wrist than its mid-joint (scale & rotation invariant)
+        const extended = (lms, tip, pip) => dist(lms[tip], lms[0]) > dist(lms[pip], lms[0]) * 1.05;
 
         async function predictWebcam() {
             if (lastVideoTime !== video.currentTime) {
                 lastVideoTime = video.currentTime;
-                const results = handLandmarker.detectForVideo(video, performance.now());
+                const nowMs = performance.now();
+                const results = handLandmarker.detectForVideo(video, nowMs);
                 canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
                 if (results.landmarks && results.landmarks.length > 0) {
                     const lms = results.landmarks[0], palm = lms[9];
-                    const thumbTip = lms[4], thumbIP = lms[3], indexTip = lms[8], middleTip = lms[12], ringTip = lms[16], pinkyTip = lms[20];
-                    
-                    const isThumbsUp = thumbTip.y < thumbIP.y - 0.05 && dist(indexTip, palm) < 0.1;
-                    
-                    // STRICT PALM OPEN: All 4 fingers must be significantly far from palm
-                    const isPalmOpen = dist(indexTip, palm) > 0.15 && 
-                                     dist(middleTip, palm) > 0.15 && 
-                                     dist(ringTip, palm) > 0.15 && 
-                                     dist(pinkyTip, palm) > 0.15;
-                    
-                    const pDist = dist(thumbTip, indexTip);
+                    // Hand size in normalized image units — divides every threshold so they're distance-invariant
+                    const handScale = Math.max(dist(lms[0], lms[9]), 1e-4);
 
-                    canvasCtx.fillStyle = isThumbsUp ? "#00ff88" : (isPalmOpen && isSelectionMode ? "#ff4400" : "#ffffff");
+                    const extIndex = extended(lms, 8, 6), extMiddle = extended(lms, 12, 10);
+                    const extRing = extended(lms, 16, 14), extPinky = extended(lms, 20, 18);
+                    const extThumb = dist(lms[4], lms[0]) > dist(lms[3], lms[0]) * 1.02;
+                    const nExt = extIndex + extMiddle + extRing + extPinky;
+
+                    // Thumbs-up now also requires the thumb to be genuinely EXTENDED, so a tucked fist-thumb won't qualify
+                    const isThumbsUp = extThumb && (lms[4].y < lms[2].y - handScale * 0.25) && (lms[4].y < lms[5].y) && nExt <= 1;
+                    const isPalmOpen = nExt === 4 && extThumb;
+                    const isVictory = extIndex && extMiddle && !extRing && !extPinky;   // ✌️ V-sign: reset the view (free mode only)
+                    const isControlPose = nExt >= 2;   // open-ish hand: drives both rotate (move) and zoom (push/pull)
+
+                    const px = fPalmX(palm.x, nowMs), py = fPalmY(palm.y, nowMs);
+                    // Hand size is a proxy for distance to the camera: bigger = closer. Drives push/pull zoom.
+                    const sScale = fScale(handScale, nowMs);
+                    const dScale = prevScale !== null ? sScale - prevScale : 0;
+                    const zooming = isControlPose && !isVictory && !isSelectionMode && Math.abs(dScale) > sScale * 0.008;
+
+                    // Landmark dots, colour-coded by detected pose
+                    canvasCtx.fillStyle = isThumbsUp ? "#00ff88" : (isPalmOpen && isSelectionMode ? "#ff4400" : (isVictory && !isSelectionMode ? "#ffcc00" : (zooming ? "#33ddff" : "#ffffff")));
                     lms.forEach(p => { canvasCtx.beginPath(); canvasCtx.arc(p.x * canvasElement.width, p.y * canvasElement.height, 4, 0, 2 * Math.PI); canvasCtx.fill(); });
 
-                    if (isThumbsUp) { 
-                        gestureTimer++; exitTimer = 0;
-                        if (gestureTimer > 30 && !isSelectionMode) { isSelectionMode = true; updateUI(); }
-                    } else if (isPalmOpen && isSelectionMode) {
-                        exitTimer++; gestureTimer = 0;
-                        if (exitTimer > 30) { isSelectionMode = false; targetPlanet = null; updateUI(); exitTimer = 0; }
-                    } else { gestureTimer = 0; exitTimer = 0; }
+                    // --- Mode enter/exit + view reset on a timed hold (wall-clock, not frame count) ---
+                    thumbHoldStart = isThumbsUp ? (thumbHoldStart ?? nowMs) : null;
+                    if (thumbHoldStart !== null && !isSelectionMode && nowMs - thumbHoldStart > 700) { isSelectionMode = true; updateUI(); thumbHoldStart = null; }
+                    palmHoldStart = (isPalmOpen && isSelectionMode) ? (palmHoldStart ?? nowMs) : null;
+                    if (palmHoldStart !== null && nowMs - palmHoldStart > 600) { isSelectionMode = false; targetPlanet = null; updateUI(); palmHoldStart = null; }
+                    // Hold a ✌️ V-sign for ~0.7s in free mode to recentre the view (handy if the angle drifts off)
+                    victoryHoldStart = (isVictory && !isSelectionMode) ? (victoryHoldStart ?? nowMs) : null;
+                    if (victoryHoldStart !== null && nowMs - victoryHoldStart > 700) { cameraAngleY = 0; cameraAngleX = 0.3; freeZoom = 1500; victoryHoldStart = null; }
+
+                    // Progress ring around the palm so a hold is visibly registering
+                    let holdP = 0, holdColor = "#00ff88";
+                    if (thumbHoldStart !== null && !isSelectionMode) holdP = Math.min(1, (nowMs - thumbHoldStart) / 700);
+                    if (palmHoldStart !== null) { holdP = Math.min(1, (nowMs - palmHoldStart) / 600); holdColor = "#ff4400"; }
+                    if (victoryHoldStart !== null) { holdP = Math.min(1, (nowMs - victoryHoldStart) / 700); holdColor = "#ffcc00"; }
+                    if (holdP > 0) {
+                        canvasCtx.strokeStyle = holdColor; canvasCtx.lineWidth = 5;
+                        canvasCtx.beginPath(); canvasCtx.arc(palm.x * canvasElement.width, palm.y * canvasElement.height, 30, -Math.PI / 2, -Math.PI / 2 + holdP * 2 * Math.PI); canvasCtx.stroke();
+                    }
 
                     if (isSelectionMode) {
-                        if (swipeDebounce > 0) swipeDebounce--;
-                        if (prevHandPos && swipeDebounce === 0) {
-                            const dx = (palm.x - prevHandPos.x) * 100;
-                            if (Math.abs(dx) > 1.5) { 
-                                currentIdx = dx > 0 ? (currentIdx + 1) % planets.length : (currentIdx - 1 + planets.length) % planets.length;
-                                updateUI(); swipeDebounce = 30;
+                        // Swipe to cycle: catch a fast horizontal FLICK from the RAW (unsmoothed) palm,
+                        // measured in hand-widths per second so it's frame-rate independent.
+                        if (prevRawX !== null && nowMs - lastSwipe > 500) {
+                            const vel = (palm.x - prevRawX) / Math.max((nowMs - prevRawT) / 1000, 1e-3) / handScale;
+                            if (Math.abs(vel) > 3) {
+                                currentIdx = vel > 0 ? (currentIdx + 1) % planets.length : (currentIdx - 1 + planets.length) % planets.length;
+                                updateUI(); lastSwipe = nowMs;
                             }
                         }
-                    } else {
-                        if (prevHandPos && !isThumbsUp) { 
-                            cameraAngleY -= (palm.x - prevHandPos.x) * 2;
-                            cameraAngleX += (palm.y - prevHandPos.y) * 1.5;
-                            cameraAngleX = Math.max(-1.5, Math.min(cameraAngleX, 1.5));
+                    } else if (isControlPose && !isVictory && prevPF) {
+                        // One open hand drives both axes, weighted by whichever motion dominates this frame:
+                        const dx = px - prevPF.x, dy = py - prevPF.y;
+                        const planar = Math.hypot(dx, dy);                       // moving across the screen -> rotate
+                        const depth = Math.abs(dScale) / Math.max(sScale, 1e-4); // moving toward/away -> zoom
+                        const tot = planar + depth + 1e-5;
+                        // Rotate: orbit the camera (eased off when the motion is mostly a push/pull)
+                        cameraAngleY -= dx * 2.6 * (planar / tot);
+                        cameraAngleX += dy * 2.1 * (planar / tot);
+                        cameraAngleX = Math.max(-1.4, Math.min(cameraAngleX, 1.4));
+                        // Zoom: move hand toward the camera (gets bigger) to zoom in, pull back to zoom out
+                        if (depth > 0.008) {
+                            freeZoom -= dScale * 20000 * (depth / tot);
+                            freeZoom = Math.max(300, Math.min(freeZoom, 5000));
                         }
-                        if (prevPinchDist !== null) {
-                            const delta = pDist - prevPinchDist;
-                            if (Math.abs(delta) > 0.005) {
-                                freeZoom -= delta * 4000; freeZoom = Math.max(300, Math.min(freeZoom, 5000));
-                            }
-                        }
-                        prevPinchDist = pDist;
                     }
-                    prevHandPos = { x: palm.x, y: palm.y };
-                } else { prevHandPos = null; prevPinchDist = null; }
+                    prevPF = { x: px, y: py };
+                    prevScale = sScale;
+                    prevRawX = palm.x; prevRawT = nowMs;
+                } else { prevPF = null; prevScale = null; prevRawX = null; thumbHoldStart = null; palmHoldStart = null; victoryHoldStart = null; }
             }
             requestAnimationFrame(predictWebcam);
         }
 
+        let tick = 0;
         function animate() {
             requestAnimationFrame(animate);
+            tick++;
+
             planets.forEach(p => { if (!isSelectionMode) p.orbit.rotation.y += p.speed; p.mesh.rotation.y += 0.01; });
+            moons.forEach(m => m.orbit.rotation.y += m.speed);
+            if (earthClouds) earthClouds.rotation.y += 0.012;
+            sun.rotation.y += 0.0012;
+            belt.rotation.y += 0.0008;
+
+            // Comet motion + trailing particle tail (newest point at the head)
+            cometOrbit.rotation.y += 0.004;
+            comet.getWorldPosition(cometWorld);
+            for (let i = tailLen - 1; i > 0; i--) {
+                tailPositions[i * 3] = tailPositions[(i - 1) * 3];
+                tailPositions[i * 3 + 1] = tailPositions[(i - 1) * 3 + 1];
+                tailPositions[i * 3 + 2] = tailPositions[(i - 1) * 3 + 2];
+            }
+            tailPositions[0] = cometWorld.x; tailPositions[1] = cometWorld.y; tailPositions[2] = cometWorld.z;
+            tailGeo.attributes.position.needsUpdate = true;
+
             if (targetPlanet) {
                 const worldPos = new THREE.Vector3(); targetPlanet.mesh.getWorldPosition(worldPos);
-                controls.target.lerp(worldPos, 0.1); 
+                controls.target.lerp(worldPos, 0.1);
                 const currentPos = camera.position.clone();
                 const direction = currentPos.sub(worldPos).normalize();
                 camera.position.lerp(worldPos.clone().add(direction.multiplyScalar(targetDistance)), 0.1);
+
+                // Project planet to screen and lock the reticle onto it
+                const sp = worldPos.clone().project(camera);
+                if (sp.z < 1) {
+                    reticle.style.display = "block";
+                    reticle.style.left = (sp.x * 0.5 + 0.5) * window.innerWidth + "px";
+                    reticle.style.top = (-sp.y * 0.5 + 0.5) * window.innerHeight + "px";
+                } else { reticle.style.display = "none"; }
             } else {
+                reticle.style.display = "none";
                 const targetX = freeZoom * Math.sin(cameraAngleY) * Math.cos(cameraAngleX);
                 const targetY = freeZoom * Math.sin(cameraAngleX);
                 const targetZ = freeZoom * Math.cos(cameraAngleY) * Math.cos(cameraAngleX);
@@ -224,10 +471,15 @@
                 camera.position.z += (targetZ - camera.position.z) * 0.05;
                 controls.target.lerp(new THREE.Vector3(0,0,0), 0.05);
             }
-            controls.update(); renderer.render(scene, camera);
+            controls.update();
+            composer.render();
         }
-        initMediaPipe(); animate();
-        window.addEventListener('resize', () => { camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); });
+        updateUI(); initMediaPipe(); animate();
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            composer.setSize(window.innerWidth, window.innerHeight);
+        });
     </script>
 </body>
 </html>
