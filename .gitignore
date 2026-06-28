@@ -1,0 +1,10 @@
+# Python (leftovers from the old prototype)
+__pycache__/
+*.pyc
+venv/
+
+# Editor / tooling
+.claude/
+
+# macOS
+.DS_Store
