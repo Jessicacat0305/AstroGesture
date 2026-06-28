@@ -21,6 +21,26 @@ An immersive, high-fidelity 3D solar system visualisation powered by **Three.js*
 
 ---
 
+## How It Works
+
+Every frame flows from the webcam to the screen like this:
+
+```mermaid
+flowchart TD
+    cam["Webcam video"] --> mp["MediaPipe<br/>hand tracking"]
+    mp -->|"21 hand points"| g["gestures.js<br/>reads poses and motion"]
+    g -->|"writes values"| s[("state.js<br/>shared values")]
+    s -->|"read every frame"| loop["main.js<br/>animation loop"]
+    loop --> three["Three.js<br/>draws the planets"]
+    loop --> ui["ui.js<br/>updates the panels"]
+    three --> screen["Screen"]
+    ui --> screen
+```
+
+At startup, `bodies.js` builds the Sun, planets and the rest of the scene, and `scene.js` sets up the camera and renderer. After that, the loop above repeats about 60 times a second.
+
+---
+
 ## ✋🏻 Hand Gesture Controls
 
 The system operates in two primary modes: **Free Exploration** and **Selection Mode**.
@@ -79,3 +99,29 @@ Ensure your `textures/` folder contains these exact filenames:
 *   **MediaPipe**: Real-time AI hand tracking.
 *   **JavaScript (ES6+)**: Custom gesture recognition & orbital physics.
 *   **CSS3**: Modern glassmorphic UI design.
+
+---
+
+## Project Structure
+
+The whole app is one file, `solar_system_web.html`, plus a set of small ES modules in `js/`. The HTML loads `js/main.js`, which imports the rest. Each module has a single job, so most edits only touch one file.
+
+### Where to find things
+
+*   **Add or change a planet** → the `planetData` array in `js/bodies.js`.
+*   **Make gestures harder/easier to trigger** → the "Sensitivity knobs" block at the top of `js/gestures.js`.
+*   **Change what a gesture does** → `predictWebcam()` in `js/gestures.js`.
+*   **Change a button or panel** → `updateUI()` in `js/ui.js`.
+*   **Change the look of the glow or halos** → `makeGlowTexture()` / `makeAtmosphere()` in `js/helpers.js`.
+
+### What each file does
+
+| File | What's in it | Go here to change… |
+| --- | --- | --- |
+| `js/main.js` | Starting point and the per-frame loop, `animate()` | orbit motion, comet tail, how the camera follows a planet |
+| `js/scene.js` | Renderer, camera, lighting, window resize | render quality, starting camera position |
+| `js/bodies.js` | Builds the Sun, planets, Moon, belt and comet; the planet list is the `planetData` array | add or edit a planet (size, speed, texture, tilt) |
+| `js/gestures.js` | Hand tracking and gesture detection: `predictWebcam()`, plus the `extended()` / `curled()` finger tests | how a gesture is recognised, or its sensitivity (the "Sensitivity knobs" block at the top) |
+| `js/ui.js` | On-screen panels, arrows and reset button: `updateUI()`, `cyclePlanet()` | panel text, what the buttons and arrows do |
+| `js/state.js` | The values that change while running (selection mode, zoom, camera angles) | — |
+| `js/helpers.js` | Texture and glow builders: `makeGlowTexture()`, `makeAtmosphere()` | the look of the Sun's glow and planet halos |
