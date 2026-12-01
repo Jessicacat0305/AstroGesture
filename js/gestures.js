@@ -18,11 +18,12 @@ const REACH_X = 1.55, REACH_Y = 2.1;   // >1 means you reach the screen edges wi
 const CENTRE_Y = 0.38;                 // height in the webcam picture that means mid-screen. A little high, so reaching the dock keeps your wrist in view
 const PINCH_ON = 0.27, PINCH_OFF = 0.42;   // thumb-to-index gap in hand-lengths. The gap between the two stops flicker
 const PINCH_OPEN = 0.62;               // gap at which the cursor starts closing to show a pinch coming
-const RELEASE_FRAMES = 2;              // how many open frames end a hold; higher = fewer accidental drops
-const ZOOM_GAIN = 1.7, ZOOM_DEADZONE = 0.006;   // push/pull while holding
+const RELEASE_MS = 60;                 // how long your fingers must be open to end a hold; higher = fewer accidental drops
+const ZOOM_GAIN = 1.9;                 // how much a push or pull zooms
+const ZOOM_START = 0.06, TURN_START = 0.09, ZOOM_SWITCH = 0.2;   // while holding: how far you push, or move sideways, before it decides which you mean; and how big a push changes its mind
 const BACK_HOLD_MS = 800;              // ✌🏻 hold to go back
-const HOLD_STEADY = 0.12;              // max drift per frame (in hand-lengths) while holding a V
-const SWIPE_VEL = 3.4, SWIPE_COOLDOWN_MS = 700;   // open-hand flick between planets
+const HOLD_STEADY = 3.5;               // fastest drift (hand-lengths a second) while holding a V
+const SWIPE_TRAVEL = 1.0, SWIPE_MS = 220, SWIPE_COOLDOWN_MS = 700;   // a flick: an open hand crossing this many hand-lengths in this long. Higher travel = harder to set off by accident
 const LOST_MS = 250;                   // brief dropouts are ignored
 const DRAWN_SIZE = 0.6;                // how big your hand is drawn, compared with the webcam
 // ─────────────────────────────────────────────────────────────────────────────
@@ -83,9 +84,9 @@ function makeOneEuro(minCutoff, beta, dCutoff = 1.0) {
 }
 const fX = makeOneEuro(1.5, 2.2), fY = makeOneEuro(1.5, 2.2), fSize = makeOneEuro(1.2, 0.3);
 
-let holding = false, openFrames = 0, prev = null, seenAt = 0, backStart = null, lastSwipe = 0;
+let holding = false, openSince = null, intent = null, prev = null, seenAt = 0, backStart = null, lastSwipe = 0, path = [];
 function lose() {
-    holding = false; prev = null; backStart = null; state.hand.tracked = false; showHold(0);
+    holding = false; intent = null; pointer.zooming = false; path = []; prev = null; backStart = null; state.hand.tracked = false; showHold(0);
     fX.reset(); fY.reset(); fSize.reset(); hidePointer(); pointer.strength = 0;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 }
@@ -120,19 +121,27 @@ function read(l, now) {
 
     // Pinch or fist = hold
     const closed = !vee && (fist || gap < (holding ? PINCH_OFF : PINCH_ON));
-    openFrames = closed ? 0 : openFrames + 1;
-    if (closed && !holding) { holding = true; press(); }
-    else if (holding && openFrames >= RELEASE_FRAMES) { holding = false; release(); }
+    openSince = closed ? null : openSince ?? now;
+    if (closed && !holding) { holding = true; intent = { size: smooth, x, y, mode: null }; press(); }
+    else if (holding && openSince !== null && now - openSince >= RELEASE_MS) { holding = false; intent = null; pointer.zooming = false; release(); }
 
     if (prev) {
-        // Push and pull while holding zooms, when that's clearly the main movement
-        const depth = Math.log(smooth / prev.smooth), planar = Math.hypot(x - prev.x, y - prev.y);
-        if (holding && pointer.dragging !== null && Math.abs(depth) > ZOOM_DEADZONE && Math.abs(depth) > planar * 0.6) zoomBy(Math.exp(-depth * ZOOM_GAIN));
+        // While holding, decide early whether you mean to turn or to zoom, then stick with it,
+        // so a push doesn't also swing the view
+        if (intent) {
+            const push = Math.abs(Math.log(smooth / intent.size)), across = Math.hypot(x - intent.x, y - intent.y);
+            if (push > (intent.mode === 'turn' ? ZOOM_SWITCH : ZOOM_START) && (intent.mode === 'turn' || push * 2.2 > across)) intent.mode = 'zoom';
+            else if (!intent.mode && across > TURN_START) intent.mode = 'turn';
+            pointer.zooming = intent.mode === 'zoom';
+            if (pointer.zooming && smooth !== prev.smooth) zoomBy(Math.exp(-Math.log(smooth / prev.smooth) * ZOOM_GAIN));
+        }
         // Open-hand flick: next / previous planet
         const s = Math.max((now - prev.t) / 1000, 1e-3), vx = (ax - prev.ax) * aspect / s / size, vy = (ay - prev.ay) / s / size;
-        if (open && !holding && state.isSelectionMode && Math.abs(vx) > SWIPE_VEL && Math.abs(vx) > Math.abs(vy) * 2 && now - lastSwipe > SWIPE_COOLDOWN_MS) { cyclePlanet(vx > 0 ? 1 : -1); lastSwipe = now; }
+        path = path.filter(p => now - p.t < SWIPE_MS); path.push({ ax, ay, t: now });
+        const sx = (ax - path[0].ax) * aspect / size, sy = (ay - path[0].ay) / size;
+        if (open && !holding && state.isSelectionMode && pointer.over?.type !== 'ui' && Math.abs(sx) > SWIPE_TRAVEL && Math.abs(sx) > Math.abs(sy) * 2 && now - lastSwipe > SWIPE_COOLDOWN_MS) { cyclePlanet(sx > 0 ? 1 : -1); lastSwipe = now; path = []; }
         // V-sign held steady: back
-        const steady = Math.hypot((ax - prev.ax) * aspect, ay - prev.ay) / size < HOLD_STEADY;
+        const steady = Math.hypot(vx, vy) < HOLD_STEADY;
         backStart = vee && steady && !holding ? backStart ?? now : null;
         showHold(backStart === null ? 0 : (now - backStart) / BACK_HOLD_MS);
         if (backStart !== null && now - backStart > BACK_HOLD_MS) { backStart = null; showHold(0); goBack(); }
@@ -145,6 +154,8 @@ function read(l, now) {
         const to = [x - 2 * (p.x - ax) * squeeze * DRAWN_SIZE, y - 2 * (p.y - ay) * DRAWN_SIZE, p.z * DRAWN_SIZE];
         for (let k = 0; k < 3; k++) hand.points[i][k] += (to[k] - hand.points[i][k]) * follow;
     });
+    hand.pose = fist ? 'fist' : vee ? 'V-sign' : open ? 'open hand' : gap < PINCH_OFF ? 'pinch' : 'hand';
+    hand.near = smooth > 0.46; hand.far = smooth < 0.1; hand.edge = [0, 5, 9, 17, 8].some(i => l[i].x < -0.02 || l[i].x > 1.02 || l[i].y < -0.02 || l[i].y > 1.06);
     hand.tracked = hand.present = true;
     hand.size = clamp(smooth * 2 * DRAWN_SIZE, 0.1, 0.6); hand.grip = holding ? 1 : 0;
 

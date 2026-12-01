@@ -33,17 +33,31 @@
     <div id="tools">
         <button id="reset_btn" class="glass round" data-hit aria-label="Recentre the view"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></svg><span class="tip">Recentre</span></button>
         <button id="hand_btn" class="glass round" data-hit aria-pressed="false" aria-label="Hand control"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg><span class="tip" id="hand_tip">Use my hand</span></button>
-        <button id="help_btn" class="glass round" data-hit aria-label="Show me the controls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg><span class="tip">Show me the controls</span></button>
+        <button id="help_btn" class="glass round" data-hit aria-label="Controls and tutorial"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg><span class="tip">Controls and tutorial</span></button>
     </div>
 
     <div id="video_container"><video id="webcam" autoplay playsinline muted></video><canvas id="hand_canvas"></canvas></div>
 
     <div id="notice" role="status"></div>
-    <div id="coach" class="glass" role="status">
-        <div id="coach_art" aria-hidden="true"><b></b><i></i><i></i></div>
-        <div><p id="coach_text"></p><div id="coach_dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>
-        <button id="coach_skip" data-hit>Skip</button>
-    </div>
+    <div id="orbs"></div>
+    <section id="tutorial" aria-label="Tutorial" inert>
+        <div id="t_body">
+            <p id="t_count"></p>
+            <h2 id="t_title"></h2>
+            <p id="t_say" role="status"></p>
+            <canvas id="t_demo" aria-hidden="true"></canvas>
+        </div>
+        <div id="t_meter" aria-hidden="true"><i id="t_bar"></i></div>
+        <p id="t_tip" role="status"></p>
+        <div id="t_read"><span id="t_video"></span><div><small>The app sees</small><p id="t_sees"></p><div id="t_gauge" aria-hidden="true"><i id="t_pinch"></i></div></div></div>
+        <nav><button id="t_back" data-hit>Previous</button><button id="t_skip" data-hit>Skip this one</button><button id="t_end" data-hit>End tutorial</button><span id="t_dots" aria-hidden="true"></span></nav>
+    </section>
+
+    <dialog id="controls" class="glass" aria-labelledby="c_title">
+        <h2 id="c_title"></h2>
+        <ul id="c_rows"></ul>
+        <div><button id="c_done" class="solid" data-hit></button><button id="c_learn" class="plain" data-hit></button></div>
+    </dialog>
 
     <nav id="dock" class="glass" aria-label="Worlds"><span id="dock_dot" aria-hidden="true"></span></nav>
 
@@ -68,7 +82,7 @@
     } }</script>
 
     <!-- App code lives in js/ as ES modules. main.js is the entry point; it imports the rest.
-         Read order: state.js → helpers.js → scene.js → bodies.js → camera.js → hand.js → ui.js → interaction.js → gestures.js → dock.js → overlay.js → coach.js → main.js -->
+         Read order: state.js → helpers.js → scene.js → bodies.js → camera.js → hand.js → ui.js → interaction.js → gestures.js → dock.js → overlay.js → demohand.js → tutorial.js → main.js -->
     <script type="module" src="./js/main.js"></script>
 </body>
 </html>

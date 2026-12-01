@@ -7,11 +7,12 @@ import { state } from './state.js';
 import { planets } from './bodies.js';
 import { pointer } from './interaction.js';
 import { isFlying } from './camera.js';
+import { onUI } from './ui.js';
 import { spring, clamp, damp, reducedMotion } from './helpers.js';
 
 const v = new THREE.Vector3();
 const layer = document.getElementById('names'), ring = document.getElementById('ring'), arcs = ring.querySelector('circle'), cursor = document.getElementById('cursor'), canvas = document.querySelector('canvas');
-const tags = planets.map(p => { const el = document.createElement('div'); el.className = 'name'; el.textContent = p.mesh.name; layer.append(el); return { el, a: 0, w: 0 }; });
+const tags = planets.map(p => { const el = document.createElement('div'); el.className = 'name'; el.innerHTML = `${p.mesh.name}<small></small>`; layer.append(el); return { el, a: 0, w: 0 }; });
 document.fonts.ready.then(() => tags.forEach(t => { t.w = t.el.offsetWidth; }));
 
 // Where a planet is on screen, in pixels, and how big
@@ -25,6 +26,8 @@ function place(p) {
 const ringR = spring(40), ringA = spring(0), press = spring(0); let ringAt = null;
 const curA = spring(0), curS = spring(1), curX = spring(null), curY = spring(null);
 
+let visits = 0; onUI('select', () => { visits++; });
+
 export function updateOverlay(dt) {
     const over = pointer.over?.type === 'planet' ? pointer.over.index : -1, at = planets.map(place), calm = state.started && !isFlying();
     // Names: nearest planets first, so a name never prints over another
@@ -37,6 +40,8 @@ export function updateOverlay(dt) {
         if (show) taken.push(box);
         t.a = damp(t.a, show ? (i === over ? 1 : 0.58) : 0, show ? 7 : 14, dt);
         t.el.style.opacity = t.a.toFixed(3);
+        const help = i === over && visits < 4 ? (pointer.source === 'hand' ? 'Pinch to visit' : 'Click to visit') : '';   // until you've got the hang of it
+        if (t.help !== help) { t.help = help; t.el.lastChild.textContent = help; }
         if (t.a > 0.004) t.el.style.transform = `translate(${p.x.toFixed(1)}px,${y.toFixed(1)}px) translateX(-50%)`;
     });
 

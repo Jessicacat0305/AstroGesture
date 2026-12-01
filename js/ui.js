@@ -58,8 +58,10 @@ export function updateCard(dt, portraits) {
 export function updateUI() {
     document.body.dataset.mode = !state.started ? 'title' : state.isSelectionMode ? 'planet' : 'system';
     state.targetPlanet = state.isSelectionMode ? planets[state.currentIdx] : null;
-    card.inert = !state.isSelectionMode; $('back_btn').disabled = !state.isSelectionMode;
-    for (const id of ['dock', 'tools']) $(id).inert = !state.started;
+    card.inert = !state.isSelectionMode;
+    const ok = state.started && !state.sheet;
+    $('back_btn').disabled = !ok || !state.isSelectionMode || !state.allow.back; $('back_btn').inert = $('back_btn').disabled;
+    $('dock').inert = !ok || !state.allow.dock; $('tools').inert = !ok || !state.allow.tools;
     if (state.isSelectionMode) fillCard(state.targetPlanet.mesh.userData);
 }
 export function selectPlanet(i) {
@@ -68,8 +70,8 @@ export function selectPlanet(i) {
     updateUI(); tell('select');
 }
 export function exitSelection() { if (!state.isSelectionMode) return; state.isSelectionMode = false; updateUI(); tell('leave'); }
-export function goBack() { state.isSelectionMode ? exitSelection() : resetView(); }   // one step out: planet -> system -> centred
-export function cyclePlanet(step) { if (state.isSelectionMode) selectPlanet((state.currentIdx + step + planets.length) % planets.length); }
+export function goBack() { if (!state.allow.back || state.sheet) return; state.isSelectionMode ? exitSelection() : resetView(); }   // one step out: planet -> system -> centred
+export function cyclePlanet(step) { if (state.isSelectionMode && state.allow.swipe && !state.sheet) selectPlanet((state.currentIdx + step + planets.length) % planets.length); }
 
 // --- Hand control status ---
 export function setCamera(s) {
@@ -87,7 +89,7 @@ export function updateStatus(dt) {
     // The webcam view is only there to help you get into frame; it bows out once it has you
     $('video_container').classList.toggle('open', h.camera === 'on' && (searching > 0.6 || (found > 0 && found < 1.4)));
     document.body.dataset.hand = h.camera === 'on' ? (h.tracked ? 'tracked' : 'searching') : 'none';
-    if (state.started) say(h.camera === 'loading' ? 'Starting your camera' : h.camera === 'on' && searching > 2 ? 'Hold your open hand up to the camera' : '');
+    if (state.started) say(document.body.classList.contains('tutoring') ? '' : h.camera === 'loading' ? 'Starting your camera' : h.camera === 'on' && searching > 2 ? 'Hold your open hand up to the camera' : '');
     const moved = state.isSelectionMode ? Math.abs(state.focusYaw) + Math.abs(state.focusPitch) + Math.abs(state.focusZoom - 1) > 0.15
         : turned() + Math.abs(state.cameraAngleX - HOME.cameraAngleX) + Math.abs(state.freeZoom / HOME.freeZoom - 1) > 0.25;
     document.body.classList.toggle('moved', moved); $('reset_btn').disabled = !moved;

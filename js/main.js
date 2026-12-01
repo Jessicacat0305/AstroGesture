@@ -9,15 +9,15 @@ import { state } from './state.js';
 import { shared, updateBodies } from './bodies.js';
 import { updateCamera } from './camera.js';
 import { updateHand, palm, handAlpha } from './hand.js';
-import { initInteraction, updateInteraction, pointer } from './interaction.js';
+import { initInteraction, updateInteraction, pointer, on } from './interaction.js';
 import { updateUI, updateCard, updateStatus, begin, onUI, say } from './ui.js';
 import { updateDock, portraits } from './dock.js';
 import { updateOverlay } from './overlay.js';
-import { startCoach, stopCoach, coachSelected, coachLeft, coaching, updateCoach } from './coach.js';
+import { startTutorial, stopTutorial, tutoring, updateTutorial, openControls, closeControls, controlsOpen } from './tutorial.js';
 import { preloadModel, startHand, stopHand } from './gestures.js';
 import { clamp, damp, easeOut, mix, reducedMotion } from './helpers.js';
 
-const FADE_SECONDS = 1.6, LONGEST_WAIT_MS = 6000, IDLE_MS = 8000, COACH_DELAY_MS = 4200;
+const FADE_SECONDS = 1.6, LONGEST_WAIT_MS = 6000, IDLE_MS = 8000, TUTORIAL_DELAY_MS = 4800;
 const clock = new THREE.Clock();
 let time = 0, grip = 0;
 
@@ -39,9 +39,9 @@ function animate() {
     grip = damp(grip, state.hand.grip, 9, dt);
     shared.hand.value.copy(palm); shared.handI.value = handAlpha * mix(1, 2.2, grip); shared.handR.value = depth * 0.22;
 
-    updateOverlay(dt); updateDock(dt); updateCard(dt, portraits); updateStatus(dt); updateCoach(dt);
+    updateOverlay(dt); updateDock(dt); updateCard(dt, portraits); updateStatus(dt); updateTutorial(dt);
     // Controls step back when nobody is using them, and return on any movement
-    document.body.classList.toggle('idle', state.started && !coaching() && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_MS);
+    document.body.classList.toggle('idle', state.started && !tutoring() && !controlsOpen() && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_MS);
     composer.render(dt);
 }
 
@@ -50,15 +50,16 @@ const toggleHand = () => (state.hand.camera === 'on' ? stopHand() : startHand())
 $('begin_hand').addEventListener('click', () => { begin(); startHand(); });
 $('begin_mouse').addEventListener('click', begin);
 $('hand_btn').addEventListener('click', toggleHand);
-$('help_btn').addEventListener('click', () => (coaching() ? stopCoach() : startCoach(true)));
+$('help_btn').addEventListener('click', () => openControls());
+on('escape', () => { if (controlsOpen()) { closeControls(); return true; } if (tutoring() && !state.allow.back) { stopTutorial(); return true; } });
 
-onUI('select', coachSelected); onUI('leave', coachLeft);
-onUI('begin', () => setTimeout(() => { if (state.hand.camera !== 'loading') startCoach(); }, reducedMotion ? 600 : COACH_DELAY_MS));
-let wasOn = false;
+// The first time, the tutorial starts by itself once the opening shot has landed
+let landed = false;
+const teach = () => { if (landed && state.hand.camera !== 'loading' && !tutoring() && !controlsOpen()) startTutorial(false); };
+onUI('begin', () => setTimeout(() => { landed = true; teach(); }, reducedMotion ? 600 : TUTORIAL_DELAY_MS));
 onUI('camera', s => {
-    if (s === 'on') { wasOn = true; stopCoach(); setTimeout(() => startCoach(), 1200); }
-    else if (s === 'off' && wasOn) { wasOn = false; stopCoach(); }
-    else if (s === 'blocked') startCoach();
+    if (s === 'on') { if (tutoring()) stopTutorial(); teach(); }
+    else if (s === 'blocked') teach();
 });
 
 updateUI(); say('');

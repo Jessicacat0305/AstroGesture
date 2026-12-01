@@ -24,14 +24,15 @@ const PLANET_PX = { mouse: 30, hand: 58 };       // how close counts as pointing
 const MAGNET_PX = 30;                            // buttons pull the hand cursor in from this far
 const PINCH_MEMORY_MS = 160;                     // closing your fingers nudges the cursor, so a pinch counts for what you were just pointing at
 
-export const pointer = { x: 0, y: 0, source: 'mouse', visible: false, pressed: false, dragging: false, strength: 0, over: null, lastInput: performance.now() };
+export const pointer = { x: 0, y: 0, source: 'mouse', visible: false, pressed: false, dragging: false, zooming: false, strength: 0, over: null, lastInput: performance.now() };
 const events = new EventTarget();
-export const on = (type, fn) => events.addEventListener(type, e => fn(e.detail));
-const emit = (type, detail) => events.dispatchEvent(new CustomEvent(type, { detail }));
+export const on = (type, fn) => events.addEventListener(type, e => { if (fn(e.detail) === true) e.preventDefault(); });
+const emit = (type, detail) => !events.dispatchEvent(new CustomEvent(type, { detail, cancelable: true }));   // true if a listener claimed it
 
 let drag = null, spin = { x: 0, y: 0 }, recent = null, recentAt = 0, tx = 0, ty = 0, overUI = false;
 
 const turn = (dx, dy) => {
+    if (!state.allow.turn) return;
     if (state.isSelectionMode) { state.focusYaw -= dx * TURN_X * 0.7; state.focusPitch = soft(state.focusPitch, -dy * TURN_Y, -FOCUS_PITCH, FOCUS_PITCH); }
     else { state.cameraAngleY -= dx * TURN_X; state.cameraAngleX = soft(state.cameraAngleX, -dy * TURN_Y, PITCH_MIN, PITCH_MAX); }
 };
@@ -47,12 +48,13 @@ export function pointTo(x, y, source) {
     wake(); pointer.source = source; pointer.visible = true;
     if (source === 'mouse') { pointer.x = x; pointer.y = y; }   // the mouse is exact; the hand is smoothed in updateInteraction
     tx = x; ty = y;
-    if (!drag) return;
+    if (!drag || state.sheet) return;
     const dx = x - drag.x, dy = y - drag.y, now = performance.now(), dt = Math.max((now - drag.t) / 1000, 1e-3);
     drag.travel = Math.max(drag.travel, Math.hypot(x - drag.x0, y - drag.y0));
     if (!pointer.dragging && drag.travel > TAP_SLOP[source] && drag.over?.type !== 'ui') { pointer.dragging = true; drag.x = x; drag.y = y; drag.t = now; return; }
     drag.x = x; drag.y = y; drag.t = now;
     if (!pointer.dragging) return;
+    if (pointer.zooming) { drag.vx = drag.vy = 0; return; }   // pushing or pulling: hold the view still
     turn(dx, dy);
     const k = Math.min(1, dt * 18);   // a short memory of speed, for the throw
     drag.vx += (dx / dt - drag.vx) * k; drag.vy += (dy / dt - drag.vy) * k;
@@ -77,14 +79,15 @@ export function release(cancelled = false) {
         if (!cancelled && !still) { spin.x = clamp(d.vx, -THROW, THROW); spin.y = clamp(d.vy, -THROW, THROW) * 0.6; }   // let go while moving and it keeps turning
     } else if (!cancelled && held < TAP_MS && d.over) {
         if (d.over.type === 'ui') d.over.el.click(); else selectPlanet(d.over.index);
-    }
+    } else if (!cancelled) emit('miss');
 }
 
 export function zoomBy(k) {
-    wake(); state.follow = 14;
+    wake(); if (!state.allow.zoom || state.sheet) return;
+    state.follow = 14;
     if (state.isSelectionMode) state.focusZoom = clamp(state.focusZoom * k, 0.75, 1.7);
     else state.freeZoom = clamp(state.freeZoom * k, ZOOM_MIN, ZOOM_MAX);
-    emit('zoom');
+    emit('zoom', k);
 }
 
 export function hidePointer() { pointer.visible = false; if (drag) release(true); setOver(null); }
@@ -97,10 +100,13 @@ function setOver(next) {
     pointer.over = next;
     if (next) { recent = next; recentAt = performance.now(); emit('over', next); }
 }
+// While a sheet is open, only its own buttons can be pointed at
+let hitRoot = null;
+export function setHits(root) { hitRoot = root; }
 function buttonNear(px, py) {
     let best = null, bd = MAGNET_PX;
-    for (const el of document.querySelectorAll('[data-hit]')) {
-        if (el.disabled || !el.checkVisibility({ visibilityProperty: true })) continue;
+    for (const el of (hitRoot || document).querySelectorAll('[data-hit]')) {
+        if (el.disabled || el.closest('[inert]') || !el.checkVisibility({ visibilityProperty: true })) continue;
         const r = el.getBoundingClientRect();
         const d = Math.hypot(Math.max(r.left - px, 0, px - r.right), Math.max(r.top - py, 0, py - r.bottom));
         if (d < bd) { bd = d; best = el; if (d === 0) break; }
@@ -113,7 +119,7 @@ function look() {
         const el = buttonNear((pointer.x + 1) / 2 * innerWidth, (1 - pointer.y) / 2 * innerHeight);
         if (el) return setOver({ type: 'ui', el });
     } else if (overUI) return setOver(null);   // the browser handles the mouse over buttons
-    if (!state.started || isFlying()) return setOver(null);
+    if (!state.started || isFlying() || !state.allow.planets || state.sheet) return setOver(null);
     const held = pointer.over?.type === 'planet' ? pointer.over.index : -1;   // hold on a little past the edge, so it doesn't flicker
     let i = planetAt(pointer.x, pointer.y, PLANET_PX[pointer.source], held);
     if (state.targetPlanet && planets[i] === state.targetPlanet) i = -1;
@@ -151,14 +157,16 @@ export function initInteraction(canvas) {
         const k = e.key, n = parseInt(k, 10);
         if (e.target.tagName === 'BUTTON' && (k === 'Enter' || k === ' ')) return;
         wake();
+        if (k === 'Escape' && emit('escape')) return;
+        if (state.sheet) return;
         if (k === 'ArrowLeft') state.isSelectionMode ? cyclePlanet(-1) : turn(0.12, 0);
         else if (k === 'ArrowRight') state.isSelectionMode ? cyclePlanet(1) : turn(-0.12, 0);
         else if (k === 'ArrowUp') turn(0, -0.12);
         else if (k === 'ArrowDown') turn(0, 0.12);
         else if (k === 'Escape') goBack();
-        else if (k === 'Enter') selectPlanet(pointer.over?.type === 'planet' ? pointer.over.index : state.currentIdx);
-        else if (n >= 1 && n <= planets.length) selectPlanet(n - 1);
-        else if (n === 0) exitSelection();
+        else if (k === 'Enter') { if (state.allow.planets) selectPlanet(pointer.over?.type === 'planet' ? pointer.over.index : state.currentIdx); }
+        else if (n >= 1 && n <= planets.length) { if (state.allow.dock) selectPlanet(n - 1); }
+        else if (n === 0) { if (state.allow.back) exitSelection(); }
         else if (k === 'r') resetView();
     });
 }

@@ -43,7 +43,7 @@ export function updateDock(dt) {
     items.forEach((it, i) => it.el.toggleAttribute('aria-current', i === active));
     // How near the pointer is to the dock, and where along it
     const px = (pointer.x + 1) / 2 * innerWidth - left, py = (1 - pointer.y) / 2 * innerHeight, top = innerHeight - dock.offsetHeight - 40;
-    const near = pointer.visible && !pointer.dragging && !reducedMotion && py > top && px > -60 && px < dock.offsetWidth + 60;
+    const near = !dock.inert && pointer.visible && !pointer.dragging && !reducedMotion && py > top && px > -60 && px < dock.offsetWidth + 60;
     const heat = hot.to(near ? 1 : 0, 0.22, dt);
     let shift = 0, total = 0;
     items.forEach(it => {

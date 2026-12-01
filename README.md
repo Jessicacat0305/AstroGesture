@@ -8,7 +8,7 @@ An immersive, high-fidelity 3D solar system visualisation powered by **Three.js*
 
 *   **One Simple Control**: Point, pinch to choose, hold and move to look around. Hand, mouse and touch all work the same way.
 *   **A Dock of Worlds**: Every planet, always one step away, with the Sun as home.
-*   **Learn by Doing**: A short guide waits for you to try each control. The ? button brings it back.
+*   **Learn by Doing**: An eight-lesson tutorial demonstrates each move, shows what the app sees your hand doing, corrects you when a move isn't landing, and moves on once you've done it. The ? button shows every control on one page.
 *   **Your Hand in Space**: Your hand appears in the scene as glowing dust. It is a lantern that lights nearby planets, and it parts the asteroid belt as it moves through. Make a fist and it burns brighter.
 *   **Film Camera**: An opening shot that pulls back from the Sun, curved flights between planets with warp streaks, and arrivals on the sunlit side.
 *   **Living Sun**: An animated plasma surface with a streaming corona, real HDR bloom and a lens flare.
@@ -116,7 +116,7 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 *   **Change how a hand pose is read** → `read()` in `js/gestures.js`.
 *   **Change what pointing, pinching or dragging does** → `js/interaction.js`.
 *   **Change the planet card or buttons** → `js/ui.js`; all styling is in `css/app.css`.
-*   **Change the dock** → `js/dock.js`. **Change the guide's steps** → `js/coach.js`.
+*   **Change the dock** → `js/dock.js`. **Change the tutorial's lessons** → `js/tutorial.js`.
 *   **Change camera flights or framing** → `js/camera.js`.
 *   **Change the look of the Sun, planets, halos or film grade** → `js/shaders.js`.
 *   **Change how much the Sun glows** → the `UnrealBloomPass` numbers in `js/scene.js`.
@@ -135,7 +135,8 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/interaction.js` | One control layer for hand, mouse, touch and keys | turn speed, throw, tap distance, keys |
 | `js/overlay.js` | Planet names, lock-on ring, hand cursor | how pointing looks |
 | `js/dock.js`, `js/thumbs.js` | The dock and its planet portraits | dock size and swell |
-| `js/coach.js` | The learn-by-doing guide | its steps and wording |
+| `js/tutorial.js` | The tutorial and the controls sheet | lessons, wording, corrections |
+| `js/demohand.js` | The demonstration hand | how each move is acted out |
 | `js/ui.js` | Title, planet card, buttons, messages: `selectPlanet()`, `exitSelection()`, `cyclePlanet()` | wording, what the buttons do |
 | `js/state.js` | The values that change while running (selection mode, zoom, camera angles, hand) | the home view |
 | `js/helpers.js` | Texture loading, easing maths, glow textures | — |
