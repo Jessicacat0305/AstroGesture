@@ -9,13 +9,14 @@ import { clamp, damp, mix, easeInOut, reducedMotion } from './helpers.js';
 
 const INTRO_SECONDS = 6, FLY_IN_SECONDS = 2.6, FLY_OUT_SECONDS = 2.4;
 const UP = new THREE.Vector3(0, 1, 0);
-const from = new THREE.Vector3(-190, 34, 250), fromLook = new THREE.Vector3(0, 10, 0), look = fromLook.clone();
+// The title shot: the Sun rising into the bottom of the frame
+const from = new THREE.Vector3(0, 62, 330), fromLook = new THREE.Vector3(0, 152, 0), look = fromLook.clone();
 const end = new THREE.Vector3(), endLook = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), last = new THREE.Vector3();
 let t = reducedMotion ? 1 : 0, seconds = INTRO_SECONDS, intro = !reducedMotion, target = null;
-let yaw = state.cameraAngleY, pitch = state.cameraAngleX, dist = state.freeZoom, focusYaw = 0, warp = 0, bars = 0, flare = 0;
+let yaw = state.cameraAngleY, pitch = state.cameraAngleX, dist = state.freeZoom, fYaw = 0, fPitch = 0, fZoom = 1, warp = 0, bars = 0, flare = 0;
 camera.position.copy(from); last.copy(from);
 
-export const isFlying = () => t < 0.8;
+export const isFlying = () => t < 0.75;
 
 // Where the camera should be for the current mode
 function aim(time) {
@@ -24,9 +25,10 @@ function aim(time) {
         const { size, ringTex } = target.mesh.userData, wide = ringTex ? 1.75 : 1, p = target.position;
         // Stand on the sunlit side, off to one side, so the terminator is always in shot
         a.copy(p).normalize().negate(); b.crossVectors(UP, a).normalize();
-        end.copy(a).multiplyScalar(0.62).addScaledVector(b, -0.78).addScaledVector(UP, 0.16 + (pitch - 0.3) * 0.5);
-        end.applyAxisAngle(UP, yaw - focusYaw + sway * Math.sin(time * 0.12) * 0.1);
-        end.normalize().multiplyScalar(size * 4.1 * wide * state.focusZoom).add(p);
+        end.copy(a).multiplyScalar(0.62).addScaledVector(b, -0.78).addScaledVector(UP, 0.16).normalize();
+        end.applyAxisAngle(UP, fYaw + sway * Math.sin(time * 0.12) * 0.06);
+        b.crossVectors(UP, end).normalize(); end.applyAxisAngle(b, -fPitch);
+        end.multiplyScalar(size * 4.1 * wide * fZoom).add(p);
         // Look past the planet so it sits right of centre, leaving room for the title
         b.subVectors(p, end).cross(UP).normalize(); endLook.copy(p).addScaledVector(b, -size * 0.85 * wide);
     } else {
@@ -35,11 +37,21 @@ function aim(time) {
     }
 }
 
+// Before you begin: almost still, breathing slightly
+function titleShot(time) {
+    const s = reducedMotion ? 0 : 1;
+    camera.position.set(Math.sin(time * 0.13) * 9 * s, 62 + Math.sin(time * 0.17) * 3 * s, 330); look.copy(fromLook);
+    camera.lookAt(look); camera.updateMatrixWorld(); from.copy(camera.position);
+}
+
 export function updateCamera(dt, time) {
-    yaw = damp(yaw, state.cameraAngleY, 4, dt); pitch = damp(pitch, state.cameraAngleX, 4, dt); dist = damp(dist, state.freeZoom, 3, dt);
+    if (!state.started) { titleShot(time); last.copy(camera.position); updateFlare(dt); return; }
+    const k = state.follow;
+    yaw = damp(yaw, state.cameraAngleY, k, dt); pitch = damp(pitch, state.cameraAngleX, k, dt); dist = Math.exp(damp(Math.log(dist), Math.log(state.freeZoom), Math.min(k, 8), dt));
+    fYaw = damp(fYaw, state.focusYaw, k, dt); fPitch = damp(fPitch, state.focusPitch, k, dt); fZoom = damp(fZoom, state.focusZoom, Math.min(k, 8), dt);
     if (state.targetPlanet !== target) {
         target = state.targetPlanet;
-        from.copy(camera.position); fromLook.copy(look); t = reducedMotion ? 1 : 0; seconds = target ? FLY_IN_SECONDS : FLY_OUT_SECONDS; intro = false; focusYaw = yaw;
+        from.copy(camera.position); fromLook.copy(look); t = reducedMotion ? 1 : 0; seconds = target ? FLY_IN_SECONDS : FLY_OUT_SECONDS; intro = false; fYaw = fPitch = 0; fZoom = 1;
     }
     aim(time);
     t = Math.min(1, t + dt / seconds);
@@ -75,13 +87,13 @@ function updateFlare(dt) {
 }
 
 // Nearest planet to a point on screen (-1..1), or -1. Small planets get a generous target.
-export function planetAt(x, y, minPx = 36) {
+export function planetAt(x, y, minPx = 36, held = -1) {
     let best = -1, bestD = Infinity;
     planets.forEach((p, i) => {
         a.copy(p.position).project(camera); if (a.z > 1) return;
         const d = Math.hypot((a.x - x) * innerWidth / 2, (a.y - y) * innerHeight / 2);
         const r = p.mesh.userData.size / camera.position.distanceTo(p.position) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * innerHeight / 2;
-        if (d < Math.max(minPx, r) && d < bestD) { bestD = d; best = i; }
+        if (d < Math.max(minPx, r) * (i === held ? 1.35 : 1) && d < bestD) { bestD = d; best = i; }
     });
     return best;
 }

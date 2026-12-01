@@ -1,21 +1,24 @@
 // main.js — the starting point. Pulls in the other files and runs the animation loop.
 //
-// Importing a file runs its code, so importing scene.js, bodies.js, ui.js and gestures.js
+// Importing a file runs its code, so importing scene.js, bodies.js, ui.js and the rest
 // sets everything up. Then animate() runs once per frame to draw and move things.
 
 import * as THREE from 'three';
 import { camera, composer, grade, renderer } from './scene.js';
 import { state } from './state.js';
-import { planets, shared, updateBodies } from './bodies.js';
-import { updateCamera, planetAt, isFlying } from './camera.js';
+import { shared, updateBodies } from './bodies.js';
+import { updateCamera } from './camera.js';
 import { updateHand, palm, handAlpha } from './hand.js';
-import { initPointer, updatePointer } from './pointer.js';
-import { updateUI, showHover, showHold } from './ui.js';
-import { initMediaPipe } from './gestures.js';
+import { initInteraction, updateInteraction, pointer } from './interaction.js';
+import { updateUI, updateCard, updateStatus, begin, onUI, say } from './ui.js';
+import { updateDock, portraits } from './dock.js';
+import { updateOverlay } from './overlay.js';
+import { startCoach, stopCoach, coachSelected, coachLeft, coaching, updateCoach } from './coach.js';
+import { preloadModel, startHand, stopHand } from './gestures.js';
 import { clamp, damp, easeOut, mix, reducedMotion } from './helpers.js';
 
-const FADE_SECONDS = 1.4, LONGEST_WAIT_MS = 6000;
-const clock = new THREE.Clock(), v = new THREE.Vector3();
+const FADE_SECONDS = 1.6, LONGEST_WAIT_MS = 6000, IDLE_MS = 8000, COACH_DELAY_MS = 4200;
+const clock = new THREE.Clock();
 let time = 0, grip = 0;
 
 function animate() {
@@ -25,7 +28,7 @@ function animate() {
     const dt = Math.min(clock.getDelta(), 0.05); time += dt;
     grade.time.value = time; grade.fade.value = reducedMotion ? 1 : easeOut(clamp(time / FADE_SECONDS));
 
-    updatePointer(dt);
+    updateInteraction(dt);
     updateBodies(dt, time, state.targetPlanet);
     updateCamera(dt, time);
 
@@ -36,21 +39,33 @@ function animate() {
     grip = damp(grip, state.hand.grip, 9, dt);
     shared.hand.value.copy(palm); shared.handI.value = handAlpha * mix(1, 2.2, grip); shared.handR.value = depth * 0.22;
 
-    // In free mode, the planet under your hand is the one that gets selected
-    const [x, y] = state.hand.points[9];
-    const i = !state.isSelectionMode && state.hand.present && !isFlying() ? planetAt(x, y, 40) : -1;
-    if (i >= 0) { state.currentIdx = i; v.copy(planets[i].position).project(camera); }
-    showHover(i, v.x, v.y); showHold(state.hand);
-
+    updateOverlay(dt); updateDock(dt); updateCard(dt, portraits); updateStatus(dt); updateCoach(dt);
+    // Controls step back when nobody is using them, and return on any movement
+    document.body.classList.toggle('idle', state.started && !coaching() && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_MS);
     composer.render(dt);
 }
 
-updateUI();
-initPointer(renderer.domElement);
-// Hold the opening shot until the textures and the hand model are in, so loading doesn't stutter it.
-// (The model load never blocks for long: after LONGEST_WAIT_MS the show starts anyway.)
+const $ = id => document.getElementById(id);
+const toggleHand = () => (state.hand.camera === 'on' ? stopHand() : startHand());
+$('begin_hand').addEventListener('click', () => { begin(); startHand(); });
+$('begin_mouse').addEventListener('click', begin);
+$('hand_btn').addEventListener('click', toggleHand);
+$('help_btn').addEventListener('click', () => (coaching() ? stopCoach() : startCoach(true)));
+
+onUI('select', coachSelected); onUI('leave', coachLeft);
+onUI('begin', () => setTimeout(() => { if (state.hand.camera !== 'loading') startCoach(); }, reducedMotion ? 600 : COACH_DELAY_MS));
+let wasOn = false;
+onUI('camera', s => {
+    if (s === 'on') { wasOn = true; stopCoach(); setTimeout(() => startCoach(), 1200); }
+    else if (s === 'off' && wasOn) { wasOn = false; stopCoach(); }
+    else if (s === 'blocked') startCoach();
+});
+
+updateUI(); say('');
+initInteraction(renderer.domElement);
+// Hold the first shot until the textures are in, so nothing pops. After LONGEST_WAIT_MS the show starts anyway.
 const textures = new Promise(done => { THREE.DefaultLoadingManager.onLoad = done; });
-const model = initMediaPipe();
-Promise.race([Promise.all([textures, model]), new Promise(done => setTimeout(done, LONGEST_WAIT_MS))]).then(() => {
+Promise.race([textures, new Promise(done => setTimeout(done, LONGEST_WAIT_MS))]).then(() => {
     document.body.classList.add('ready'); clock.start(); animate();
+    setTimeout(preloadModel, 1500);   // after the title has faded in, so loading it can't stutter that
 });

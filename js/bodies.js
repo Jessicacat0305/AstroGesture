@@ -15,6 +15,7 @@ export const shared = {
     time: { value: 0 },
     hand: { value: new THREE.Vector3(0, 1e6, 0) },   // the hand's position in space
     handI: { value: 0 },                              // how bright its light is
+    rockDim: { value: 1 },                            // the belt steps back while a planet is selected, so it doesn't fight the text
     handR: { value: 200 },                            // how far that light reaches
 };
 const additive = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false };
@@ -148,6 +149,7 @@ const q = new THREE.Quaternion(), moonDir = new THREE.Vector3(), UP = new THREE.
 let pace = 1;   // orbits slow almost to a stop while a planet is selected
 export function updateBodies(dt, time, selected) {
     shared.time.value = time;
+    shared.rockDim.value = damp(shared.rockDim.value, selected ? 0.3 : 1, 2, dt);
     pace = damp(pace, selected ? 0.02 : 1, 2, dt);
     planets.forEach(p => {
         p.orbit.rotation.y += p.speed * dt * ORBIT_SPEED * pace;

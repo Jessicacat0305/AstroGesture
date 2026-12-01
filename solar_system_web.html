@@ -2,80 +2,73 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#000000">
     <title>AstroGesture: Realistic Solar System</title>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@200;300;400&display=swap">
-    <style>
-        :root { --ink: #f3ede4; --ink-dim: rgba(243, 237, 228, 0.62); --lamp: #ffb066; --out: cubic-bezier(.23, 1, .32, 1); }
-        html, body { height: 100%; }
-        body { margin: 0; overflow: hidden; background: #000; color: var(--ink); font-family: Jost, Futura, sans-serif; overscroll-behavior: none; }
-        canvas { display: block; touch-action: none; }
-        h1, p, dl, dd { margin: 0; }
-        button { font: inherit; color: inherit; background: none; border: 0; padding: 0 0 3px; border-bottom: 1px solid rgba(243, 237, 228, 0.35); cursor: pointer; transition: border-color 150ms ease-out; }
-        button:hover { border-color: var(--ink); }
-        button:active { transform: scale(0.97); }
-        button:focus-visible { outline: 2px solid var(--lamp); outline-offset: 5px; }
-
-        #loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--ink-dim); font-size: 16px; pointer-events: none; }
-        .ready #loading { display: none; }
-        body:not(.ready) > :not(#loading, canvas, script) { visibility: hidden; }
-
-        #hint { position: fixed; left: 4vw; top: 4vh; font-size: 15px; color: var(--ink-dim); pointer-events: none; }
-        #reset_btn { position: fixed; left: 4vw; bottom: 4vh; font-size: 15px; transition: opacity 200ms var(--out), border-color 150ms ease-out; }
-        [data-mode=selection] #reset_btn { opacity: 0; visibility: hidden; }
-        #hover_label { position: fixed; left: 0; top: 0; padding: 18px 0 0 18px; font-size: 16px; pointer-events: none; }
-
-        /* Planet card */
-        #shade { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 280ms var(--out); background: linear-gradient(90deg, rgba(0, 0, 0, .78), rgba(0, 0, 0, .45) 26%, transparent 46%); }
-        #card { position: fixed; left: 6vw; bottom: 15vh; max-width: min(460px, 84vw); visibility: hidden; opacity: 0; transition: opacity 180ms var(--out), visibility 0s 180ms; }
-        [data-mode=selection] #shade { opacity: 1; }
-        [data-mode=selection] #card { visibility: visible; opacity: 1; transition: opacity 280ms var(--out); }
-        #planet_name { font-weight: 200; font-size: clamp(52px, min(10vw, 19vh), 156px); line-height: .92; letter-spacing: -.035em; margin-left: -.05em; }
-        #planet_desc { font-size: 19px; font-weight: 300; margin-top: 18px; max-width: 30ch; text-wrap: balance; }
-        #planet_facts { display: grid; grid-template-columns: repeat(2, auto); gap: 12px 36px; margin-top: 26px; justify-content: start; }
-        dt { font-size: 13px; color: var(--ink-dim); } dd { font-size: 17px; font-variant-numeric: tabular-nums; }
-        #card nav { display: flex; gap: 24px; margin-top: 30px; font-size: 15px; white-space: nowrap; }
-        #card.enter > * { animation: rise 290ms var(--out) both; }
-        #card.enter > :nth-child(2) { animation-delay: 50ms; } #card.enter > :nth-child(3) { animation-delay: 100ms; } #card.enter > :nth-child(4) { animation-delay: 150ms; }
-        @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
-
-        /* Webcam: small and quiet, just enough to see that you're in frame */
-        #video_container { position: fixed; right: 24px; bottom: 24px; width: 168px; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: #000; opacity: 0; pointer-events: none; transition: opacity 250ms var(--out); }
-        #video_container.live { opacity: .8; }
-        #webcam { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
-        #hand_canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
-        #hold_ring { position: fixed; left: 0; top: 0; width: 84px; height: 84px; margin: -42px; border-radius: 50%; pointer-events: none; opacity: 0;
-            background: conic-gradient(var(--c, #fff) calc(var(--p, 0) * 1turn), rgba(255, 255, 255, .15) 0);
-            -webkit-mask: radial-gradient(closest-side, transparent 91%, #000 93%); mask: radial-gradient(closest-side, transparent 91%, #000 93%); }
-
-        @media (max-width: 700px) { #card { bottom: 18vh; } #video_container { width: 104px; right: 16px; bottom: 16px; } #card nav { gap: 18px; } }
-        @media (prefers-reduced-motion: reduce) { #card.enter > * { animation: none; } }
-    </style>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@200;300;400;500&display=swap">
+    <link rel="stylesheet" href="./css/app.css">
 </head>
-<body data-mode="free">
-    <div id="loading">Loading the solar system</div>
+<body data-mode="title" data-camera="off" data-hand="none">
     <div id="shade"></div>
-    <p id="hint"></p>
-    <div id="hover_label" hidden></div>
+    <div id="names" aria-hidden="true"></div>
+    <svg id="ring" viewBox="-60 -60 120 120" aria-hidden="true"><circle r="50" pathLength="100"/></svg>
+
     <section id="card" aria-live="polite">
+        <p id="planet_type"></p>
         <h1 id="planet_name"></h1>
         <p id="planet_desc"></p>
-        <dl id="planet_facts"></dl>
-        <nav>
-            <button id="prev_btn">← <span id="prev_name"></span></button>
-            <button id="next_btn"><span id="next_name"></span> →</button>
-            <button id="exit_btn">Back to the system</button>
-        </nav>
+        <dl>
+            <div><dt>From the Sun</dt><dd><number-flow id="f_dist"></number-flow> <small>million km</small></dd><p id="f_light"></p></div>
+            <div><dt>Across</dt><dd><number-flow id="f_km"></number-flow> <small>km</small></dd><p id="f_times"></p></div>
+            <div><dt>One day</dt><dd><number-flow id="f_day"></number-flow> <small id="f_day_unit"></small></dd></div>
+            <div><dt>One year</dt><dd><number-flow id="f_year"></number-flow> <small id="f_year_unit"></small></dd></div>
+            <div><dt>Typical temperature</dt><dd><number-flow id="f_temp"></number-flow> <small>°C</small></dd></div>
+            <div id="cmp"><dt>Beside Earth</dt><dd class="discs"><span class="disc"><i id="cmp_a"></i></span><span class="disc"><i id="cmp_b"></i></span></dd><p><span id="cmp_a_name"></span> and Earth, to scale</p></div>
+        </dl>
     </section>
-    <button id="reset_btn">Reset view</button>
-    <div id="video_container"><video id="webcam" autoplay playsinline muted></video><canvas id="hand_canvas"></canvas></div>
-    <div id="hold_ring" aria-hidden="true"></div>
 
-    <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }</script>
+    <button id="back_btn" class="glass" data-hit><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>Solar system</button>
+
+    <div id="tools">
+        <button id="reset_btn" class="glass round" data-hit aria-label="Recentre the view"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></svg><span class="tip">Recentre</span></button>
+        <button id="hand_btn" class="glass round" data-hit aria-pressed="false" aria-label="Hand control"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg><span class="tip" id="hand_tip">Use my hand</span></button>
+        <button id="help_btn" class="glass round" data-hit aria-label="Show me the controls"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg><span class="tip">Show me the controls</span></button>
+    </div>
+
+    <div id="video_container"><video id="webcam" autoplay playsinline muted></video><canvas id="hand_canvas"></canvas></div>
+
+    <div id="notice" role="status"></div>
+    <div id="coach" class="glass" role="status">
+        <div id="coach_art" aria-hidden="true"><b></b><i></i><i></i></div>
+        <div><p id="coach_text"></p><div id="coach_dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div></div>
+        <button id="coach_skip" data-hit>Skip</button>
+    </div>
+
+    <nav id="dock" class="glass" aria-label="Worlds"><span id="dock_dot" aria-hidden="true"></span></nav>
+
+    <section id="title">
+        <h2>AstroGesture</h2>
+        <p>Hold the solar system in your hand.</p>
+        <div>
+            <button id="begin_hand" class="solid">Use my hand</button>
+            <button id="begin_mouse" class="plain">Use a mouse</button>
+        </div>
+        <small>Your video never leaves this computer.</small>
+    </section>
+
+    <div id="cursor" aria-hidden="true"><svg id="hold_ring" viewBox="-24 -24 48 48"><circle r="21" pathLength="100"/></svg></div>
+    <div id="loading">Loading the solar system</div>
+
+    <script type="importmap">{ "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+        "number-flow": "https://cdn.jsdelivr.net/npm/number-flow@0.6.2/+esm",
+        "torph": "https://cdn.jsdelivr.net/npm/torph@0.1.4/+esm"
+    } }</script>
 
     <!-- App code lives in js/ as ES modules. main.js is the entry point; it imports the rest.
-         Read order: state.js → helpers.js → scene.js → bodies.js → camera.js → hand.js → ui.js → pointer.js → gestures.js → main.js -->
+         Read order: state.js → helpers.js → scene.js → bodies.js → camera.js → hand.js → ui.js → interaction.js → gestures.js → dock.js → overlay.js → coach.js → main.js -->
     <script type="module" src="./js/main.js"></script>
 </body>
 </html>

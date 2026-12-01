@@ -4,27 +4,35 @@
 // share an object (it's passed by reference). So gestures.js sets e.g. state.freeZoom and
 // main.js sees the new value. Anything that changes while the app runs lives here.
 
-export const HOME = { freeZoom: 1800, cameraAngleY: 0, cameraAngleX: 0.3 };   // the view "Reset" returns to
+export const HOME = { freeZoom: 1800, cameraAngleY: 0, cameraAngleX: 0.3 };   // the view "Recentre" returns to
 export const ZOOM_MIN = 620, ZOOM_MAX = 5200;
 
 export const state = {
-    isSelectionMode: false,  // false = free-fly the whole system; true = locked onto one planet
+    started: false,          // false while the title is up
+    isSelectionMode: false,  // false = the whole system; true = visiting one planet
     targetPlanet: null,      // the planet object the camera is framing (selection mode)
     currentIdx: 2,           // which planet is selected (index into planets[])
-    focusZoom: 1,            // selection-mode distance multiplier (mouse wheel)
     ...HOME,                 // free-mode camera: distance from the Sun and orbit angles
+    focusYaw: 0, focusPitch: 0, focusZoom: 1,   // selection-mode camera, relative to the default framing
+    follow: 14,              // how tightly the camera follows your hand; low = glides
 
     // Your hand, in screen space (-1..1 both ways). Written by gestures.js from the webcam,
-    // or by pointer.js as a stand-in that follows the mouse when no hand is in view.
+    // or by interaction.js as a stand-in that follows the mouse when no hand is in view.
     hand: {
+        camera: 'off',       // 'off' | 'loading' | 'on' | 'blocked'
         tracked: false,      // the webcam can see a real hand
         present: false,      // a hand (real or stand-in) should be drawn
         points: Array.from({ length: 21 }, () => [0, 0, 0]),
         size: 0.2,           // how big it looks
-        grip: 0,             // 1 = closed fist
-        hold: 0,             // 0..1 progress of a pose being held
-        holdColor: '#fff',
+        grip: 0,             // 1 = closed
     },
 };
 
-export function resetView() { Object.assign(state, HOME); }
+const TURN = Math.PI * 2;
+export const turned = () => Math.abs(state.cameraAngleY - Math.round(state.cameraAngleY / TURN) * TURN);   // how far from facing home
+
+export function resetView() {
+    state.follow = 3;        // glide back instead of snapping
+    if (state.isSelectionMode) Object.assign(state, { focusYaw: 0, focusPitch: 0, focusZoom: 1 });
+    else Object.assign(state, HOME, { cameraAngleY: Math.round(state.cameraAngleY / TURN) * TURN });   // the short way round
+}

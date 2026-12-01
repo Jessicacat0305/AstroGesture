@@ -9,7 +9,7 @@ import { scene, camera } from './scene.js';
 import { state } from './state.js';
 import { makeDotTexture, damp } from './helpers.js';
 
-const COUNT = 1800, MAX_OPACITY = 0.95, GRAIN = 0.0127;
+const COUNT = 1800, MAX_OPACITY = 0.85, GRAIN = 0.0127;
 // Pairs of MediaPipe landmarks joined by a bone, and triangles that fill in the palm
 const BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12], [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [17, 18], [18, 19], [19, 20], [0, 17], [0, 9], [0, 13]];
 const PALM = [[5, 0, 17], [0, 9, 13], [5, 9, 0], [13, 17, 0]];
@@ -49,6 +49,6 @@ export function updateHand(dt, depth) {
     }
     snap = !hand.present && handAlpha < 0.02;
     handAlpha = damp(handAlpha, hand.present ? 1 : 0, 6, dt);
-    mat.opacity = handAlpha * MAX_OPACITY; mat.size = half * GRAIN * Math.max(1, hand.size / 0.2) ** 0.7;   // bigger grains when the hand is close, so it doesn't thin out
+    mat.opacity = handAlpha * MAX_OPACITY; mat.size = half * GRAIN * Math.max(0.85, hand.size / 0.2) ** 0.7;   // bigger grains when the hand is close, so it doesn't thin out
     geo.attributes.position.needsUpdate = true;
 }

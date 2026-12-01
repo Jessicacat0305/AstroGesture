@@ -81,10 +81,10 @@ void main(){ vec4 w=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
  float a=time*(.2+seed), c=cos(a), s=sin(a); mat3 R=mat3(c,0.,s,0.,1.,0.,-s,0.,c);
  mat3 M=mat3(modelMatrix*instanceMatrix); vec3 q=M*(R*position); vN=normalize(M*(R*normal)); vWP=w.xyz+q; vS=seed; gl_Position=projectionMatrix*viewMatrix*vec4(vWP,1.); }`;
 
-export const ROCK_F = `uniform vec3 hand; uniform float handI, handR; varying vec3 vN, vWP; varying float vS;
+export const ROCK_F = `uniform vec3 hand; uniform float handI, handR, rockDim; varying vec3 vN, vWP; varying float vS;
 void main(){ vec3 N=normalize(cross(dFdx(vWP),dFdy(vWP))); float d=max(dot(N,normalize(-vWP)),0.); vec3 h=hand-vWP;
  vec3 alb=mix(vec3(.2,.16,.13),vec3(.34,.28,.22),vS);
- gl_FragColor=vec4(alb*d*1.1+alb*vec3(1.,.7,.4)*handI*max(dot(N,normalize(h)),0.)/(1.+dot(h,h)/(handR*handR))*3.+alb*.012,1.); }`;
+ gl_FragColor=vec4(alb*d*1.1+alb*vec3(1.,.7,.4)*handI*max(dot(N,normalize(h)),0.)/(1.+dot(h,h)/(handR*handR))*3.+alb*.012,1.)*vec4(vec3(rockDim),1.); }`;
 
 // Saturn's rings, with the planet's shadow falling across them.
 export const RING = `uniform sampler2D ringMap; uniform vec3 center; uniform float R; varying vec2 vUv; varying vec3 vWP;

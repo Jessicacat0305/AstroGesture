@@ -1,67 +1,110 @@
-// ui.js — the 2D HTML overlay (hint, planet card, buttons, hover label, hold ring).
+// ui.js — the 2D overlay: title, planet card, buttons and messages.
 // It reads `state` to decide what to show, and its buttons write back to `state`.
 
-import { state, resetView } from './state.js';
+import { state, resetView, turned, HOME } from './state.js';
 import { planets } from './bodies.js';
+import { clamp, spring } from './helpers.js';
 
 const $ = id => document.getElementById(id);
-const hint = $('hint'), card = $('card'), label = $('hover_label'), holdRing = $('hold_ring'), resetBtn = $('reset_btn');
-const FREE_HINT = '👍🏻 Thumbs up to select &nbsp;·&nbsp; ✌🏻 V-sign to reset the view';
-const SELECT_HINT = 'Swipe to change planet &nbsp;·&nbsp; ✋🏻 Open palm to leave';
-const MOUSE_HINT = 'Click a planet &nbsp;·&nbsp; Drag to turn &nbsp;·&nbsp; Scroll to zoom';
-const MOUSE_SELECT_HINT = '← → to change planet &nbsp;·&nbsp; Esc to leave';
-let cameraAvailable = true;
+const card = $('card'), hold = $('hold_ring'), notice = $('notice');
+const listeners = { select: [], leave: [], camera: [], begin: [] };
+export const onUI = (type, fn) => listeners[type].push(fn);
+const tell = (type, ...a) => listeners[type].forEach(fn => fn(...a));
 
-// Redraw the whole overlay to match the current mode. Called whenever state changes.
+// --- Animated text. If these libraries can't load, plain text does the job. ---
+let morph = null;
+import('torph').then(({ TextMorph }) => {
+    morph = new TextMorph({ element: $('planet_name'), duration: 420, ease: 'cubic-bezier(0.23, 1, 0.32, 1)', locale: 'en' });
+    if (state.isSelectionMode) morph.update(planets[state.currentIdx].mesh.name);
+}).catch(() => {});
+import('number-flow').then(() => document.body.classList.add('numbers')).catch(() => {});
+function setNumber(id, value, digits) {
+    const el = $(id); el.format = { maximumFractionDigits: digits, minimumFractionDigits: digits };
+    if (el.update) el.update(value); else el.textContent = value.toLocaleString(undefined, el.format);
+}
+
+// --- Planet card ---
+const EARTH_KM = 12756, LIGHT = 299792.458;
+const [cmpA, cmpB] = [spring(1), spring(1)]; let cmp = { a: 1, b: 1 };
+export let comparison = null;   // what main.js animates: the two discs' sizes
+function sunlight(millionKm) {
+    const s = millionKm * 1e6 / LIGHT, h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+    return h ? `${h} h ${m} min` : `${m} min ${Math.round(s % 60)} s`;
+}
+const times = r => (r >= 10 ? Math.round(r) : r.toFixed(r < 1 ? 2 : 1));
+function fillCard(d) {
+    if (morph) morph.update(d.name); else $('planet_name').textContent = d.name;
+    $('planet_desc').textContent = d.desc; $('planet_type').textContent = d.type;
+    setNumber('f_dist', d.realDist, d.realDist < 1000 ? 1 : 0); $('f_light').textContent = `Sunlight takes ${sunlight(d.realDist)}`;
+    setNumber('f_km', d.km, 0); $('f_times').textContent = d.name === 'Earth' ? 'Home' : `${times(d.km / EARTH_KM)} times Earth`;
+    const [day, dayUnit] = d.day.split(' '), [year, yearUnit] = d.year.split(' ');
+    setNumber('f_day', +day, day.includes('.') ? 1 : 0); $('f_day_unit').textContent = dayUnit;
+    setNumber('f_year', +year, year.includes('.') ? 1 : 0); $('f_year_unit').textContent = yearUnit;
+    setNumber('f_temp', d.temp, 0);
+    const big = Math.max(d.km, EARTH_KM); cmp = { a: d.km / big, b: EARTH_KM / big };
+    comparison = d; $('cmp').hidden = d.name === 'Earth'; $('cmp_a_name').textContent = d.name;
+}
+export function updateCard(dt, portraits) {
+    if (!comparison) return;
+    const a = cmpA.to(cmp.a, 0.3, dt), b = cmpB.to(cmp.b, 0.3, dt);
+    $('cmp_a').style.transform = `scale(${a.toFixed(4)})`; $('cmp_b').style.transform = `scale(${Math.max(b, 0.02).toFixed(4)})`;
+    for (const [id, name] of [['cmp_a', comparison.name], ['cmp_b', 'Earth']]) if (portraits[name] && $(id).dataset.of !== name) {
+        $(id).dataset.of = name; $(id).style.backgroundImage = `url(${portraits[name]})`;
+        $(id).classList.toggle('ringed', name === 'Saturn');   // its portrait includes the rings, so the disc is smaller in the picture
+    }
+}
+
+// --- Mode ---
 export function updateUI() {
-    document.body.dataset.mode = state.isSelectionMode ? 'selection' : 'free';
-    hint.innerHTML = state.isSelectionMode ? (cameraAvailable ? SELECT_HINT : MOUSE_SELECT_HINT) : (cameraAvailable ? FREE_HINT : MOUSE_HINT);
-    if (!state.isSelectionMode) { state.targetPlanet = null; return; }
-    state.targetPlanet = planets[state.currentIdx];
-    const d = state.targetPlanet.mesh.userData, n = planets.length;
-    $('planet_name').textContent = d.name;
-    $('planet_desc').textContent = d.desc;
-    $('planet_facts').innerHTML = [
-        ['Planet type', d.type],
-        ['From the Sun', d.realDist.toLocaleString() + ' million km'],
-        ['Across', d.km.toLocaleString() + ' km'],
-        ['A day', d.day],
-        ['A year', d.year],
-        ['Typical temperature', (d.temp > 0 ? '+' : '−') + Math.abs(d.temp) + ' °C'],
-    ].map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
-    $('prev_name').textContent = planets[(state.currentIdx - 1 + n) % n].mesh.name;
-    $('next_name').textContent = planets[(state.currentIdx + 1) % n].mesh.name;
-    card.classList.remove('enter'); void card.offsetWidth; card.classList.add('enter');   // replay the entrance
+    document.body.dataset.mode = !state.started ? 'title' : state.isSelectionMode ? 'planet' : 'system';
+    state.targetPlanet = state.isSelectionMode ? planets[state.currentIdx] : null;
+    card.inert = !state.isSelectionMode; $('back_btn').disabled = !state.isSelectionMode;
+    for (const id of ['dock', 'tools']) $(id).inert = !state.started;
+    if (state.isSelectionMode) fillCard(state.targetPlanet.mesh.userData);
+}
+export function selectPlanet(i) {
+    if (!state.started) return;
+    state.currentIdx = i; state.isSelectionMode = true; Object.assign(state, { focusYaw: 0, focusPitch: 0, focusZoom: 1 });
+    updateUI(); tell('select');
+}
+export function exitSelection() { if (!state.isSelectionMode) return; state.isSelectionMode = false; updateUI(); tell('leave'); }
+export function goBack() { state.isSelectionMode ? exitSelection() : resetView(); }   // one step out: planet -> system -> centred
+export function cyclePlanet(step) { if (state.isSelectionMode) selectPlanet((state.currentIdx + step + planets.length) % planets.length); }
+
+// --- Hand control status ---
+export function setCamera(s) {
+    state.hand.camera = s; document.body.dataset.camera = s;
+    $('hand_btn').setAttribute('aria-pressed', s === 'on');
+    $('hand_tip').textContent = { off: 'Use my hand', loading: 'Starting camera', on: 'Turn hand control off', blocked: 'Camera blocked. Try again' }[s];
+    tell('camera', s);
+}
+export function say(message) { if (message) notice.textContent = message; notice.classList.toggle('open', !!message); }
+
+let searching = 0, found = 0;
+export function updateStatus(dt) {
+    const h = state.hand, looking = h.camera === 'on' && !h.tracked;
+    searching = looking ? searching + dt : 0; found = h.tracked ? found + dt : 0;
+    // The webcam view is only there to help you get into frame; it bows out once it has you
+    $('video_container').classList.toggle('open', h.camera === 'on' && (searching > 0.6 || (found > 0 && found < 1.4)));
+    document.body.dataset.hand = h.camera === 'on' ? (h.tracked ? 'tracked' : 'searching') : 'none';
+    if (state.started) say(h.camera === 'loading' ? 'Starting your camera' : h.camera === 'on' && searching > 2 ? 'Hold your open hand up to the camera' : '');
+    const moved = state.isSelectionMode ? Math.abs(state.focusYaw) + Math.abs(state.focusPitch) + Math.abs(state.focusZoom - 1) > 0.15
+        : turned() + Math.abs(state.cameraAngleX - HOME.cameraAngleX) + Math.abs(state.freeZoom / HOME.freeZoom - 1) > 0.25;
+    document.body.classList.toggle('moved', moved); $('reset_btn').disabled = !moved;
 }
 
-export function selectPlanet(i) { state.currentIdx = i; state.isSelectionMode = true; state.focusZoom = 1; updateUI(); }
-export function exitSelection() { if (!state.isSelectionMode) return; state.isSelectionMode = false; updateUI(); }
+// Ring that fills around the cursor while you hold a V-sign
+export function showHold(p) { hold.style.opacity = p > 0.08 ? 1 : 0; hold.firstElementChild.style.strokeDashoffset = 100 - clamp(p) * 100; }
 
-// Move the selection by `step` planets (+1 = next, -1 = prev), wrapping around.
-// Shared by the on-screen buttons, the arrow keys and the hand-swipe gesture.
-export function cyclePlanet(step) {
-    if (state.isSelectionMode) selectPlanet((state.currentIdx + step + planets.length) % planets.length);
-}
+// --- Buttons ---
+export function begin() { if (state.started) return; state.started = true; updateUI(); tell('begin'); }
+$('back_btn').addEventListener('click', exitSelection);
+$('reset_btn').addEventListener('click', resetView);
 
-// No webcam (or permission refused): the app still works with the mouse, so say how.
-export function showNoCamera() { cameraAvailable = false; $('video_container').hidden = true; updateUI(); }
-
-// Name of the planet under the hand. i = -1 hides it. x, y are -1..1.
-export function showHover(i, x, y) {
-    label.hidden = i < 0; if (i < 0) return;
-    label.textContent = planets[i].mesh.name;
-    label.style.transform = `translate(${(x + 1) / 2 * innerWidth}px, ${(1 - y) / 2 * innerHeight}px)`;
-}
-
-// Progress ring around the palm, so a held pose is visibly registering
-export function showHold({ hold, holdColor, points }) {
-    holdRing.style.opacity = hold > 0.05 ? 1 : 0;
-    if (hold <= 0.05) return;
-    holdRing.style.setProperty('--p', hold); holdRing.style.setProperty('--c', holdColor);
-    holdRing.style.transform = `translate(${(points[9][0] + 1) / 2 * innerWidth}px, ${(1 - points[9][1]) / 2 * innerHeight}px)`;
-}
-
-$('prev_btn').addEventListener('click', () => cyclePlanet(-1));
-$('next_btn').addEventListener('click', () => cyclePlanet(1));
-$('exit_btn').addEventListener('click', exitSelection);
-resetBtn.addEventListener('click', resetView);
+// Tooltips wait a moment the first time, then appear instantly while you move along the row
+let warm = 0;
+document.addEventListener('pointerover', e => {
+    const b = e.target.closest?.('#tools button'); if (!b) return;
+    b.classList.toggle('instant', performance.now() < warm);
+});
+document.addEventListener('pointerout', e => { if (e.target.closest?.('#tools button')) warm = performance.now() + 400; });

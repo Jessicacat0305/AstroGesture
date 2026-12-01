@@ -1,188 +1,153 @@
-// gestures.js — turns the webcam into camera commands.
+// gestures.js — turns the webcam into the same point / press / release / zoom calls the mouse makes.
 //
-// MediaPipe runs in the browser (WebAssembly + GPU) and returns 21 hand points every
-// frame. This file reads those points to spot poses (thumbs-up, open palm, V-sign) and
-// motions (swipe, push/pull), then writes the result into `state`. camera.js reads `state`
-// to move the camera, and hand.js draws state.hand in space.
+// MediaPipe runs in the browser (WebAssembly + GPU) and returns 21 hand points every frame.
+// Nothing is uploaded. This file works out where you're pointing and whether you're
+// pinching, and passes that to interaction.js.
 
-import { state, resetView, ZOOM_MIN, ZOOM_MAX } from './state.js';
-import { selectPlanet, exitSelection, cyclePlanet, showNoCamera } from './ui.js';
-import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9";
+import { state } from './state.js';
+import { pointTo, press, release, zoomBy, hidePointer, pointer } from './interaction.js';
+import { cyclePlanet, goBack, setCamera, showHold } from './ui.js';
+import { clamp } from './helpers.js';
 
-const video = document.getElementById("webcam"), canvasElement = document.getElementById("hand_canvas"), canvasCtx = canvasElement.getContext("2d");
-let handLandmarker, lastVideoTime = -1;
-
-// Load the MediaPipe model, then start the webcam. Called once from main.js.
-// If the model or the webcam isn't available the app carries on with the mouse.
-export async function initMediaPipe() {
-    try { await loadModel(); } catch (err) { console.warn('Hand tracking unavailable:', err); showNoCamera(); return; }
-    startCamera().catch(err => { console.warn('Webcam unavailable:', err); showNoCamera(); });
-}
-
-async function loadModel() {
-    const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9/wasm");
-    // The three settings below control how certain MediaPipe has to be before it
-    // decides something is a hand. Each is a number from 0 (not sure) to 1 (certain).
-    // At 0.7 it must be about 70% sure. Higher = pickier, so it ignores things that
-    // aren't really hands. Lower = it treats almost anything as a hand.
-    handLandmarker = await HandLandmarker.createFromOptions(vision, {
-        baseOptions: { modelAssetPath: `https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`, delegate: "GPU" },
-        runningMode: "VIDEO", numHands: 1,
-        minHandDetectionConfidence: 0.7, minHandPresenceConfidence: 0.7, minTrackingConfidence: 0.7
-    });
-}
-
-async function startCamera() {
-    const videoDevices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
-    let sel = videoDevices.find(d => d.label.toLowerCase().includes('built-in')) || videoDevices[0];
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: sel?.deviceId } });
-    video.addEventListener("loadeddata", () => { video.parentElement.classList.add('live'); canvasElement.width = video.videoWidth; canvasElement.height = video.videoHeight; predictWebcam(); });
-    video.srcObject = stream;
-}
-
-// Values kept between frames. Local to this file.
-let prevPF = null, prevScale = null, prevRawX = null, prevRawT = 0, thumbHoldStart = null, palmHoldStart = null, victoryHoldStart = null, lastSwipe = 0;
-const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9';
+const video = document.getElementById('webcam'), canvas = document.getElementById('hand_canvas'), ctx = canvas.getContext('2d');
+let model = null, stream = null, lastVideoTime = -1;
 
 // ─── Sensitivity knobs ───────────────────────────────────────────────────────
-// These control how easy each command is to trigger. For a live showcase, RAISE the
-// HOLD_*/SWIPE_* values (more deliberate = fewer accidents); lower them for snappier feel.
-const HOLD_ENTER_MS = 1000;     // 👍🏻 thumbs-up hold to enter selection mode (was 700)
-const HOLD_EXIT_MS  = 900;      // ✋🏻 open-palm hold to exit selection mode (was 600)
-const HOLD_RESET_MS = 1200;     // ✌🏻 V-sign hold to reset the view (was 700)
-const HOLD_STEADY   = 0.12;     // max hand drift per frame (in hand-widths) while holding;
-                                // lower it if "waving while talking" still triggers things
-const SWIPE_VEL     = 3.0;      // min flick speed (hand-widths/sec) to cycle planets; lower = easier swipe
-const SWIPE_COOLDOWN_MS = 650;  // min gap between swipes (was 500)
-const MIN_CONTROL_FINGERS = 2;  // fingers up to rotate/zoom; raise to 3 if the view drifts during gestures
-const EXT_MARGIN    = 1.05;     // a finger counts as UP   above this × knuckle distance
-const CURL_MARGIN   = 0.95;     // a finger counts as DOWN below this × knuckle distance (clearly folded)
+const REACH_X = 1.55, REACH_Y = 2.1;   // >1 means you reach the screen edges without leaving the camera's view
+const CENTRE_Y = 0.38;                 // height in the webcam picture that means mid-screen. A little high, so reaching the dock keeps your wrist in view
+const PINCH_ON = 0.27, PINCH_OFF = 0.42;   // thumb-to-index gap in hand-lengths. The gap between the two stops flicker
+const PINCH_OPEN = 0.62;               // gap at which the cursor starts closing to show a pinch coming
+const RELEASE_FRAMES = 2;              // how many open frames end a hold; higher = fewer accidental drops
+const ZOOM_GAIN = 1.7, ZOOM_DEADZONE = 0.006;   // push/pull while holding
+const BACK_HOLD_MS = 800;              // ✌🏻 hold to go back
+const HOLD_STEADY = 0.12;              // max drift per frame (in hand-lengths) while holding a V
+const SWIPE_VEL = 3.4, SWIPE_COOLDOWN_MS = 700;   // open-hand flick between planets
+const LOST_MS = 250;                   // brief dropouts are ignored
+const DRAWN_SIZE = 0.6;                // how big your hand is drawn, compared with the webcam
 // ─────────────────────────────────────────────────────────────────────────────
 
-// One-Euro filter: smooths jittery landmarks with minimal lag (far better than a fixed low-pass)
-function makeOneEuro(minCutoff = 1.2, beta = 0.03, dCutoff = 1.0) {
+// Fetch the hand model early so switching it on feels instant.
+export function preloadModel() { return loadModel().catch(() => {}); }
+let loading = null;
+function loadModel() {
+    return loading ??= (async () => {
+        const { HandLandmarker, FilesetResolver } = await import(CDN);
+        const vision = await FilesetResolver.forVisionTasks(CDN + '/wasm');
+        // How certain MediaPipe has to be before it decides something is a hand, 0 to 1.
+        // Higher = pickier, so it ignores things that aren't really hands.
+        model = await HandLandmarker.createFromOptions(vision, {
+            baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: 'GPU' },
+            runningMode: 'VIDEO', numHands: 1,
+            minHandDetectionConfidence: 0.7, minHandPresenceConfidence: 0.7, minTrackingConfidence: 0.7
+        });
+    })().catch(err => { loading = null; throw err; });
+}
+
+export async function startHand() {
+    if (state.hand.camera === 'on' || state.hand.camera === 'loading') return;
+    setCamera('loading');
+    try {
+        // Ask for the camera first: the browser only shows its prompt promptly after a click
+        const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+        const pick = devices.find(d => d.label.toLowerCase().includes('built-in')) || devices[0];
+        stream = await navigator.mediaDevices.getUserMedia({ video: pick?.deviceId ? { deviceId: pick.deviceId } : true });
+        await loadModel();
+        video.srcObject = stream; await video.play();
+        canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+        setCamera('on'); track();
+    } catch (err) {
+        console.warn('Hand control unavailable:', err);
+        stopHand(); setCamera('blocked');
+    }
+}
+
+export function stopHand() {
+    stream?.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null;
+    lose(); setCamera('off');
+}
+
+// One-Euro filter: smooths jitter when you're still, follows tightly when you move
+function makeOneEuro(minCutoff, beta, dCutoff = 1.0) {
     let xPrev = null, dxPrev = 0, tPrev = 0;
     const alpha = (cutoff, dt) => { const r = 2 * Math.PI * cutoff * dt; return r / (r + 1); };
-    return (x, t) => {
+    const f = (x, t) => {
         if (xPrev === null) { xPrev = x; tPrev = t; return x; }
-        const dt = Math.max((t - tPrev) / 1000, 1e-3);
-        const dx = (x - xPrev) / dt;
+        const dt = Math.max((t - tPrev) / 1000, 1e-3), dx = (x - xPrev) / dt;
         const aD = alpha(dCutoff, dt); dxPrev = aD * dx + (1 - aD) * dxPrev;
         const a = alpha(minCutoff + beta * Math.abs(dxPrev), dt);
-        const xHat = a * x + (1 - a) * xPrev;
-        xPrev = xHat; tPrev = t; return xHat;
+        xPrev = a * x + (1 - a) * xPrev; tPrev = t; return xPrev;
     };
+    f.reset = () => { xPrev = null; dxPrev = 0; };
+    return f;
 }
-const fPalmX = makeOneEuro(), fPalmY = makeOneEuro(), fScale = makeOneEuro(1.0, 0.01);
-// A finger is "up" when its tip is farther from the wrist than its middle knuckle.
-// (Measuring from the wrist makes this work at any hand size or angle.)
-const extended = (lms, tip, pip) => dist(lms[tip], lms[0]) > dist(lms[pip], lms[0]) * EXT_MARGIN;
-// "Down" (curled) is the opposite: the tip is closer to the wrist than the knuckle.
-const curled   = (lms, tip, pip) => dist(lms[tip], lms[0]) < dist(lms[pip], lms[0]) * CURL_MARGIN;
+const fX = makeOneEuro(1.5, 2.2), fY = makeOneEuro(1.5, 2.2), fSize = makeOneEuro(1.2, 0.3);
 
-async function predictWebcam() {
-    if (lastVideoTime !== video.currentTime) {
-        lastVideoTime = video.currentTime;
-        const nowMs = performance.now();
-        const results = handLandmarker.detectForVideo(video, nowMs);
-        canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
-        if (results.landmarks && results.landmarks.length > 0) {
-            const lms = results.landmarks[0], palm = lms[9];
-            // How big the hand looks on screen. Thresholds are divided by this so they
-            // behave the same whether the hand is near or far from the camera.
-            const handScale = Math.max(dist(lms[0], lms[9]), 1e-4);
+let holding = false, openFrames = 0, prev = null, seenAt = 0, backStart = null, lastSwipe = 0;
+function lose() {
+    holding = false; prev = null; backStart = null; state.hand.tracked = false; showHold(0);
+    fX.reset(); fY.reset(); fSize.reset(); hidePointer(); pointer.strength = 0;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+}
 
-            const extIndex = extended(lms, 8, 6), extMiddle = extended(lms, 12, 10);
-            const extRing = extended(lms, 16, 14), extPinky = extended(lms, 20, 18);
-            const extThumb = dist(lms[4], lms[0]) > dist(lms[3], lms[0]) * 1.02;
-            const nExt = extIndex + extMiddle + extRing + extPinky;
-            // Same idea, for fingers that need to be clearly folded down.
-            const curlIndex = curled(lms, 8, 6), curlMiddle = curled(lms, 12, 10);
-            const curlRing = curled(lms, 16, 14), curlPinky = curled(lms, 20, 18);
+function track() {
+    if (!stream) return;
+    requestAnimationFrame(track);
+    if (lastVideoTime === video.currentTime) return;
+    lastVideoTime = video.currentTime;
+    const now = performance.now(), l = model.detectForVideo(video, now).landmarks?.[0];
+    if (!l) { if (state.hand.tracked && now - seenAt > LOST_MS) lose(); return; }
+    seenAt = now;
+    read(l, now);
+}
 
-            // Recognise each pose. The stricter the check, the fewer accidental triggers.
-            const isThumbsUp = extThumb && (lms[4].y < lms[2].y - handScale * 0.25) && (lms[4].y < lms[5].y) && curlIndex && curlMiddle && curlRing && curlPinky;  // thumb up, rest in a fist
-            const isPalmOpen = nExt === 4 && extThumb;                          // all five fingers open
-            const isVictory = extIndex && extMiddle && curlRing && curlPinky;   // ✌🏻 index+middle up, others down (reset, free mode)
-            const isControlPose = nExt >= MIN_CONTROL_FINGERS;                  // open-ish hand: rotate + zoom
+function read(l, now) {
+    const aspect = video.videoWidth / video.videoHeight, hand = state.hand;
+    const dist = (a, b) => Math.hypot((l[a].x - l[b].x) * aspect, l[a].y - l[b].y);
+    // How long the palm looks. Everything is measured against it, so near and far hands behave the same.
+    const size = Math.max(dist(0, 9), dist(5, 17) * 1.35, 1e-4), smooth = fSize(size, now);
+    // A finger is up when its tip is farther from the wrist than its middle knuckle, down when clearly closer
+    const up = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([t, p]) => dist(t, 0) > dist(p, 0) * 1.05);
+    const down = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([t, p]) => dist(t, 0) < dist(p, 0) * 0.95);
+    const fist = down.filter(Boolean).length >= 3, open = up.every(Boolean), vee = up[0] && up[1] && down[2] && down[3];
+    const gap = dist(4, 8) / size;
 
-            const px = fPalmX(palm.x, nowMs), py = fPalmY(palm.y, nowMs);
-            // Hand size is a proxy for distance to the camera: bigger = closer. Drives push/pull zoom.
-            const sScale = fScale(handScale, nowMs);
-            const dScale = prevScale !== null ? sScale - prevScale : 0;
-            // A hold only counts while the hand is roughly still, so waving around
-            // during conversation doesn't slowly add up to a command.
-            const palmMove = prevPF ? Math.hypot(px - prevPF.x, py - prevPF.y) / handScale : 0;
-            const steady = palmMove < HOLD_STEADY;
-            const zooming = isControlPose && !isVictory && !state.isSelectionMode && Math.abs(dScale) > sScale * 0.008;
+    // Where you're pointing: just past the knuckles. Those don't move when you pinch, so the cursor stays put.
+    const ax = (l[5].x + l[9].x) / 2 + (l[9].x - l[0].x) * 0.5, ay = (l[5].y + l[9].y) / 2 + (l[9].y - l[0].y) * 0.5;
+    const x = fX(clamp((1 - 2 * ax) * REACH_X, -1, 1), now), y = fY(clamp((CENTRE_Y - ay) * 2 * REACH_Y, -1, 1), now);
+    pointTo(x, y, 'hand');
+    pointer.strength = fist ? 1 : vee ? 0 : clamp((PINCH_OPEN - gap) / (PINCH_OPEN - PINCH_ON));
 
-            // Landmark dots, colour-coded by detected pose
-            canvasCtx.fillStyle = isThumbsUp ? "#ffb066" : (isPalmOpen && state.isSelectionMode ? "#ff4400" : (isVictory && !state.isSelectionMode ? "#ffcc00" : (zooming ? "#33ddff" : "#ffffff")));
-            lms.forEach(p => { canvasCtx.beginPath(); canvasCtx.arc(p.x * canvasElement.width, p.y * canvasElement.height, 4, 0, 2 * Math.PI); canvasCtx.fill(); });
+    // Pinch or fist = hold
+    const closed = !vee && (fist || gap < (holding ? PINCH_OFF : PINCH_ON));
+    openFrames = closed ? 0 : openFrames + 1;
+    if (closed && !holding) { holding = true; press(); }
+    else if (holding && openFrames >= RELEASE_FRAMES) { holding = false; release(); }
 
-            // Holding a pose still fires a command. Each timer starts when the pose shows up
-            // and the hand is steady, and resets the moment either stops, so triggers are deliberate.
-            thumbHoldStart = (isThumbsUp && steady) ? (thumbHoldStart ?? nowMs) : null;
-            if (thumbHoldStart !== null && !state.isSelectionMode && nowMs - thumbHoldStart > HOLD_ENTER_MS) { selectPlanet(state.currentIdx); thumbHoldStart = null; }
-            palmHoldStart = (isPalmOpen && state.isSelectionMode && steady) ? (palmHoldStart ?? nowMs) : null;
-            if (palmHoldStart !== null && nowMs - palmHoldStart > HOLD_EXIT_MS) { exitSelection(); palmHoldStart = null; }
-            victoryHoldStart = (isVictory && !state.isSelectionMode && steady) ? (victoryHoldStart ?? nowMs) : null;
-            if (victoryHoldStart !== null && nowMs - victoryHoldStart > HOLD_RESET_MS) { resetView(); victoryHoldStart = null; }
-
-            // Progress ring around the palm so a hold is visibly registering
-            let holdP = 0, holdColor = "#ffffff";
-            if (thumbHoldStart !== null && !state.isSelectionMode) holdP = Math.min(1, (nowMs - thumbHoldStart) / HOLD_ENTER_MS);
-            if (palmHoldStart !== null) { holdP = Math.min(1, (nowMs - palmHoldStart) / HOLD_EXIT_MS); holdColor = "#ff8a4c"; }
-            if (victoryHoldStart !== null) { holdP = Math.min(1, (nowMs - victoryHoldStart) / HOLD_RESET_MS); holdColor = "#ffd47a"; }
-            if (holdP > 0) {
-                canvasCtx.strokeStyle = holdColor; canvasCtx.lineWidth = 5;
-                canvasCtx.beginPath(); canvasCtx.arc(palm.x * canvasElement.width, palm.y * canvasElement.height, 30, -Math.PI / 2, -Math.PI / 2 + holdP * 2 * Math.PI); canvasCtx.stroke();
-            }
-
-            if (state.isSelectionMode) {
-                // A quick sideways flick of the palm cycles planets. Speed comes from the raw
-                // (unsmoothed) position, measured in hand-widths/sec so frame rate doesn't matter.
-                if (prevRawX !== null && nowMs - lastSwipe > SWIPE_COOLDOWN_MS) {
-                    const vel = (palm.x - prevRawX) / Math.max((nowMs - prevRawT) / 1000, 1e-3) / handScale;
-                    // A fast horizontal flick (any hand shape) cycles to the next/previous planet.
-                    if (Math.abs(vel) > SWIPE_VEL) {
-                        cyclePlanet(vel > 0 ? 1 : -1);
-                        lastSwipe = nowMs;
-                    }
-                }
-            } else if (isControlPose && !isVictory && prevPF) {
-                // One open hand drives both axes, weighted by whichever motion dominates this frame:
-                const dx = px - prevPF.x, dy = py - prevPF.y;
-                const planar = Math.hypot(dx, dy);                       // moving across the screen -> rotate
-                const depth = Math.abs(dScale) / Math.max(sScale, 1e-4); // moving toward/away -> zoom
-                const tot = planar + depth + 1e-5;
-                // Rotate: orbit the camera (eased off when the motion is mostly a push/pull)
-                state.cameraAngleY -= dx * 2.6 * (planar / tot);
-                state.cameraAngleX += dy * 2.1 * (planar / tot);
-                state.cameraAngleX = Math.max(-1.4, Math.min(state.cameraAngleX, 1.4));
-                // Zoom: move hand toward the camera (gets bigger) to zoom in, pull back to zoom out
-                if (depth > 0.008) {
-                    state.freeZoom -= dScale * 20000 * (depth / tot);
-                    state.freeZoom = Math.max(ZOOM_MIN, Math.min(state.freeZoom, ZOOM_MAX));
-                }
-            }
-            // Hand the pose to hand.js, mirrored so it moves the way you do
-            const hand = state.hand, follow = hand.tracked ? 0.5 : 1;   // ease towards new positions; jump when the hand first appears
-            // The webcam is narrower than the screen: spread positions across the whole width, but keep the hand's own shape
-            const squeeze = (video.videoWidth / video.videoHeight) / (innerWidth / innerHeight);
-            lms.forEach((p, i) => {
-                const to = [1 - 2 * (palm.x + (p.x - palm.x) * squeeze), 1 - 2 * p.y, p.z];
-                for (let k = 0; k < 3; k++) hand.points[i][k] += (to[k] - hand.points[i][k]) * follow;
-            });
-            hand.tracked = hand.present = true;
-            hand.size = Math.max(0.12, Math.min(sScale * 2, 0.9));
-            hand.grip = (curlIndex + curlMiddle + curlRing + curlPinky >= 3) && !isThumbsUp ? 1 : 0;
-            hand.hold = holdP; hand.holdColor = holdColor;
-
-            prevPF = { x: px, y: py };
-            prevScale = sScale;
-            prevRawX = palm.x; prevRawT = nowMs;
-        } else { state.hand.tracked = false; state.hand.hold = 0; prevPF = null; prevScale = null; prevRawX = null; thumbHoldStart = null; palmHoldStart = null; victoryHoldStart = null; }
+    if (prev) {
+        // Push and pull while holding zooms, when that's clearly the main movement
+        const depth = Math.log(smooth / prev.smooth), planar = Math.hypot(x - prev.x, y - prev.y);
+        if (holding && pointer.dragging !== null && Math.abs(depth) > ZOOM_DEADZONE && Math.abs(depth) > planar * 0.6) zoomBy(Math.exp(-depth * ZOOM_GAIN));
+        // Open-hand flick: next / previous planet
+        const s = Math.max((now - prev.t) / 1000, 1e-3), vx = (ax - prev.ax) * aspect / s / size, vy = (ay - prev.ay) / s / size;
+        if (open && !holding && state.isSelectionMode && Math.abs(vx) > SWIPE_VEL && Math.abs(vx) > Math.abs(vy) * 2 && now - lastSwipe > SWIPE_COOLDOWN_MS) { cyclePlanet(vx > 0 ? 1 : -1); lastSwipe = now; }
+        // V-sign held steady: back
+        const steady = Math.hypot((ax - prev.ax) * aspect, ay - prev.ay) / size < HOLD_STEADY;
+        backStart = vee && steady && !holding ? backStart ?? now : null;
+        showHold(backStart === null ? 0 : (now - backStart) / BACK_HOLD_MS);
+        if (backStart !== null && now - backStart > BACK_HOLD_MS) { backStart = null; showHold(0); goBack(); }
     }
-    requestAnimationFrame(predictWebcam);
+    prev = { x, y, ax, ay, smooth, t: now };
+
+    // The pose for hand.js: your hand's own shape, drawn around the cursor and mirrored so it moves the way you do
+    const squeeze = aspect / (innerWidth / innerHeight), follow = hand.tracked ? 0.55 : 1;
+    l.forEach((p, i) => {
+        const to = [x - 2 * (p.x - ax) * squeeze * DRAWN_SIZE, y - 2 * (p.y - ay) * DRAWN_SIZE, p.z * DRAWN_SIZE];
+        for (let k = 0; k < 3; k++) hand.points[i][k] += (to[k] - hand.points[i][k]) * follow;
+    });
+    hand.tracked = hand.present = true;
+    hand.size = clamp(smooth * 2 * DRAWN_SIZE, 0.1, 0.6); hand.grip = holding ? 1 : 0;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = holding ? '#ffb066' : '#fff';
+    l.forEach(p => { ctx.beginPath(); ctx.arc(p.x * canvas.width, p.y * canvas.height, 5, 0, 2 * Math.PI); ctx.fill(); });
 }

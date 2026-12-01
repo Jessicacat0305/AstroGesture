@@ -52,3 +52,18 @@ export function makeDotTexture() {
     x.fillStyle = g; x.fillRect(0, 0, 64, 64);
     return new THREE.CanvasTexture(c);
 }
+
+// A critically damped spring: reaches its target quickly, never overshoots, and can be given
+// a new target at any moment without a jolt. `response` is roughly how many seconds it takes.
+export function spring(value) {
+    let x = value, v = 0;
+    return {
+        set(n) { x = n; v = 0; },
+        to(target, response, dt) {
+            if (x === null) { x = target; return x; }
+            const w = 2 * Math.PI / response, d = x - target, e = Math.exp(-w * dt), c = v + w * d;
+            x = target + (d + c * dt) * e; v = (v - c * w * dt) * e;
+            return x;
+        },
+    };
+}
