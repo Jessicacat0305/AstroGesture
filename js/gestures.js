@@ -2,18 +2,24 @@
 //
 // MediaPipe runs in the browser (WebAssembly + GPU) and returns 21 hand points every
 // frame. This file reads those points to spot poses (thumbs-up, open palm, V-sign) and
-// motions (swipe, push/pull), then writes the result into `state`. main.js reads `state`
-// to move the camera.
+// motions (swipe, push/pull), then writes the result into `state`. camera.js reads `state`
+// to move the camera, and hand.js draws state.hand in space.
 
-import { state } from './state.js';
-import { updateUI, cyclePlanet } from './ui.js';
+import { state, resetView, ZOOM_MIN, ZOOM_MAX } from './state.js';
+import { selectPlanet, exitSelection, cyclePlanet, showNoCamera } from './ui.js';
 import { HandLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9";
 
 const video = document.getElementById("webcam"), canvasElement = document.getElementById("hand_canvas"), canvasCtx = canvasElement.getContext("2d");
 let handLandmarker, lastVideoTime = -1;
 
 // Load the MediaPipe model, then start the webcam. Called once from main.js.
+// If the model or the webcam isn't available the app carries on with the mouse.
 export async function initMediaPipe() {
+    try { await loadModel(); } catch (err) { console.warn('Hand tracking unavailable:', err); showNoCamera(); return; }
+    startCamera().catch(err => { console.warn('Webcam unavailable:', err); showNoCamera(); });
+}
+
+async function loadModel() {
     const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9/wasm");
     // The three settings below control how certain MediaPipe has to be before it
     // decides something is a hand. Each is a number from 0 (not sure) to 1 (certain).
@@ -24,15 +30,14 @@ export async function initMediaPipe() {
         runningMode: "VIDEO", numHands: 1,
         minHandDetectionConfidence: 0.7, minHandPresenceConfidence: 0.7, minTrackingConfidence: 0.7
     });
-    startCamera();
 }
 
 async function startCamera() {
     const videoDevices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
     let sel = videoDevices.find(d => d.label.toLowerCase().includes('built-in')) || videoDevices[0];
-    navigator.mediaDevices.getUserMedia({ video: { deviceId: sel?.deviceId } }).then((stream) => {
-        video.srcObject = stream; video.addEventListener("loadeddata", () => { canvasElement.width = video.videoWidth; canvasElement.height = video.videoHeight; predictWebcam(); });
-    });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: sel?.deviceId } });
+    video.addEventListener("loadeddata", () => { video.parentElement.classList.add('live'); canvasElement.width = video.videoWidth; canvasElement.height = video.videoHeight; predictWebcam(); });
+    video.srcObject = stream;
 }
 
 // Values kept between frames. Local to this file.
@@ -112,23 +117,23 @@ async function predictWebcam() {
             const zooming = isControlPose && !isVictory && !state.isSelectionMode && Math.abs(dScale) > sScale * 0.008;
 
             // Landmark dots, colour-coded by detected pose
-            canvasCtx.fillStyle = isThumbsUp ? "#00ff88" : (isPalmOpen && state.isSelectionMode ? "#ff4400" : (isVictory && !state.isSelectionMode ? "#ffcc00" : (zooming ? "#33ddff" : "#ffffff")));
+            canvasCtx.fillStyle = isThumbsUp ? "#ffb066" : (isPalmOpen && state.isSelectionMode ? "#ff4400" : (isVictory && !state.isSelectionMode ? "#ffcc00" : (zooming ? "#33ddff" : "#ffffff")));
             lms.forEach(p => { canvasCtx.beginPath(); canvasCtx.arc(p.x * canvasElement.width, p.y * canvasElement.height, 4, 0, 2 * Math.PI); canvasCtx.fill(); });
 
             // Holding a pose still fires a command. Each timer starts when the pose shows up
             // and the hand is steady, and resets the moment either stops, so triggers are deliberate.
             thumbHoldStart = (isThumbsUp && steady) ? (thumbHoldStart ?? nowMs) : null;
-            if (thumbHoldStart !== null && !state.isSelectionMode && nowMs - thumbHoldStart > HOLD_ENTER_MS) { state.isSelectionMode = true; updateUI(); thumbHoldStart = null; }
+            if (thumbHoldStart !== null && !state.isSelectionMode && nowMs - thumbHoldStart > HOLD_ENTER_MS) { selectPlanet(state.currentIdx); thumbHoldStart = null; }
             palmHoldStart = (isPalmOpen && state.isSelectionMode && steady) ? (palmHoldStart ?? nowMs) : null;
-            if (palmHoldStart !== null && nowMs - palmHoldStart > HOLD_EXIT_MS) { state.isSelectionMode = false; state.targetPlanet = null; updateUI(); palmHoldStart = null; }
+            if (palmHoldStart !== null && nowMs - palmHoldStart > HOLD_EXIT_MS) { exitSelection(); palmHoldStart = null; }
             victoryHoldStart = (isVictory && !state.isSelectionMode && steady) ? (victoryHoldStart ?? nowMs) : null;
-            if (victoryHoldStart !== null && nowMs - victoryHoldStart > HOLD_RESET_MS) { state.cameraAngleY = 0; state.cameraAngleX = 0.3; state.freeZoom = 1500; victoryHoldStart = null; }
+            if (victoryHoldStart !== null && nowMs - victoryHoldStart > HOLD_RESET_MS) { resetView(); victoryHoldStart = null; }
 
             // Progress ring around the palm so a hold is visibly registering
-            let holdP = 0, holdColor = "#00ff88";
+            let holdP = 0, holdColor = "#ffffff";
             if (thumbHoldStart !== null && !state.isSelectionMode) holdP = Math.min(1, (nowMs - thumbHoldStart) / HOLD_ENTER_MS);
-            if (palmHoldStart !== null) { holdP = Math.min(1, (nowMs - palmHoldStart) / HOLD_EXIT_MS); holdColor = "#ff4400"; }
-            if (victoryHoldStart !== null) { holdP = Math.min(1, (nowMs - victoryHoldStart) / HOLD_RESET_MS); holdColor = "#ffcc00"; }
+            if (palmHoldStart !== null) { holdP = Math.min(1, (nowMs - palmHoldStart) / HOLD_EXIT_MS); holdColor = "#ff8a4c"; }
+            if (victoryHoldStart !== null) { holdP = Math.min(1, (nowMs - victoryHoldStart) / HOLD_RESET_MS); holdColor = "#ffd47a"; }
             if (holdP > 0) {
                 canvasCtx.strokeStyle = holdColor; canvasCtx.lineWidth = 5;
                 canvasCtx.beginPath(); canvasCtx.arc(palm.x * canvasElement.width, palm.y * canvasElement.height, 30, -Math.PI / 2, -Math.PI / 2 + holdP * 2 * Math.PI); canvasCtx.stroke();
@@ -158,13 +163,26 @@ async function predictWebcam() {
                 // Zoom: move hand toward the camera (gets bigger) to zoom in, pull back to zoom out
                 if (depth > 0.008) {
                     state.freeZoom -= dScale * 20000 * (depth / tot);
-                    state.freeZoom = Math.max(300, Math.min(state.freeZoom, 5000));
+                    state.freeZoom = Math.max(ZOOM_MIN, Math.min(state.freeZoom, ZOOM_MAX));
                 }
             }
+            // Hand the pose to hand.js, mirrored so it moves the way you do
+            const hand = state.hand, follow = hand.tracked ? 0.5 : 1;   // ease towards new positions; jump when the hand first appears
+            // The webcam is narrower than the screen: spread positions across the whole width, but keep the hand's own shape
+            const squeeze = (video.videoWidth / video.videoHeight) / (innerWidth / innerHeight);
+            lms.forEach((p, i) => {
+                const to = [1 - 2 * (palm.x + (p.x - palm.x) * squeeze), 1 - 2 * p.y, p.z];
+                for (let k = 0; k < 3; k++) hand.points[i][k] += (to[k] - hand.points[i][k]) * follow;
+            });
+            hand.tracked = hand.present = true;
+            hand.size = Math.max(0.12, Math.min(sScale * 2, 0.9));
+            hand.grip = (curlIndex + curlMiddle + curlRing + curlPinky >= 3) && !isThumbsUp ? 1 : 0;
+            hand.hold = holdP; hand.holdColor = holdColor;
+
             prevPF = { x: px, y: py };
             prevScale = sScale;
             prevRawX = palm.x; prevRawT = nowMs;
-        } else { prevPF = null; prevScale = null; prevRawX = null; thumbHoldStart = null; palmHoldStart = null; victoryHoldStart = null; }
+        } else { state.hand.tracked = false; state.hand.hold = 0; prevPF = null; prevScale = null; prevRawX = null; thumbHoldStart = null; palmHoldStart = null; victoryHoldStart = null; }
     }
     requestAnimationFrame(predictWebcam);
 }

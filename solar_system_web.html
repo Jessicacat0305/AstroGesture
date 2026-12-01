@@ -1,76 +1,81 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>AstroGesture: Realistic Solar System</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@200;300;400&display=swap">
     <style>
-        :root { --accent: #00ff88; --accent-dim: rgba(0, 255, 136, 0.4); }
-        body { margin: 0; overflow: hidden; background-color: #000; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        :root { --ink: #f3ede4; --ink-dim: rgba(243, 237, 228, 0.62); --lamp: #ffb066; --out: cubic-bezier(.23, 1, .32, 1); }
+        html, body { height: 100%; }
+        body { margin: 0; overflow: hidden; background: #000; color: var(--ink); font-family: Jost, Futura, sans-serif; overscroll-behavior: none; }
+        canvas { display: block; touch-action: none; }
+        h1, p, dl, dd { margin: 0; }
+        button { font: inherit; color: inherit; background: none; border: 0; padding: 0 0 3px; border-bottom: 1px solid rgba(243, 237, 228, 0.35); cursor: pointer; transition: border-color 150ms ease-out; }
+        button:hover { border-color: var(--ink); }
+        button:active { transform: scale(0.97); }
+        button:focus-visible { outline: 2px solid var(--lamp); outline-offset: 5px; }
 
-        #video_container { position: absolute; bottom: 20px; right: 20px; width: 280px; height: 210px; border: 2px solid var(--accent); border-radius: 16px; overflow: hidden; z-index: 100; box-shadow: 0 0 25px var(--accent-dim); background: #000; }
+        #loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--ink-dim); font-size: 16px; pointer-events: none; }
+        .ready #loading { display: none; }
+        body:not(.ready) > :not(#loading, canvas, script) { visibility: hidden; }
+
+        #hint { position: fixed; left: 4vw; top: 4vh; font-size: 15px; color: var(--ink-dim); pointer-events: none; }
+        #reset_btn { position: fixed; left: 4vw; bottom: 4vh; font-size: 15px; transition: opacity 200ms var(--out), border-color 150ms ease-out; }
+        [data-mode=selection] #reset_btn { opacity: 0; visibility: hidden; }
+        #hover_label { position: fixed; left: 0; top: 0; padding: 18px 0 0 18px; font-size: 16px; pointer-events: none; }
+
+        /* Planet card */
+        #shade { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 280ms var(--out); background: linear-gradient(90deg, rgba(0, 0, 0, .78), rgba(0, 0, 0, .45) 26%, transparent 46%); }
+        #card { position: fixed; left: 6vw; bottom: 15vh; max-width: min(460px, 84vw); visibility: hidden; opacity: 0; transition: opacity 180ms var(--out), visibility 0s 180ms; }
+        [data-mode=selection] #shade { opacity: 1; }
+        [data-mode=selection] #card { visibility: visible; opacity: 1; transition: opacity 280ms var(--out); }
+        #planet_name { font-weight: 200; font-size: clamp(52px, min(10vw, 19vh), 156px); line-height: .92; letter-spacing: -.035em; margin-left: -.05em; }
+        #planet_desc { font-size: 19px; font-weight: 300; margin-top: 18px; max-width: 30ch; text-wrap: balance; }
+        #planet_facts { display: grid; grid-template-columns: repeat(2, auto); gap: 12px 36px; margin-top: 26px; justify-content: start; }
+        dt { font-size: 13px; color: var(--ink-dim); } dd { font-size: 17px; font-variant-numeric: tabular-nums; }
+        #card nav { display: flex; gap: 24px; margin-top: 30px; font-size: 15px; white-space: nowrap; }
+        #card.enter > * { animation: rise 290ms var(--out) both; }
+        #card.enter > :nth-child(2) { animation-delay: 50ms; } #card.enter > :nth-child(3) { animation-delay: 100ms; } #card.enter > :nth-child(4) { animation-delay: 150ms; }
+        @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+
+        /* Webcam: small and quiet, just enough to see that you're in frame */
+        #video_container { position: fixed; right: 24px; bottom: 24px; width: 168px; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: #000; opacity: 0; pointer-events: none; transition: opacity 250ms var(--out); }
+        #video_container.live { opacity: .8; }
         #webcam { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
-        #hand_canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; transform: scaleX(-1); }
+        #hand_canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+        #hold_ring { position: fixed; left: 0; top: 0; width: 84px; height: 84px; margin: -42px; border-radius: 50%; pointer-events: none; opacity: 0;
+            background: conic-gradient(var(--c, #fff) calc(var(--p, 0) * 1turn), rgba(255, 255, 255, .15) 0);
+            -webkit-mask: radial-gradient(closest-side, transparent 91%, #000 93%); mask: radial-gradient(closest-side, transparent 91%, #000 93%); }
 
-        #status { position: absolute; top: 20px; left: 20px; color: #fff; background: rgba(5, 12, 22, 0.7); padding: 14px 26px; border-radius: 30px; pointer-events: none; border: 1px solid var(--accent-dim); font-weight: 600; text-transform: uppercase; letter-spacing: 1.5px; font-size: 13px; backdrop-filter: blur(8px); box-shadow: 0 0 20px rgba(0,255,136,0.15); }
-
-        /* Holographic info panel */
-        #info_panel { position: absolute; top: 80px; left: 20px; width: 300px; padding: 26px; color: #eafff5; border-radius: 18px; z-index: 102; backdrop-filter: blur(14px);
-            background: linear-gradient(160deg, rgba(0, 30, 45, 0.78), rgba(0, 12, 24, 0.78));
-            border: 1px solid var(--accent); box-shadow: 0 0 40px rgba(0,255,136,0.18), inset 0 0 30px rgba(0,255,136,0.05);
-            opacity: 0; transform: translateX(-30px); pointer-events: none; transition: opacity .45s ease, transform .45s cubic-bezier(.2,.9,.3,1); overflow: hidden; }
-        #info_panel.show { opacity: 1; transform: translateX(0); }
-        #info_panel::before { content: ''; position: absolute; top: 0; left: -100%; width: 100%; height: 100%; background: linear-gradient(90deg, transparent, rgba(0,255,136,0.08), transparent); animation: scan 4s linear infinite; }
-        @keyframes scan { to { left: 100%; } }
-        #info_panel h2 { margin: 0 0 14px; color: var(--accent); text-transform: uppercase; letter-spacing: 3px; font-size: 22px; text-shadow: 0 0 12px var(--accent-dim); }
-        #info_panel p { line-height: 1.55; font-size: 14px; margin: 8px 0; }
-        .stat { font-weight: 700; color: var(--accent); }
-        .bar { height: 4px; border-radius: 4px; margin: 16px 0 4px; background: linear-gradient(90deg, var(--accent), transparent); opacity: .6; }
-
-        #selection_hint { position: absolute; bottom: 80px; left: 20px; color: var(--accent); font-weight: 600; text-transform: uppercase; background: rgba(5,12,22,0.7); padding: 10px 20px; border-radius: 20px; border: 1px solid var(--accent-dim); display: none; z-index: 101; font-size: 12px; letter-spacing: 1.5px; backdrop-filter: blur(8px); }
-
-        .nav_arrow { position: absolute; top: 50%; transform: translateY(-50%); padding: 18px 22px; color: var(--accent); font-weight: 700; background: rgba(5,12,22,0.6); border: 1px solid var(--accent-dim); border-radius: 14px; cursor: pointer; display: none; z-index: 105; transition: .3s; text-transform: uppercase; backdrop-filter: blur(8px); letter-spacing: 1px; }
-        #left_arrow { left: 340px; }
-        #right_arrow { right: 20px; }
-        .nav_arrow:hover { background: rgba(0,255,136,0.18); border-color: var(--accent); transform: translateY(-50%) scale(1.08); box-shadow: 0 0 25px var(--accent-dim); }
-        .planet_name_label { display: block; font-size: 11px; color: #fff; margin-top: 5px; text-align: center; opacity: .8; }
-
-        #reset_btn { position: absolute; bottom: 20px; left: 20px; z-index: 101; background: var(--accent); color: #001a10; border: none; padding: 12px 24px; border-radius: 30px; cursor: pointer; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; transition: transform .2s, box-shadow .2s; box-shadow: 0 0 20px var(--accent-dim); }
-        #reset_btn:hover { transform: scale(1.08); box-shadow: 0 0 35px var(--accent); }
-
-        /* Lock-on reticle */
-        #reticle { position: absolute; width: 130px; height: 130px; margin: -65px 0 0 -65px; z-index: 90; display: none; pointer-events: none; }
-        #reticle .ring { position: absolute; inset: 0; border-radius: 50%; border: 1.5px dashed var(--accent); opacity: .85; animation: spin 8s linear infinite; box-shadow: 0 0 18px var(--accent-dim), inset 0 0 18px var(--accent-dim); }
-        #reticle .ring.inner { inset: 22px; border-style: solid; border-width: 1px; opacity: .5; animation: spin 5s linear infinite reverse; }
-        #reticle .tick { position: absolute; width: 14px; height: 14px; border: 2px solid var(--accent); box-shadow: 0 0 8px var(--accent); }
-        #reticle .tl { top: -2px; left: -2px; border-right: none; border-bottom: none; }
-        #reticle .tr { top: -2px; right: -2px; border-left: none; border-bottom: none; }
-        #reticle .bl { bottom: -2px; left: -2px; border-right: none; border-top: none; }
-        #reticle .br { bottom: -2px; right: -2px; border-left: none; border-top: none; }
-        @keyframes spin { to { transform: rotate(360deg); } }
-
-        canvas { display: block; }
+        @media (max-width: 700px) { #card { bottom: 18vh; } #video_container { width: 104px; right: 16px; bottom: 16px; } #card nav { gap: 18px; } }
+        @media (prefers-reduced-motion: reduce) { #card.enter > * { animation: none; } }
     </style>
 </head>
-<body>
-    <div id="status">👍🏻 Thumbs Up to Enter Selection Mode</div>
-    <div id="selection_hint">✋🏻 Open Palm to Exit</div>
-    <div id="info_panel">
-        <h2 id="planet_name">Planet</h2>
-        <p id="planet_desc">Information about the planet will appear here.</p>
-        <div class="bar"></div>
-        <p>Distance from Sun: <span id="planet_dist" class="stat">0</span> million km</p>
-        <p>Planet Type: <span id="planet_type" class="stat">Terrestrial</span></p>
-    </div>
-    <div id="reticle"><div class="ring"></div><div class="ring inner"></div><div class="tick tl"></div><div class="tick tr"></div><div class="tick bl"></div><div class="tick br"></div></div>
-    <div id="left_arrow" class="nav_arrow"><span id="prev_planet">◄ PREV</span><span id="prev_name" class="planet_name_label"></span></div>
-    <div id="right_arrow" class="nav_arrow"><span id="next_planet">NEXT ►</span><span id="next_name" class="planet_name_label"></span></div>
-    <div id="video_container"><video id="webcam" autoplay playsinline></video><canvas id="hand_canvas"></canvas></div>
-    <button id="reset_btn">Exit Selection</button>
+<body data-mode="free">
+    <div id="loading">Loading the solar system</div>
+    <div id="shade"></div>
+    <p id="hint"></p>
+    <div id="hover_label" hidden></div>
+    <section id="card" aria-live="polite">
+        <h1 id="planet_name"></h1>
+        <p id="planet_desc"></p>
+        <dl id="planet_facts"></dl>
+        <nav>
+            <button id="prev_btn">← <span id="prev_name"></span></button>
+            <button id="next_btn"><span id="next_name"></span> →</button>
+            <button id="exit_btn">Back to the system</button>
+        </nav>
+    </section>
+    <button id="reset_btn">Reset view</button>
+    <div id="video_container"><video id="webcam" autoplay playsinline muted></video><canvas id="hand_canvas"></canvas></div>
+    <div id="hold_ring" aria-hidden="true"></div>
 
     <script type="importmap">{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js", "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/" } }</script>
 
     <!-- App code lives in js/ as ES modules. main.js is the entry point; it imports the rest.
-         Read order: scene.js → bodies.js → helpers.js → state.js → ui.js → gestures.js → main.js -->
+         Read order: state.js → helpers.js → scene.js → bodies.js → camera.js → hand.js → ui.js → pointer.js → gestures.js → main.js -->
     <script type="module" src="./js/main.js"></script>
 </body>
 </html>

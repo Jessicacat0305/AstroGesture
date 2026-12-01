@@ -1,0 +1,113 @@
+// shaders.js — the GLSL that gives the app its film look, kept apart from the scene code.
+// Lighting is done by hand in here: the Sun sits at the world origin, so the direction to
+// the light is always -position. Brightness above 1.0 is what blooms.
+
+// Value noise, used by the Sun's surface and corona.
+const NOISE = `
+float h3(vec3 p){ p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
+  return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
+float fbm(vec3 p){ float a=.5, s=0.; for(int i=0;i<5;i++){ s+=a*vn(p); p=p*2.03+7.1; a*=.5; } return s; }`;
+
+// Shared by everything spherical: passes world position and normal along.
+export const VERT = `varying vec2 vUv; varying vec3 vWP, vWN, vON;
+void main(){ vUv=uv; vON=normal; vWN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.); vWP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
+
+// Planets and the Moon: soft terminator, city lights, clouds, ocean glint, ring shadow, hand light.
+export const PLANET = `uniform sampler2D map, night, clouds, ringMap; uniform float time, flow, earth, atm, hasRing, ringIn, ringOut, handI, handR;
+uniform vec3 glow, hand, ringN, center; varying vec2 vUv; varying vec3 vWP, vWN;
+vec3 surf(vec2 uv){
+  if(flow<.01) return texture2D(map,uv).rgb;
+  float band=sin(uv.y*46.)+.5*sin(uv.y*101.+1.), p1=fract(time*.03), p2=fract(time*.03+.5);   // two overlapping phases: bands shear forever without smearing
+  float w=abs(p1*2.-1.), s=.018*flow;
+  vec2 wob=vec2(0.,sin(uv.x*90.+band*3.)*.0012*flow);
+  return mix(texture2D(map,uv+wob+vec2(band*s*(p1-.5),0.)).rgb, texture2D(map,uv+wob+vec2(band*s*(p2-.5),0.)).rgb, w);
+}
+void main(){
+  vec3 N=normalize(vWN), L=normalize(-vWP), V=normalize(cameraPosition-vWP);
+  float d=dot(N,L), wrap=.02+.1*atm, day=clamp((d+wrap)/(1.+wrap),0.,1.);
+  vec3 alb=surf(vUv), tint=mix(vec3(1.),vec3(1.,.5,.25),exp(-pow((d-.04)/.13,2.))*atm*.85);
+  float sh=1.;
+  if(hasRing>.5){ float den=dot(L,ringN), t=dot(center-vWP,ringN)/den; if(t>0.){ float r=length(vWP+L*t-center); float u=(r-ringIn)/(ringOut-ringIn);
+    if(u>0.&&u<1.) sh=1.-.85*texture2D(ringMap,vec2(u,.5)).a; } }
+  vec3 c=alb*day*tint*sh*1.45;
+  if(earth>.5){
+    vec3 H=normalize(L+V); float sea=smoothstep(.0,.06,alb.b-alb.r)*smoothstep(.35,.1,alb.r);
+    c+=vec3(1.,.85,.65)*pow(max(dot(N,H),0.),38.)*sea*.22*step(0.,d);
+    vec2 cu=vUv+vec2(time*.0012,0.);
+    float cs=texture2D(clouds,cu+vec2(.004,.002)).a, cl=texture2D(clouds,cu).a;
+    c*=1.-cs*.55*day;
+    c+=texture2D(night,vUv).rgb*vec3(1.,.82,.55)*(1.-smoothstep(-.18,.06,d))*2.4*(1.-cl*.8);
+    c=mix(c,vec3(1.15)*day*tint+vec3(.004,.006,.012),cl*.9);
+  }
+  float fr=pow(1.-max(dot(N,V),0.),3.5);
+  c+=glow*fr*smoothstep(-.2,.5,d)*atm*.9;
+  vec3 h=hand-vWP; float hl=handI*max(dot(N,normalize(h)),0.)/(1.+dot(h,h)/(handR*handR));
+  c+=alb*vec3(1.,.72,.42)*hl*1.6;
+  gl_FragColor=vec4(c+alb*.004,1.);
+}`;
+
+// Atmosphere shell outside a planet, fading on the night side.
+export const HALO = `uniform vec3 glow; uniform float k; varying vec3 vWP, vWN;
+void main(){ vec3 N=normalize(vWN), V=normalize(cameraPosition-vWP), L=normalize(-vWP);
+ float f=clamp(abs(dot(N,V))/k,0.,1.), d=dot(N,L), day=smoothstep(-.35,.6,d);
+ vec3 c=mix(vec3(.5,.2,.08),glow,smoothstep(-.2,.2,d));
+ gl_FragColor=vec4(c*pow(f,3.)*day*.85,1.); }`;
+
+// The Sun's boiling surface.
+export const SUN = `uniform float time; varying vec3 vON, vWP, vWN; ${NOISE}
+void main(){ vec3 p=vON*3.2; float t=time*.07;
+ vec3 q=vec3(fbm(p+t),fbm(p+vec3(5.2,1.3,-t)),fbm(p-vec3(2.8,t,4.1)));
+ float n=fbm(p*1.6+q*2.6+t*.6), cell=vn(vON*46.+q*4.+time*.25);
+ float v=smoothstep(.28,.72,n)+(cell-.5)*.16, mu=max(dot(normalize(vWN),normalize(cameraPosition-vWP)),0.);
+ vec3 c=mix(vec3(.34,.035,.004),vec3(1.5,.36,.045),smoothstep(0.,.6,v)); c=mix(c,vec3(3.4,1.9,.62),smoothstep(.55,1.1,v));
+ c*=mix(.5,1.15,pow(mu,.6)); c+=vec3(1.6,.42,.07)*pow(1.-mu,3.);
+ gl_FragColor=vec4(c,1.); }`;
+
+// The Sun's streaming corona, drawn on a plane that always faces the camera.
+export const CORONA = `uniform float time; varying vec2 vUv; ${NOISE}
+void main(){ vec2 p=(vUv-.5)*2.; float r=length(p), R=.2; if(r>1.) discard; vec2 a=p/max(r,1e-4); float o=max(r-R,0.)/(1.-R);
+ float s=fbm(vec3(a*3.4,time*.05-r*1.1)), f=fbm(vec3(a*8.,time*.09-r*2.4));
+ float ray=pow(s,2.2)*1.9+pow(f,3.)*1.3;
+ float g=exp(-o*15.)*1.1+exp(-o*6.5)*.42*ray;
+ g*=smoothstep(1.,.45,r)*smoothstep(R*.9,R*1.0,r);
+ gl_FragColor=vec4(mix(vec3(1.,.24,.04),vec3(1.5,.85,.42),exp(-o*9.))*g,1.); }`;
+
+// Asteroids. The vertex shader pushes them out of the way of your hand.
+export const ROCK_V = `attribute float seed; uniform vec3 hand; uniform float handI, handR, time; varying vec3 vN, vWP; varying float vS;
+void main(){ vec4 w=modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
+ vec3 d=w.xyz-hand; float l=length(d); w.xyz+=normalize(d+1e-3)*handI*handR*.75*exp(-l*l/(handR*handR));   // your hand parts the belt
+ float a=time*(.2+seed), c=cos(a), s=sin(a); mat3 R=mat3(c,0.,s,0.,1.,0.,-s,0.,c);
+ mat3 M=mat3(modelMatrix*instanceMatrix); vec3 q=M*(R*position); vN=normalize(M*(R*normal)); vWP=w.xyz+q; vS=seed; gl_Position=projectionMatrix*viewMatrix*vec4(vWP,1.); }`;
+
+export const ROCK_F = `uniform vec3 hand; uniform float handI, handR; varying vec3 vN, vWP; varying float vS;
+void main(){ vec3 N=normalize(cross(dFdx(vWP),dFdy(vWP))); float d=max(dot(N,normalize(-vWP)),0.); vec3 h=hand-vWP;
+ vec3 alb=mix(vec3(.2,.16,.13),vec3(.34,.28,.22),vS);
+ gl_FragColor=vec4(alb*d*1.1+alb*vec3(1.,.7,.4)*handI*max(dot(N,normalize(h)),0.)/(1.+dot(h,h)/(handR*handR))*3.+alb*.012,1.); }`;
+
+// Saturn's rings, with the planet's shadow falling across them.
+export const RING = `uniform sampler2D ringMap; uniform vec3 center; uniform float R; varying vec2 vUv; varying vec3 vWP;
+          void main(){ vec4 t=texture2D(ringMap,vUv); vec3 L=normalize(-vWP), V=normalize(cameraPosition-vWP), o=vWP-center; float b=dot(o,L), m=length(o-L*b);
+          float sh=b<0.?smoothstep(R*.96,R*1.03,m):1.; float fwd=pow(max(dot(-L,V),0.),6.);
+          gl_FragColor=vec4(t.rgb*sh*(1.15+fwd*2.2)+t.rgb*.01,t.a); }`;
+
+// The last pass over the picture: warp blur while flying, lens flare, film tone curve, vignette,
+// grain and letterbox. It also converts to sRGB, so nothing may run after it.
+export const GRADE = `uniform sampler2D tDiffuse; uniform float time,warp,bars,aspect,grain,fade; uniform vec3 sun; varying vec2 vUv;
+float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+void main(){ vec2 c=vUv-.5; float r2=dot(c,c); vec3 col=vec3(0.);
+ float ca=.0016*r2*4.+warp*.006;
+ if(warp>.004){ float j=h(vUv+time)*.06; for(int i=0;i<12;i++){ float k=1.-warp*.2*(float(i)/12.+j)*smoothstep(.0,.35,r2+.05); vec2 u=.5+c*k;
+   col+=vec3(texture2D(tDiffuse,.5+(u-.5)*(1.+ca)).r,texture2D(tDiffuse,u).g,texture2D(tDiffuse,.5+(u-.5)*(1.-ca)).b); } col/=12.; }
+ else col=vec3(texture2D(tDiffuse,.5+c*(1.+ca)).r,texture2D(tDiffuse,vUv).g,texture2D(tDiffuse,.5+c*(1.-ca)).b);
+ vec2 s=(vUv-sun.xy)*vec2(aspect,1.);   // anamorphic streak + one soft ghost
+ col+=sun.z*((exp(-abs(s.y)*420.)*.4+exp(-abs(s.y)*90.)*.1)*exp(-abs(s.x)*3.6)*vec3(.2,.4,1.)+exp(-dot(s,s)*22.)*vec3(1.,.45,.16)*.05);
+ vec2 g=(vUv-(1.-sun.xy))*vec2(aspect,1.); col+=sun.z*smoothstep(.10,.04,length(g))*vec3(.08,.16,.22)*.12;
+ col=1.-exp(-col*1.15);                                         // filmic shoulder that lets hot orange roll to white
+ float lum=dot(col,vec3(.21,.72,.07)); col=mix(col,col*vec3(.93,1.,1.1),(1.-lum)*.35);
+ col*=1.-r2*.75;
+ col=mix(col*12.92,1.055*pow(max(col,vec3(0.)),vec3(1./2.4))-.055,step(.0031308,col));
+ col+=(h(vUv*vec2(aspect,1.)*900.+fract(time)*61.)-.5)*.035*grain;
+ col*=step(bars*.085,min(vUv.y,1.-vUv.y));
+ gl_FragColor=vec4(col*fade,1.); }`;

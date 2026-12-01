@@ -1,0 +1,87 @@
+// camera.js — the film camera: opening fly-in, flights between planets, and the framing of
+// each shot. Every flight starts from wherever the camera is now, so it can be interrupted.
+
+import * as THREE from 'three';
+import { camera, grade, BASE_FOV } from './scene.js';
+import { state } from './state.js';
+import { planets } from './bodies.js';
+import { clamp, damp, mix, easeInOut, reducedMotion } from './helpers.js';
+
+const INTRO_SECONDS = 6, FLY_IN_SECONDS = 2.6, FLY_OUT_SECONDS = 2.4;
+const UP = new THREE.Vector3(0, 1, 0);
+const from = new THREE.Vector3(-190, 34, 250), fromLook = new THREE.Vector3(0, 10, 0), look = fromLook.clone();
+const end = new THREE.Vector3(), endLook = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), last = new THREE.Vector3();
+let t = reducedMotion ? 1 : 0, seconds = INTRO_SECONDS, intro = !reducedMotion, target = null;
+let yaw = state.cameraAngleY, pitch = state.cameraAngleX, dist = state.freeZoom, focusYaw = 0, warp = 0, bars = 0, flare = 0;
+camera.position.copy(from); last.copy(from);
+
+export const isFlying = () => t < 0.8;
+
+// Where the camera should be for the current mode
+function aim(time) {
+    const sway = reducedMotion ? 0 : 1;
+    if (target) {
+        const { size, ringTex } = target.mesh.userData, wide = ringTex ? 1.75 : 1, p = target.position;
+        // Stand on the sunlit side, off to one side, so the terminator is always in shot
+        a.copy(p).normalize().negate(); b.crossVectors(UP, a).normalize();
+        end.copy(a).multiplyScalar(0.62).addScaledVector(b, -0.78).addScaledVector(UP, 0.16 + (pitch - 0.3) * 0.5);
+        end.applyAxisAngle(UP, yaw - focusYaw + sway * Math.sin(time * 0.12) * 0.1);
+        end.normalize().multiplyScalar(size * 4.1 * wide * state.focusZoom).add(p);
+        // Look past the planet so it sits right of centre, leaving room for the title
+        b.subVectors(p, end).cross(UP).normalize(); endLook.copy(p).addScaledVector(b, -size * 0.85 * wide);
+    } else {
+        const y = yaw + sway * Math.sin(time * 0.05) * 0.12;
+        end.set(Math.sin(y) * Math.cos(pitch), Math.sin(pitch), Math.cos(y) * Math.cos(pitch)).multiplyScalar(dist); endLook.set(0, 0, 0);
+    }
+}
+
+export function updateCamera(dt, time) {
+    yaw = damp(yaw, state.cameraAngleY, 4, dt); pitch = damp(pitch, state.cameraAngleX, 4, dt); dist = damp(dist, state.freeZoom, 3, dt);
+    if (state.targetPlanet !== target) {
+        target = state.targetPlanet;
+        from.copy(camera.position); fromLook.copy(look); t = reducedMotion ? 1 : 0; seconds = target ? FLY_IN_SECONDS : FLY_OUT_SECONDS; intro = false; focusYaw = yaw;
+    }
+    aim(time);
+    t = Math.min(1, t + dt / seconds);
+    const e = easeInOut(t);
+    if (t < 1) {
+        // Bend the path outward so it never cuts through the Sun
+        a.copy(from).add(end).multiplyScalar(0.5); b.copy(a).setY(0).normalize();
+        a.addScaledVector(b, Math.max(0, 420 - a.length())).addScaledVector(UP, intro ? 60 : from.distanceTo(end) * 0.12);
+        camera.position.set(0, 0, 0).addScaledVector(from, (1 - e) ** 2).addScaledVector(a, 2 * e * (1 - e)).addScaledVector(end, e * e);
+        look.lerpVectors(fromLook, endLook, easeInOut(clamp(t * (intro ? 1 : 1.35))));
+    } else { camera.position.copy(end); look.copy(endLook); }
+    camera.lookAt(look);
+
+    // Warp streaks and a wider lens while travelling fast
+    const speed = camera.position.distanceTo(last) / Math.max(dt, 1e-3); last.copy(camera.position);
+    warp = damp(warp, t < 1 && !intro && !reducedMotion ? clamp(speed / 2600) : 0, 7, dt);
+    camera.fov = mix(BASE_FOV, BASE_FOV + 12, warp); camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    bars = damp(bars, target && t > 0.3 ? 1 : 0, 3.5, dt);
+    grade.warp.value = warp; grade.bars.value = bars;
+    updateFlare(dt);
+}
+
+// The lens flare only shows while the Sun is really in view
+function updateFlare(dt) {
+    a.set(0, 0, 0).project(camera); const x = a.x, y = a.y;
+    let seen = a.z < 1 && Math.abs(x) < 1.1 && Math.abs(y) < 1.1 ? 1 : 0;
+    const d = camera.position.length(); b.copy(camera.position).negate().normalize();
+    planets.forEach(p => {
+        a.subVectors(p.position, camera.position); const along = a.dot(b);
+        if (along > 0 && along < d && a.addScaledVector(b, -along).length() < p.mesh.userData.size) seen = 0;
+    });
+    flare = damp(flare, seen, 8, dt); grade.sun.value.set(x * 0.5 + 0.5, y * 0.5 + 0.5, flare);
+}
+
+// Nearest planet to a point on screen (-1..1), or -1. Small planets get a generous target.
+export function planetAt(x, y, minPx = 36) {
+    let best = -1, bestD = Infinity;
+    planets.forEach((p, i) => {
+        a.copy(p.position).project(camera); if (a.z > 1) return;
+        const d = Math.hypot((a.x - x) * innerWidth / 2, (a.y - y) * innerHeight / 2);
+        const r = p.mesh.userData.size / camera.position.distanceTo(p.position) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * innerHeight / 2;
+        if (d < Math.max(minPx, r) && d < bestD) { bestD = d; best = i; }
+    });
+    return best;
+}

@@ -1,13 +1,30 @@
-// helpers.js — small reusable factory functions for textures and glow effects.
-// These are pure builders: each takes parameters and returns a Three.js object.
+// helpers.js — small reusable pieces: texture loading, easing maths and glow textures.
 
 import * as THREE from 'three';
 
 // One shared loader for every texture in the app.
-export const textureLoader = new THREE.TextureLoader();
+const textureLoader = new THREE.TextureLoader();
 
-// Reusable radial-gradient glow sprite texture (for sun corona + comet head).
-export function makeGlowTexture(inner = '255,230,160', mid = '255,150,40') {
+// Load a colour texture. Photos are stored in sRGB, so Three.js must be told that,
+// otherwise it treats them as linear light and everything comes out pale and washed out.
+export function loadColor(url, repeat = false) {
+    const tex = textureLoader.load(url);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;   // keeps textures sharp at grazing angles
+    if (repeat) tex.wrapS = THREE.RepeatWrapping;
+    return tex;
+}
+
+export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+export const mix = (a, b, t) => a + (b - a) * t;
+// Ease a towards b at the same speed on any screen refresh rate.
+export const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
+export const easeInOut = t => t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2;
+export const easeOut = t => 1 - (1 - t) ** 4;
+export const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Reusable radial-gradient glow sprite texture (comet head).
+export function makeGlowTexture(inner, mid) {
     const c = document.createElement('canvas'); c.width = c.height = 256;
     const ctx = c.getContext('2d');
     // Opaque, fading to BLACK (not transparent). For additive blending black adds nothing,
@@ -22,22 +39,16 @@ export function makeGlowTexture(inner = '255,230,160', mid = '255,150,40') {
     ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
     const tex = new THREE.CanvasTexture(c);
     tex.premultiplyAlpha = false;
+    tex.colorSpace = THREE.SRGBColorSpace;   // without this the faint outer glow is lifted into a flat disc
     return tex;
 }
 
-// Atmospheric rim-glow shell builder (classic Fresnel halo).
-export function makeAtmosphere(size, color) {
-    return new THREE.Mesh(
-        new THREE.SphereGeometry(size * 1.18, 48, 48),
-        new THREE.ShaderMaterial({
-            uniforms: { glowColor: { value: new THREE.Color(color) } },
-            vertexShader: `varying float intensity;
-                void main(){ vec3 vNormal = normalize(normalMatrix * normal);
-                intensity = pow(0.72 - dot(vNormal, vec3(0.0,0.0,1.0)), 3.5);
-                gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-            fragmentShader: `uniform vec3 glowColor; varying float intensity;
-                void main(){ gl_FragColor = vec4(glowColor, 1.0) * clamp(intensity, 0.0, 1.0); }`,
-            side: THREE.BackSide, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false
-        })
-    );
+// Soft round dot for points. Same black-background trick as above.
+export function makeDotTexture() {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    x.fillStyle = '#000'; x.fillRect(0, 0, 64, 64);
+    g.addColorStop(0, '#fff'); g.addColorStop(0.3, '#8c8c8c'); g.addColorStop(1, '#000');
+    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
 }

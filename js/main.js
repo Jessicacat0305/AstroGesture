@@ -4,60 +4,53 @@
 // sets everything up. Then animate() runs once per frame to draw and move things.
 
 import * as THREE from 'three';
-import { camera, controls, composer } from './scene.js';
+import { camera, composer, grade, renderer } from './scene.js';
 import { state } from './state.js';
-import { planets, moons, earthClouds, sun, belt, comet, cometOrbit, cometWorld, tailLen, tailPositions, tailGeo } from './bodies.js';
-import { updateUI, reticle } from './ui.js';
+import { planets, shared, updateBodies } from './bodies.js';
+import { updateCamera, planetAt, isFlying } from './camera.js';
+import { updateHand, palm, handAlpha } from './hand.js';
+import { initPointer, updatePointer } from './pointer.js';
+import { updateUI, showHover, showHold } from './ui.js';
 import { initMediaPipe } from './gestures.js';
+import { clamp, damp, easeOut, mix, reducedMotion } from './helpers.js';
 
-let tick = 0;
+const FADE_SECONDS = 1.4, LONGEST_WAIT_MS = 6000;
+const clock = new THREE.Clock(), v = new THREE.Vector3();
+let time = 0, grip = 0;
+
 function animate() {
     requestAnimationFrame(animate);
-    tick++;
+    // Seconds since the last frame, so motion is the same at 60Hz and 120Hz.
+    // Capped so nothing jumps after the tab has been in the background.
+    const dt = Math.min(clock.getDelta(), 0.05); time += dt;
+    grade.time.value = time; grade.fade.value = reducedMotion ? 1 : easeOut(clamp(time / FADE_SECONDS));
 
-    planets.forEach(p => { if (!state.isSelectionMode) p.orbit.rotation.y += p.speed; p.mesh.rotation.y += 0.01; });
-    moons.forEach(m => m.orbit.rotation.y += m.speed);
-    if (earthClouds) earthClouds.rotation.y += 0.012;
-    sun.rotation.y += 0.0012;
-    belt.rotation.y += 0.0008;
+    updatePointer(dt);
+    updateBodies(dt, time, state.targetPlanet);
+    updateCamera(dt, time);
 
-    // Comet motion + trailing particle tail (newest point at the head)
-    cometOrbit.rotation.y += 0.004;
-    comet.getWorldPosition(cometWorld);
-    for (let i = tailLen - 1; i > 0; i--) {
-        tailPositions[i * 3] = tailPositions[(i - 1) * 3];
-        tailPositions[i * 3 + 1] = tailPositions[(i - 1) * 3 + 1];
-        tailPositions[i * 3 + 2] = tailPositions[(i - 1) * 3 + 2];
-    }
-    tailPositions[0] = cometWorld.x; tailPositions[1] = cometWorld.y; tailPositions[2] = cometWorld.z;
-    tailGeo.attributes.position.needsUpdate = true;
+    // Your hand floats between the camera and whatever you're looking at, and lights what's near it
+    const focus = state.targetPlanet;
+    const depth = Math.max(focus ? camera.position.distanceTo(focus.position) * 0.62 : camera.position.length() * 0.5, 12);
+    updateHand(dt, depth);
+    grip = damp(grip, state.hand.grip, 9, dt);
+    shared.hand.value.copy(palm); shared.handI.value = handAlpha * mix(1, 2.2, grip); shared.handR.value = depth * 0.22;
 
-    if (state.targetPlanet) {
-        const worldPos = new THREE.Vector3(); state.targetPlanet.mesh.getWorldPosition(worldPos);
-        controls.target.lerp(worldPos, 0.1);
-        const currentPos = camera.position.clone();
-        const direction = currentPos.sub(worldPos).normalize();
-        camera.position.lerp(worldPos.clone().add(direction.multiplyScalar(state.targetDistance)), 0.1);
+    // In free mode, the planet under your hand is the one that gets selected
+    const [x, y] = state.hand.points[9];
+    const i = !state.isSelectionMode && state.hand.present && !isFlying() ? planetAt(x, y, 40) : -1;
+    if (i >= 0) { state.currentIdx = i; v.copy(planets[i].position).project(camera); }
+    showHover(i, v.x, v.y); showHold(state.hand);
 
-        // Project planet to screen and lock the reticle onto it
-        const sp = worldPos.clone().project(camera);
-        if (sp.z < 1) {
-            reticle.style.display = "block";
-            reticle.style.left = (sp.x * 0.5 + 0.5) * window.innerWidth + "px";
-            reticle.style.top = (-sp.y * 0.5 + 0.5) * window.innerHeight + "px";
-        } else { reticle.style.display = "none"; }
-    } else {
-        reticle.style.display = "none";
-        const targetX = state.freeZoom * Math.sin(state.cameraAngleY) * Math.cos(state.cameraAngleX);
-        const targetY = state.freeZoom * Math.sin(state.cameraAngleX);
-        const targetZ = state.freeZoom * Math.cos(state.cameraAngleY) * Math.cos(state.cameraAngleX);
-        camera.position.x += (targetX - camera.position.x) * 0.05;
-        camera.position.y += (targetY - camera.position.y) * 0.05;
-        camera.position.z += (targetZ - camera.position.z) * 0.05;
-        controls.target.lerp(new THREE.Vector3(0, 0, 0), 0.05);
-    }
-    controls.update();
-    composer.render();
+    composer.render(dt);
 }
 
-updateUI(); initMediaPipe(); animate();
+updateUI();
+initPointer(renderer.domElement);
+// Hold the opening shot until the textures and the hand model are in, so loading doesn't stutter it.
+// (The model load never blocks for long: after LONGEST_WAIT_MS the show starts anyway.)
+const textures = new Promise(done => { THREE.DefaultLoadingManager.onLoad = done; });
+const model = initMediaPipe();
+Promise.race([Promise.all([textures, model]), new Promise(done => setTimeout(done, LONGEST_WAIT_MS))]).then(() => {
+    document.body.classList.add('ready'); clock.start(); animate();
+});

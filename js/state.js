@@ -4,12 +4,27 @@
 // share an object (it's passed by reference). So gestures.js sets e.g. state.freeZoom and
 // main.js sees the new value. Anything that changes while the app runs lives here.
 
+export const HOME = { freeZoom: 1800, cameraAngleY: 0, cameraAngleX: 0.3 };   // the view "Reset" returns to
+export const ZOOM_MIN = 620, ZOOM_MAX = 5200;
+
 export const state = {
     isSelectionMode: false,  // false = free-fly the whole system; true = locked onto one planet
     targetPlanet: null,      // the planet object the camera is framing (selection mode)
-    currentIdx: 0,           // which planet is selected (index into planets[])
-    targetDistance: 1500,    // how far the camera sits from the focused planet
-    freeZoom: 1500,          // camera distance from the Sun in free mode (hand push/pull changes this)
-    cameraAngleY: 0,         // free-mode orbit angle, left/right
-    cameraAngleX: 0.3,       // free-mode orbit angle, up/down
+    currentIdx: 2,           // which planet is selected (index into planets[])
+    focusZoom: 1,            // selection-mode distance multiplier (mouse wheel)
+    ...HOME,                 // free-mode camera: distance from the Sun and orbit angles
+
+    // Your hand, in screen space (-1..1 both ways). Written by gestures.js from the webcam,
+    // or by pointer.js as a stand-in that follows the mouse when no hand is in view.
+    hand: {
+        tracked: false,      // the webcam can see a real hand
+        present: false,      // a hand (real or stand-in) should be drawn
+        points: Array.from({ length: 21 }, () => [0, 0, 0]),
+        size: 0.2,           // how big it looks
+        grip: 0,             // 1 = closed fist
+        hold: 0,             // 0..1 progress of a pose being held
+        holdColor: '#fff',
+    },
 };
+
+export function resetView() { Object.assign(state, HOME); }
