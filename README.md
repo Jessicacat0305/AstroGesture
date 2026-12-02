@@ -10,6 +10,7 @@ An immersive, high-fidelity 3D solar system visualisation powered by **Three.js*
 *   **A Dock of Worlds**: Every planet, always one step away, with the Sun as home.
 *   **Land on Every Planet**: Pinch a planet you're visiting again and the camera dives down through its air. Stand on Mercury, Venus, Earth and Mars, or float above the cloud tops of Jupiter, Saturn, Uranus and Neptune. Each world has its own sky, light and ground, real readings (temperature, your weight there, the air, the length of a day) and labelled sights such as Phobos, Maat Mons, the Great Red Spot and Saturn's Cassini Division.
 *   **Weather at Each Landing**: Mars has dust gusts that sweep across the ground, dust devils and a dust storm on the horizon. Venus has slow haze banks under a moving cloud deck. Earth's coast has a sea breeze in the grass, spray over the surf and seabirds. On Jupiter, Saturn, Uranus and Neptune, cloud wisps and ice crystals stream past you (fastest on Neptune), with lightning on Jupiter and Saturn. The Sun has flares and glowing magnetic loops. Mercury has no air, so nothing moves there.
+*   **Sound That Follows the Picture**: Calm ambience made live in the browser, no recordings. Space is almost silent. Falling through an atmosphere roars, Mars's thin wind swells with each dust gust you see, Earth's surf breaks on the beach, the giant planets howl (Neptune hardest), thunder rolls in a second or two after lightning on Jupiter and Saturn, and Mercury, with no air, is silent. Press `M` or the speaker button to turn it off; your choice is remembered.
 *   **Visit the Sun**: Point at the Sun (or flick past Neptune) to see its card, then pinch it again to dive down and hover above its surface: bubbling granules each as wide as France, a dark sunspot, spicules along the horizon and a prominence arching overhead.
 *   **A Real Night Sky**: About 5,000 real stars, each in its true place and colour, in front of NASA's map of the Milky Way, all lined up with the planets' path. Rest your pointer (hand or mouse) on empty sky and the constellation under it draws itself in, with its name, its brightest stars and, for the famous ones, a short fact.
 *   **A Real Coast on Earth**: Golden-hour light through a scattering sky, rolling sea swells that reflect the sky and glitter in the sun, surf on a curving beach, and grass that glows when the low sun shines through it.
@@ -68,6 +69,7 @@ There is one rule: **point, pinch to choose, hold to move.**
 | Zoom | Push or pull while holding | Scroll |
 | Next / previous planet (the Sun comes after Neptune) | Flick your open hand left or right and bring it back (not while you're on a planet's surface, so looking around there can't throw you off) | `←` `→`, or the dock |
 | Land (any planet) | Pinch the planet you're visiting again, or keep pushing in | Click it again, or keep scrolling in |
+| Sound on or off | Pinch the speaker button | `M`, or click the speaker button |
 | See a constellation | Point at empty sky and hold still | Rest the mouse on empty sky |
 | Go back | Tap your thumb to your middle finger, once, keeping your first finger up (flicking your open hand up and back down, pinching the Sun in the dock, or pulling a held pinch away also work) | Click the Sun, scroll out, or `Esc` |
 
@@ -157,6 +159,7 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/surface-weather.js` | Wind and weather for each landing: the `WIND` table, Mars's dust gusts, dust devils and storm, Venus's haze, the cloud wisps and ice crystals on the giant planets | how windy each world is, how often gusts and lightning come |
 | `js/surface-detail.js` | Shared noise, rounded stones, pebbles and contact shadows used by the landscapes | rock shapes, ground detail |
 | `js/surface-earth.js` | Earth's coast: golden-hour sky, ocean swells and glitter, surf, grass and clouds (its colour grade is `earthLook` in the film grade in `js/shaders.js`) | how Earth looks when you land |
+| `js/sound.js` | The ambience for space, flights, dives and each world, thunder after lightning, and the mute button | how loud each place is, fades between places |
 | `js/hand.js` | Draws your hand as dust and finds it in 3D | how the hand looks |
 | `js/gestures.js` | Hand tracking: `read()` works out pointing, pinch, fist, back tap and flick | how a pose is recognised, or its sensitivity (the "Sensitivity knobs" block at the top) |
 | `js/interaction.js` | One control layer for hand, mouse, touch and keys | turn speed, throw, tap distance, keys |
