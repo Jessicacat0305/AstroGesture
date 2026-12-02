@@ -59,6 +59,8 @@ export function pointTo(x, y, source) {
     if (!drag || state.sheet) return;
     const dx = x - drag.x, dy = y - drag.y, now = performance.now(), dt = Math.max((now - drag.t) / 1000, 1e-3);
     drag.travel = Math.max(drag.travel, Math.hypot(x - drag.x0, y - drag.y0));
+    // A hand that caught a button (the dock pulls it in from far) and then moves well away meant to look around, not to press it
+    if (source === 'hand' && !pointer.dragging && drag.over?.type === 'ui' && drag.travel > (now - drag.t0 < GRAB_MS ? GRAB_SLOP : PLANET_SLOP)) { drag.over.el.classList.remove('is-pressed'); drag.over = null; }
     if (!pointer.dragging && drag.over?.type !== 'ui' && state.allow.turn && drag.travel > slop(source, now)) { pointer.dragging = true; drag.x = x; drag.y = y; drag.t = now; return; }
     drag.x = x; drag.y = y; drag.t = now;
     if (!pointer.dragging) return;
