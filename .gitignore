@@ -8,3 +8,6 @@ venv/
 
 # macOS
 .DS_Store
+
+# Secrets (GitHub token for pushing). Never commit.
+.env
