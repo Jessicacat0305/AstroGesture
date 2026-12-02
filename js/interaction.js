@@ -28,7 +28,7 @@ const CHOICE_MS = 700;                           // how long closing fingers kee
 const MAGNET_PX = 30, DOCK_PX = 55;              // buttons pull the hand cursor in from this far; the row of worlds from further
 const PINCH_MEMORY_MS = 160, CLOSING_MEMORY_MS = 450;   // closing your fingers nudges the cursor, so a pinch counts for what you were just pointing at, and for longer if you'd already started closing
 
-export const pointer = { x: 0, y: 0, source: 'mouse', visible: false, pressed: false, dragging: false, zooming: false, strength: 0, over: null, lastInput: performance.now() };
+export const pointer = { x: 0, y: 0, source: 'mouse', visible: false, pressed: false, dragging: false, zooming: false, touchPinch: false, strength: 0, over: null, lastInput: performance.now() };
 const events = new EventTarget();
 export const on = (type, fn) => events.addEventListener(type, e => { if (fn(e.detail) === true) e.preventDefault(); });
 const emit = (type, detail) => !events.dispatchEvent(new CustomEvent(type, { detail, cancelable: true }));   // true if a listener claimed it
@@ -159,8 +159,24 @@ function look() {
     setOver(i < 0 ? null : { type: 'planet', index: i });
 }
 
+// --- Empty sky ---
+let canvas;
+const skyCover = ['card', 'notice', 'video_container'].map(id => document.getElementById(id));
+// Passive overlays still take up screen space even though clicks pass through them.
+export function pointerOnSky() {
+    if (!pointer.visible || pointer.over) return false;
+    const x = (pointer.x + 1) / 2 * innerWidth, y = (1 - pointer.y) / 2 * innerHeight;
+    if (document.elementFromPoint(x, y) !== canvas) return false;
+    return !skyCover.some(el => {
+        if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+        const box = el.getBoundingClientRect();
+        return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+    });
+}
+
 // --- Mouse, touch and keyboard ---
-export function initInteraction(canvas) {
+export function initInteraction(element) {
+    canvas = element;
     const at = e => [e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2];
     const touches = new Map(); let pinch = 0;
     const handBusy = () => state.hand.tracked;
@@ -177,10 +193,10 @@ export function initInteraction(canvas) {
     canvas.addEventListener('pointerdown', e => {
         if (handBusy()) return;
         touches.set(e.pointerId, e); canvas.setPointerCapture(e.pointerId);
-        if (touches.size === 2) { release(true); pinch = 0; return; }
+        if (touches.size > 1) { pointer.touchPinch = true; release(true); pinch = 0; return; }
         overUI = false; pointTo(...at(e), 'mouse'); look(); press();
     });
-    const up = e => { touches.delete(e.pointerId); pinch = 0; if (!handBusy()) release(e.type === 'pointercancel'); };
+    const up = e => { touches.delete(e.pointerId); pointer.touchPinch = touches.size > 1; pinch = 0; if (!handBusy()) release(e.type === 'pointercancel'); };
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
     document.documentElement.addEventListener('pointerleave', () => { if (!handBusy()) hidePointer(); });
     canvas.addEventListener('wheel', e => { e.preventDefault(); if (state.started) zoomBy(Math.exp(e.deltaY * (e.ctrlKey ? 0.008 : 0.0012))); }, { passive: false });

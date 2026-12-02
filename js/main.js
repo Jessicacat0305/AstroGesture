@@ -13,6 +13,7 @@ import { updateHand, palm, handAlpha } from './hand.js';
 import { initInteraction, updateInteraction, pointer, on } from './interaction.js';
 import { updateUI, updateCard, updateStatus, begin, onUI, say } from './ui.js';
 import { updateDock, portraits } from './dock.js';
+import { updateConstellations } from './constellations.js';
 import { updateOverlay } from './overlay.js';
 import { startTutorial, stopTutorial, tutoring, updateTutorial, openControls, closeControls, controlsOpen } from './tutorial.js';
 import { preloadModel, startHand, stopHand } from './gestures.js';
@@ -42,6 +43,7 @@ function animate() {
     shared.hand.value.copy(palm); shared.handI.value = handAlpha * mix(1, 2.2, grip); shared.handR.value = depth * 0.22;
 
     updateDock(dt); updateCard(dt, portraits); updateStatus(dt, pointer.source); updateOverlay(dt, view); updateTutorial(dt);
+    updateConstellations(dt);
     // Controls step back when nobody is using them, and return on any movement
     document.body.classList.toggle('idle', state.started && !tutoring() && !controlsOpen() && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_MS);
     composer.render(dt);

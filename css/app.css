@@ -208,3 +208,15 @@ body:not([data-surface=landed]) #sky_names { visibility: hidden; }
     #dock, #tools, #back_btn, #notice, .tip, #video_container { translate: none; transition-property: opacity, visibility; }
     #notice, .world .tip { translate: -50% 0; }
 }
+
+/* ---- Constellations ---- */
+.constellation-caption.name {
+    top: auto; left: 50%; bottom: 106px; translate: -50% 0;
+    opacity: 1; width: max-content; max-width: min(380px, calc(100vw - 32px));
+    padding: 5px 14px 7px; text-wrap: balance;
+    background: radial-gradient(ellipse farthest-side, #090a10eb 30%, #090a1099 70%, transparent);
+}
+.constellation-caption strong { font-size: 18px; font-weight: 500; }
+.constellation-caption.name small { color: var(--ink); line-height: 1.3; }
+.constellation-star.name { font-size: 12px; color: #e0eaf6; white-space: nowrap; text-shadow: 0 1px 4px #000, 0 0 9px #000; }
+@media (max-width: 680px) { .constellation-caption.name { bottom: 91px; } }

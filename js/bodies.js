@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { scene, camera } from './scene.js';
 import { loadColor, makeGlowTexture, makeDotTexture, damp, clamp } from './helpers.js';
+import { buildSky } from './sky.js';
 import { state, ZOOM_MAX } from './state.js';
 import { VERT, PLANET, HALO, SUN, CORONA, ROCK_V, ROCK_F, RING } from './shaders.js';
 
@@ -24,26 +25,8 @@ scene.add(solarSystem);
 export const starMap = loadColor('./textures/stars_milky_way.jpg');
 const additive = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false };
 
-// --- Sky: the Milky Way map turned down, with crisp stars on top ---
-solarSystem.add(new THREE.Mesh(new THREE.SphereGeometry(14000, 48, 32),
-    new THREE.MeshBasicMaterial({ map: starMap, side: THREE.BackSide, color: 0x77839c, depthWrite: false })));
-{
-    const count = 5200, pos = new Float32Array(count * 3), col = new Float32Array(count * 3), size = new Float32Array(count);
-    const v = new THREE.Vector3(), c = new THREE.Color();
-    for (let i = 0; i < count; i++) {
-        v.randomDirection(); if (i % 3 === 0) v.y *= 0.18;   // a third of them thicken the galactic plane
-        v.normalize().multiplyScalar(13000).toArray(pos, i * 3);
-        c.setHSL(Math.random() < 0.3 ? 0.07 : 0.6, 0.45 * Math.random(), 0.75).multiplyScalar(0.25 + Math.random() ** 9 * 4).toArray(col, i * 3);
-        size[i] = 1 + Math.random() ** 7 * 2.6;
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('size', new THREE.BufferAttribute(size, 1));
-    solarSystem.add(new THREE.Points(geo, new THREE.ShaderMaterial({ ...additive,
-        vertexShader: `attribute float size; attribute vec3 color; varying vec3 vC; void main(){ vC = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = size * 2.0; }`,
-        fragmentShader: `varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC * exp(-d * d * 4.0) * step(d, 1.0), 1.0); }` })));
-}
+export const sky = buildSky();
+solarSystem.add(sky);
 
 // --- The Sun ---
 // You can visit it like a planet, so it carries the same facts. Its "distance" is Earth's, and its "year" is one trip round the galaxy.
