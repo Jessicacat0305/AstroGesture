@@ -9,6 +9,7 @@ An immersive, high-fidelity 3D solar system visualisation powered by **Three.js*
 *   **One Simple Control**: Point, pinch to choose, hold and move to look around. Hand, mouse and touch all work the same way.
 *   **A Dock of Worlds**: Every planet, always one step away, with the Sun as home.
 *   **Land on Every Planet**: Pinch a planet you're visiting again and the camera dives down through its air. Stand on Mercury, Venus, Earth and Mars, or float above the cloud tops of Jupiter, Saturn, Uranus and Neptune. Each world has its own sky, light and ground, real readings (temperature, your weight there, the air, the length of a day) and labelled sights such as Phobos, Maat Mons, the Great Red Spot and Saturn's Cassini Division.
+*   **Visit the Sun**: Point at the Sun (or flick past Neptune) to see its card, then pinch it again to dive down and hover above its surface: bubbling granules each as wide as France, a dark sunspot, spicules along the horizon and a prominence arching overhead.
 *   **A Real Coast on Earth**: Golden-hour light through a scattering sky, rolling sea swells that reflect the sky and glitter in the sun, surf on a curving beach, and grass that glows when the low sun shines through it.
 *   **Gentle on the Stomach**: On a surface, looking around eases in and out, the camera never bobs or flashes, and on the cloud worlds you can't look straight down into the fog.
 *   **Learn by Doing**: A nine-lesson tutorial (it ends with landing on Mars and lifting off again) demonstrates each move, shows what the app sees your hand doing, corrects you when a move isn't landing, and moves on once you've done it. The ? button shows every control on one page.
@@ -63,7 +64,7 @@ There is one rule: **point, pinch to choose, hold to move.**
 | Press a button | Pinch thumb and finger | Click |
 | Look around | Keep pinching (or make a fist) and move | Drag |
 | Zoom | Push or pull while holding | Scroll |
-| Next / previous planet | Flick your open hand left or right and bring it back (not while you're on a planet's surface, so looking around there can't throw you off) | `←` `→`, or the dock |
+| Next / previous planet (the Sun comes after Neptune) | Flick your open hand left or right and bring it back (not while you're on a planet's surface, so looking around there can't throw you off) | `←` `→`, or the dock |
 | Land (any planet) | Pinch the planet you're visiting again, or keep pushing in | Click it again, or keep scrolling in |
 | Go back | Tap your thumb to your middle finger, once, keeping your first finger up (flicking your open hand up and back down, pinching the Sun in the dock, or pulling a held pinch away also work) | Click the Sun, scroll out, or `Esc` |
 
@@ -146,8 +147,8 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/shaders.js` | All the GLSL: Sun, corona, planets, halos, rings, rocks, film grade | how anything is lit or coloured |
 | `js/bodies.js` | Builds the sky, Sun, planets, Moon, belt and comet, and moves them; the planet list is the `planetData` array | add or edit a planet (size, speed, texture, tilt, facts) |
 | `js/camera.js` | Opening shot, flights, framing, lens flare, `planetAt()` | how the camera moves |
-| `js/surface.js` | Dive and lift-off, head-look, the eight landing sites and their landmarks, and the landscapes for every planet but Earth | landing timing, readings, terrain, clouds |
-| `js/surface-skies.js` | The skies of Venus, Jupiter, Uranus and Neptune, including Jupiter's faint ring and Uranus's rings seen from below | sky colours, rings |
+| `js/surface.js` | Dive and lift-off, head-look, the nine landing sites (eight planets and the Sun) and their landmarks, and the landscapes for every world but Earth | landing timing, readings, terrain, clouds |
+| `js/surface-skies.js` | The skies of Venus, Jupiter, Uranus, Neptune and the Sun (its surface of granules, sunspot and prominence), including Jupiter's faint ring and Uranus's rings seen from below | sky colours, rings |
 | `js/surface-detail.js` | Shared noise, rounded stones, pebbles and contact shadows used by the landscapes | rock shapes, ground detail |
 | `js/surface-earth.js` | Earth's coast: golden-hour sky, ocean swells and glitter, surf, grass and clouds (its colour grade is `earthLook` in the film grade in `js/shaders.js`) | how Earth looks when you land |
 | `js/hand.js` | Draws your hand as dust and finds it in 3D | how the hand looks |

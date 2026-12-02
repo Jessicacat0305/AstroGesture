@@ -75,7 +75,7 @@ number-flow { --number-flow-mask-height: .12em; --number-flow-char-height: 1.1em
 .discs { display: flex; align-items: center; gap: 4px; height: 52px; }
 .disc { width: 52px; height: 52px; display: grid; place-items: center; }
 .disc i { width: 52px; height: 52px; background: center / contain no-repeat; will-change: transform; }
-.disc i.ringed { width: 124px; height: 124px; margin: -36px; } .discs:has(.ringed) { gap: 40px; }
+.disc i.ringed { width: 124px; height: 124px; margin: -36px; } .disc i.glowing { width: 79px; height: 79px; margin: -13.5px; } .discs:has(.ringed) { gap: 40px; }
 #cmp[hidden] { display: block; visibility: hidden; }
 [data-mode=planet] #card > * { animation: rise 290ms var(--out) both; animation-delay: 160ms; }
 [data-mode=planet] #card > :nth-child(3) { animation-delay: 210ms; } [data-mode=planet] #card > :nth-child(4) { animation-delay: 260ms; }

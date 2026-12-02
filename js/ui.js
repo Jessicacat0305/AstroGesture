@@ -2,7 +2,7 @@
 // It reads `state` to decide what to show, and its buttons write back to `state`.
 
 import { state, resetView, turned, HOME } from './state.js';
-import { planets } from './bodies.js';
+import { worlds } from './bodies.js';
 import { clamp, spring } from './helpers.js';
 import { isFlying } from './camera.js';
 import { LAND_HINT_AT, canLand, clearDive, landingSite, liftOff, recentreSurface, surfaceMode, surfaceMoved } from './surface.js';
@@ -19,7 +19,7 @@ const tell = (type, ...a) => listeners[type].forEach(fn => fn(...a));
 let morph = null;
 import('torph').then(({ TextMorph }) => {
     morph = new TextMorph({ element: $('planet_name'), duration: 420, ease: 'cubic-bezier(0.23, 1, 0.32, 1)', locale: 'en' });
-    if (state.isSelectionMode) morph.update(planets[state.currentIdx].mesh.name);
+    if (state.isSelectionMode) morph.update(worlds[state.currentIdx].mesh.name);
 }).catch(() => {});
 import('number-flow').then(() => document.body.classList.add('numbers')).catch(() => {});
 function setNumber(id, value, digits) {
@@ -36,12 +36,17 @@ function sunlight(millionKm) {
     return h ? `${h} h ${m} min` : `${m} min ${Math.round(s % 60)} s`;
 }
 const times = r => (r >= 10 ? Math.round(r) : r.toFixed(r < 1 ? 2 : 1));
+// The headings over each fact. The Sun swaps a few: it has no distance from itself, and no year of its own
+const headings = Object.fromEntries(['dist', 'day', 'year', 'temp'].map(k => [k, $(`f_${k}`).closest('div').querySelector('dt')]));
+const usual = Object.fromEntries(Object.entries(headings).map(([k, el]) => [k, el.textContent]));
+const split = text => { const [n, ...unit] = text.split(' '); return [n, unit.join(' ')]; };
 function fillCard(d) {
     if (morph) morph.update(d.name); else $('planet_name').textContent = d.name;
     $('planet_desc').textContent = d.desc; $('planet_type').textContent = d.type;
-    setNumber('f_dist', d.realDist, d.realDist < 1000 ? 1 : 0); $('f_light').textContent = `Sunlight takes ${sunlight(d.realDist)}`;
+    for (const k in headings) headings[k].textContent = d.labels?.[k] ?? usual[k];
+    setNumber('f_dist', d.realDist, d.realDist < 1000 ? 1 : 0); $('f_light').textContent = d.star ? `Its light takes ${sunlight(d.realDist)} to reach us` : `Sunlight takes ${sunlight(d.realDist)}`;
     setNumber('f_km', d.km, 0); $('f_times').textContent = d.name === 'Earth' ? 'Home' : `${times(d.km / EARTH_KM)} times Earth`;
-    const [day, dayUnit] = d.day.split(' '), [year, yearUnit] = d.year.split(' ');
+    const [day, dayUnit] = split(d.day), [year, yearUnit] = split(d.year);
     setNumber('f_day', +day, day.includes('.') ? 1 : 0); $('f_day_unit').textContent = dayUnit;
     setNumber('f_year', +year, year.includes('.') ? 1 : 0); $('f_year_unit').textContent = yearUnit;
     setNumber('f_temp', d.temp, 0);
@@ -55,13 +60,14 @@ export function updateCard(dt, portraits) {
     for (const [id, name] of [['cmp_a', comparison.name], ['cmp_b', 'Earth']]) if (portraits[name] && $(id).dataset.of !== name) {
         $(id).dataset.of = name; $(id).style.backgroundImage = `url(${portraits[name]})`;
         $(id).classList.toggle('ringed', name === 'Saturn');   // its portrait includes the rings, so the disc is smaller in the picture
+        $(id).classList.toggle('glowing', name === 'Sun');     // the same for the Sun's glow
     }
 }
 
 // --- Mode ---
 export function updateUI() {
     document.body.dataset.mode = !state.started ? 'title' : state.isSelectionMode ? 'planet' : 'system';
-    state.targetPlanet = state.isSelectionMode ? planets[state.currentIdx] : null;
+    state.targetPlanet = state.isSelectionMode ? worlds[state.currentIdx] : null;
     card.inert = !state.isSelectionMode;
     const ok = state.started && !state.sheet;
     $('back_btn').disabled = !ok || !state.isSelectionMode || !state.allow.back; $('back_btn').inert = $('back_btn').disabled;
@@ -83,7 +89,7 @@ export function goBack() {
     if (!state.allow.back || state.sheet || liftOff()) return;
     state.isSelectionMode ? exitSelection() : resetView();
 }
-export function cyclePlanet(step) { if (state.isSelectionMode && state.allow.swipe && !state.sheet) selectPlanet((state.currentIdx + step + planets.length) % planets.length); }
+export function cyclePlanet(step) { if (state.isSelectionMode && state.allow.swipe && !state.sheet) selectPlanet((state.currentIdx + step + worlds.length) % worlds.length); }
 
 // --- Hand control status ---
 let cameraNote = 0;
@@ -139,11 +145,11 @@ export function updateStatus(dt, source) {
     if (isFlying() || surface) invite = INVITE_S; else invite = Math.max(0, invite - dt);
     let hint = '';
     if (canLand()) {
-        const name = state.targetPlanet.mesh.name, clouds = site.clouds, hand = source === 'hand';
+        const d = state.targetPlanet.mesh.userData, name = d.the ?? d.name, clouds = site.clouds, hand = source === 'hand';
         if (state.allow.zoom && state.focusZoom <= LAND_HINT_AT) {
-            hint = `Keep ${hand ? 'pushing' : 'scrolling'} in to ${clouds ? `reach ${name}’s clouds` : `land on ${name}`}`;
+            hint = `Keep ${hand ? 'pushing' : 'scrolling'} in to ${d.star ? 'reach its surface' : clouds ? `reach ${name}’s clouds` : `land on ${name}`}`;
         } else if (state.allow.planets && invite > 0 && state.focusZoom <= 1.02) {
-            hint = `${hand ? `Pinch ${name} again` : `Click ${name}`} to ${clouds ? `dive into ${name}’s clouds` : 'land'}`;
+            hint = `${hand ? `Pinch ${name} again` : `Click ${name}`} to ${d.star ? 'dive down to its surface' : clouds ? `dive into ${name}’s clouds` : 'land'}`;
         }
     }
     cameraNote = Math.max(0, cameraNote - dt);

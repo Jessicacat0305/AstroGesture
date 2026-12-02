@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { camera } from './scene.js';
 import { state } from './state.js';
-import { planets } from './bodies.js';
+import { worlds } from './bodies.js';
 import { pointer } from './interaction.js';
 import { isFlying, behindSun } from './camera.js';
 import { onUI } from './ui.js';
@@ -13,7 +13,7 @@ import { spring, clamp, damp, reducedMotion } from './helpers.js';
 
 const v = new THREE.Vector3();
 const layer = document.getElementById('names'), ring = document.getElementById('ring'), arcs = ring.querySelector('circle'), cursor = document.getElementById('cursor'), tether = document.getElementById('tether'), panel = document.getElementById('tutorial'), canvas = document.querySelector('canvas');
-const tags = planets.map(p => { const el = document.createElement('div'); el.className = 'name'; el.innerHTML = `${p.mesh.name}<small></small>`; layer.append(el); return { el, a: 0, w: 0 }; });
+const tags = worlds.map(p => { const el = document.createElement('div'); el.className = 'name'; el.innerHTML = `${p.mesh.name}<small></small>`; layer.append(el); return { el, a: 0, w: 0 }; });
 document.fonts.ready.then(() => tags.forEach(t => { t.w = t.el.offsetWidth; }));
 
 // Where a planet is on screen, in pixels, and how big
@@ -32,7 +32,7 @@ let visits = 0; onUI('select', () => { visits++; });
 export function updateOverlay(dt, view) {
     const pointed = pointer.over?.type === 'planet' ? pointer.over.index : -1;
     const landing = pointed >= 0 && state.isSelectionMode && pointed === state.currentIdx;
-    const over = !surfaceMode() && !landing ? pointed : -1, at = planets.map(place), calm = !surfaceMode() && state.started && !isFlying();
+    const over = !surfaceMode() && !landing ? pointed : -1, at = worlds.map(place), calm = !surfaceMode() && state.started && !isFlying();
     updateSkyNames(view);
     // Names: nearest planets first, so a name never prints over another
     const taken = [], left = panel.inert ? 20 : panel.getBoundingClientRect().right + 10;   // not over the tutorial

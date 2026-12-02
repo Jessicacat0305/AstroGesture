@@ -1,4 +1,4 @@
-// surface.js — landing, lift-off and the eight landscapes. Worlds are built on first use.
+// surface.js — landing, lift-off and the nine landscapes (eight planets and the Sun). Worlds are built on first use.
 
 import * as THREE from 'three';
 import { BASE_FOV, camera, grade, renderPass, renderer, scene } from './scene.js';
@@ -6,7 +6,7 @@ import { planets, solarSystem, starMap } from './bodies.js';
 import { isFlying } from './camera.js';
 import { state } from './state.js';
 import { addContactShadows, addPebbles, NOISE, randomFrom, roundedStone } from './surface-detail.js';
-import { GIANT_SKY, URANUS_SKY, VENUS_SKY } from './surface-skies.js';
+import { GIANT_SKY, SUN_SKY, URANUS_SKY, VENUS_SKY } from './surface-skies.js';
 import { buildCoast, EARTH_SKY } from './surface-earth.js';
 import { clamp, damp, makeDotTexture, mix, reducedMotion } from './helpers.js';
 
@@ -22,12 +22,14 @@ const JUPITER_RING_NORMAL = new THREE.Vector3(-.24,.73,.64).normalize();
 const URANUS_RING_NORMAL = new THREE.Vector3(.28,.77,.60).normalize();
 const JUPITER_STORM = new THREE.Vector3(255, -105, -985);
 const NEPTUNE_STORM = new THREE.Vector3(204, -112, -805);
+const SUNSPOT = new THREE.Vector3(115, -80, -270);
+const PROMINENCE = 0.52;   // which way the prominence stands (radians round from straight ahead); the sky shader draws it there
 const JUPITER_OVAL = new THREE.Vector3(-310,-105,-802);
 const SATURN_BANK = new THREE.Vector2(-295,-1160);
 const MARS_MESA = [-99,-273], MERCURY_SCARP = [28,-330], MAAT_MONS = [101,-413];
 const FRESH_CRATERS = [[2,-13,3.9], [21,-43,14]];
 const CASSINI_INNER = 1.95, CASSINI_OUTER = 2.03;
-const SUN_FLARES = [.19, .40, .13, 0, 0, .055, .025, .02];
+const SUN_FLARES = [.19, .40, .13, 0, 0, .055, .025, .02, 0];
 const direction = (yaw, pitch, out = new THREE.Vector3()) => out.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
@@ -56,6 +58,10 @@ const worlds = {
     Neptune: { kind: 7, clouds: true, caption: 'Above Neptune', detail: 'Neptune has the fastest planetary winds in the solar system.', tint: 0x466ab2,
         readings: ['About −200 °C', 'About 110% of your Earth weight', 'Winds up to about 2,100 km/h', '16 h 6 min'],
         sunNote: 'About 1/30 as wide as from Earth', sun: direction(-.32,.13), sunSize: rad(.0088), pitch: -.08, minPitch: -.5, height: 0, descent: 1390, fov: 53, cloudDepth: 112 },
+    // Nothing could really stand here: you hover over the photosphere, the layer that gives off the light we see
+    Sun: { kind: 8, clouds: true, caption: 'Above the Sun', detail: 'Each bright grain is a bubble of hot gas about as wide as France.', tint: 0xff9a3c,
+        readings: ['About 5,500 °C at the surface', 'About 28 times your Earth weight', 'None. Glowing hydrogen and helium', 'About 25 Earth days at its equator'],
+        sun: new THREE.Vector3(0, -1, 0), sunSize: 0, pitch: -.12, minPitch: -.95, height: 0, descent: 1500, fov: 53, cloudDepth: 80 },
 };
 
 export const landingSite = () => worlds[state.targetPlanet?.mesh.name];
@@ -217,7 +223,7 @@ vec3 sunlight(vec3 ray, float angle) {
     return vec3(1.04,.89,.73)*corona+vec3(9.,8.7,8.2)*disc*(.7+.3*limb);
 #elif WORLD == 0
     return vec3(.82,.91,1.15)*(.08*exp(-angle*43.)) + vec3(3.2,3.0,2.7)*disc;
-#elif WORLD == 3
+#elif WORLD == 3 || WORLD == 8
     return vec3(0.);
 #elif WORLD == 4
     vec3 vertical=normalize(vec3(0.,1.,0.)-sunDir*sunDir.y);
@@ -384,7 +390,7 @@ function buildSky(site) {
             time, stars: { value: starMap }, rings: planets[5].uniforms.ringMap,
             sunDir: { value: site.sun }, sunSize: { value: site.sunSize },
             ringNormal: { value: site.ringNormal ?? RING_NORMAL }, ringObserver: { value: RING_OBSERVER },
-            cloudDepth: { value: site.cloudDepth ?? 0 }, stormCenter: { value: site.kind === 7 ? NEPTUNE_STORM : JUPITER_STORM }, whiteOval: { value: JUPITER_OVAL },
+            cloudDepth: { value: site.cloudDepth ?? 0 }, stormCenter: { value: site.kind === 7 ? NEPTUNE_STORM : site.kind === 8 ? SUNSPOT : JUPITER_STORM }, whiteOval: { value: JUPITER_OVAL },
         },
         vertexShader: SKY_VERTEX,
         fragmentShader: `
@@ -394,7 +400,7 @@ function buildSky(site) {
             varying vec3 vRay;
             ${NOISE}
             ${SKY_SUN}
-            ${[MARS_SKY, MERCURY_SKY, SATURN_SKY, VENUS_SKY, EARTH_SKY, GIANT_SKY, URANUS_SKY, GIANT_SKY][site.kind]}
+            ${[MARS_SKY, MERCURY_SKY, SATURN_SKY, VENUS_SKY, EARTH_SKY, GIANT_SKY, URANUS_SKY, GIANT_SKY, SUN_SKY][site.kind]}
             void main() {
                 vec3 ray=normalize(vRay);
                 float angle=atan(length(cross(ray,sunDir)),dot(ray,sunDir));
@@ -828,7 +834,7 @@ function buildWorld(site) {
     group.visible = false;
     group.name = site.caption;
     const { sky, time } = buildSky(site); group.add(sky);
-    const landmarks = [{ name: 'The Sun', note: site.sunNote, direction: site.sun }];
+    const landmarks = site.kind === 8 ? [] : [{ name: 'The Sun', note: site.sunNote, direction: site.sun }];
     const world = { site, group, sky, time, landmarks, phobos: null, createdAt: grade.time.value };
     if (site.kind === 2) {
         const titan = addMoon(group, site, -0.35, 0.29, 0.13, 4);
@@ -900,6 +906,12 @@ function buildNewLanding({ site, group, time, landmarks }) {
         moon('Miranda', 'A small moon with giant cliffs', -.18, .185, .109, 52, 0xd0d9de);
         moon('Ariel', '', .77, .265, .169, 68, 0xdce3e8);
         moon('Oberon', '', -1.08, .35, .078, 83, 0xc6c4ca);
+    } else if (site.kind === 8) {
+        landmarks.push(
+            { name: 'Sunspot', note: 'Cooler and darker, where magnetism holds back the heat', position: SUNSPOT },
+            { name: 'Prominence', note: 'A loop of glowing gas, many times wider than Earth', direction: direction(PROMINENCE, .17) },
+            { name: 'Spicules', note: 'Jets of gas shooting up from the surface', direction: direction(-.45, .012) },
+        );
     } else {
         landmarks.push({name:'Great Dark Spot',note:'Storm seen by Voyager 2 in 1989',position:NEPTUNE_STORM});
         moon('Triton', 'Orbits opposite Neptune’s spin', .23, .255, .194, 96, 0xe6d5e0);

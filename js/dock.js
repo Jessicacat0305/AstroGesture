@@ -2,7 +2,7 @@
 // The Sun is home. Items swell towards the pointer on springs, like a real dock.
 
 import { state } from './state.js';
-import { planets } from './bodies.js';
+import { planets, SUN_INDEX } from './bodies.js';
 import { pointer } from './interaction.js';
 import { selectPlanet, exitSelection } from './ui.js';
 import { paintPlanet, paintSun } from './thumbs.js';
@@ -23,7 +23,7 @@ function add(name, size, go) {
     items.push(item); return item;
 }
 const sun = add('Solar system', 42, () => exitSelection());
-sun.disc.style.backgroundImage = `url(${paintSun()})`;
+portraits.Sun = paintSun(); sun.disc.style.backgroundImage = `url(${portraits.Sun})`;
 planets.forEach((p, i) => {
     const d = p.mesh.userData, item = add(d.name, DISC[d.name], () => selectPlanet(i));
     paintPlanet(d).then(url => { portraits[d.name] = url; item.disc.style.backgroundImage = `url(${url})`; item.disc.classList.add('in'); }).catch(() => {});
@@ -39,7 +39,7 @@ addEventListener('resize', measure); document.fonts.ready.then(measure); measure
 
 const dotX = spring(null), hot = spring(0);
 export function updateDock(dt) {
-    const active = state.isSelectionMode ? state.currentIdx + 1 : 0;
+    const active = state.isSelectionMode && state.currentIdx !== SUN_INDEX ? state.currentIdx + 1 : 0;   // visiting the Sun lights the Sun
     items.forEach((it, i) => it.el.toggleAttribute('aria-current', i === active));
     // How near the pointer is to the dock, and where along it
     const px = (pointer.x + 1) / 2 * innerWidth - left, py = (1 - pointer.y) / 2 * innerHeight, top = innerHeight - dock.offsetHeight - 40;

@@ -46,7 +46,13 @@ solarSystem.add(new THREE.Mesh(new THREE.SphereGeometry(14000, 48, 32),
 }
 
 // --- The Sun ---
-solarSystem.add(new THREE.Mesh(new THREE.SphereGeometry(100, 96, 64), new THREE.ShaderMaterial({ uniforms: shared, vertexShader: VERT, fragmentShader: SUN })));
+// You can visit it like a planet, so it carries the same facts. Its "distance" is Earth's, and its "year" is one trip round the galaxy.
+const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(100, 96, 64), new THREE.ShaderMaterial({ uniforms: shared, vertexShader: VERT, fragmentShader: SUN }));
+sunMesh.name = 'Sun';
+sunMesh.userData = { name: 'Sun', the: 'the Sun', size: 100, star: true, type: 'Star', realDist: 149.6, km: 1392700, day: '25 days', year: '230 million years', temp: 5500,
+    desc: 'A star. It holds 99.8% of everything in the solar system.',
+    labels: { dist: 'From Earth', day: 'One turn', year: 'Once round the galaxy', temp: 'At the surface' } };
+solarSystem.add(sunMesh);
 const corona = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.ShaderMaterial({ ...additive, uniforms: shared, vertexShader: VERT, fragmentShader: CORONA }));
 solarSystem.add(corona);
 
@@ -126,6 +132,11 @@ export const planets = planetData.map((data, i) => {
     onOrbit(orbit, M, tilt.position);
     return { mesh, orbit, M, tilt, moonOrbit, path, look, uniforms, speed: data.speed, position: new THREE.Vector3() };   // position = where it is in the world right now
 });
+
+// Everything you can visit: the planets, then the Sun. Keeping the Sun last leaves every planet's number as it was
+export const sun = { mesh: sunMesh, position: new THREE.Vector3(), star: true };
+export const worlds = [...planets, sun];
+export const SUN_INDEX = worlds.length - 1;
 
 // --- Asteroid belt between Mars (850) and Jupiter (1200) ---
 const beltCount = 7000, rockGeo = new THREE.IcosahedronGeometry(1, 0);
