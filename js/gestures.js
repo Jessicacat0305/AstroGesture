@@ -33,6 +33,7 @@ const DRAG_RETURN_MS = 1800;           // after looking around, bringing your ha
 const SETTLE_AFTER_MS = 450;           // after you let go of a hold, how long before a flick or back tap can count: your hand is still moving and opening
 const TAP_SHOW = 0.55;                 // gap at which the ring starts filling, to show a back tap coming
 const SWIPE_TRAVEL = 0.75, SWIPE_MS = 260, SWIPE_COOLDOWN_MS = 600, SWIPE_RETURN_MS = 1300, SWIPE_UP = 0.65, SWIPE_REST_MS = 450, SWIPE_CONFIRM_MS = 130;   // a flick: an open hand crossing this many hand-lengths in this long. Higher travel = harder to set off by accident. Bringing your hand back straight afterwards doesn't count, nor does leaving a button or raising your hand into view
+const FLICK_BACK = 0.4, FLICK_BACK_MS = 900;   // a flick only counts once your hand comes back this share of the way, this soon. Pointing somewhere quickly and staying there isn't a flick
 const LOST_MS = 250;                   // brief dropouts are ignored
 const DRAWN_SIZE = 0.6;                // how big your hand is drawn, compared with the webcam
 // ─────────────────────────────────────────────────────────────────────────────
@@ -169,12 +170,17 @@ function read(l, now) {
         const free = loose && settled && state.isSelectionMode && pointer.over?.type !== 'ui' && now - foundAt > SWIPE_REST_MS;
         // Standing on a planet, a sideways flick would yank you off it, so only the back tap or a flick up leaves
         const returning = back && now < back.until;
-        if (free && !surfaceMode() && !(returning && dir === -back.x) && Math.abs(sx) > SWIPE_TRAVEL && Math.abs(sx) > Math.abs(sy) * 2.5 && since > (dir === lastDir ? SWIPE_COOLDOWN_MS : SWIPE_RETURN_MS)) { flick = { go: () => cyclePlanet(dir), t: now }; lastSwipe = now; lastDir = dir; path = []; }
+        const start = path[0];
+        if (!flick && free && !surfaceMode() && !(returning && dir === -back.x) && Math.abs(sx) > SWIPE_TRAVEL && Math.abs(sx) > Math.abs(sy) * 2.5 && since > (dir === lastDir ? SWIPE_COOLDOWN_MS : SWIPE_RETURN_MS)) flick = { go: () => cyclePlanet(dir), t: now, dir, up: false, start, far: 0 };
         // Upwards: back to the whole system
-        else if (free && !(returning && back.y > 0) && now - uiAt > SWIPE_REST_MS && sy < -SWIPE_UP && -sy > Math.abs(sx) * 2 && since > SWIPE_COOLDOWN_MS) { flick = { go: goBack, t: now }; lastSwipe = now; lastDir = 0; path = []; }
-        // A moment to see whether you were only on your way to a button
-        if (flick && (pointer.over?.type === 'ui' || holding)) flick = null;
-        else if (flick && now - flick.t > SWIPE_CONFIRM_MS) { flick.go(); flick = null; }
+        else if (!flick && free && !(returning && back.y > 0) && now - uiAt > SWIPE_REST_MS && sy < -SWIPE_UP && -sy > Math.abs(sx) * 2 && since > SWIPE_COOLDOWN_MS) flick = { go: goBack, t: now, dir: 0, up: true, start, far: 0 };
+        if (flick) {
+            // How far out the hand is along the flick. It fires on the way back, so pointing quickly at something and staying there never does
+            const out = flick.up ? (flick.start.ay - ay) / size : (ax - flick.start.ax) * aspect / size * flick.dir;
+            flick.far = Math.max(flick.far, out);
+            if (pointer.over?.type === 'ui' || holding || now - flick.t > FLICK_BACK_MS) flick = null;   // on your way to a button, or never came back
+            else if (now - flick.t > SWIPE_CONFIRM_MS && flick.far - out > flick.far * FLICK_BACK) { lastSwipe = now; lastDir = flick.dir; path = []; flick.go(); flick = null; }
+        }
     }
     // Back tap: thumb to middle finger, once. It fires as they touch; part them to tap again
     const touching = toMiddle && !holding && settled && mid < TAP_ON;

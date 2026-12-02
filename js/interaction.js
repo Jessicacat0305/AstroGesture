@@ -102,14 +102,15 @@ export function zoomBy(k) {
     if (state.isSelectionMode) {
         // Keep pulling back past the limit and you let go of the planet
         const want = state.focusZoom * k, past = Math.log(want / FOCUS_FAR);
-        pulled = past > 0 ? pulled + past : k > 1 ? pulled : 0;
+        pulled = pointer.dragging ? 0 : past > 0 ? pulled + past : k > 1 ? pulled : 0;
         state.focusZoom = clamp(want, FOCUS_NEAR, FOCUS_FAR);
         if (k > 1) clearDive();
         else if (want < FOCUS_NEAR && !isFlying()) {
             pushDive(Math.log(FOCUS_NEAR / want));
             if (surfaceMode()) { spin.x = spin.y = 0; release(true); }
         }
-        if (pulled > LEAVE_PULL && state.allow.back) { pulled = 0; leftAt = performance.now(); release(true); exitSelection(); }
+        // A hold that started by turning the view only zooms out to the limit: your hand drifting back while you look around mustn't leave
+        if (pulled > LEAVE_PULL && state.allow.back && !pointer.dragging) { pulled = 0; leftAt = performance.now(); release(true); exitSelection(); }
     } else state.freeZoom = clamp(state.freeZoom * k, ZOOM_MIN, ZOOM_MAX);
     emit('zoom', k);
 }

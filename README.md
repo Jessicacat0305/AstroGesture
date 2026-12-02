@@ -8,6 +8,9 @@ An immersive, high-fidelity 3D solar system visualisation powered by **Three.js*
 
 *   **One Simple Control**: Point, pinch to choose, hold and move to look around. Hand, mouse and touch all work the same way.
 *   **A Dock of Worlds**: Every planet, always one step away, with the Sun as home.
+*   **Land on Every Planet**: Pinch a planet you're visiting again and the camera dives down through its air. Stand on Mercury, Venus, Earth and Mars, or float above the cloud tops of Jupiter, Saturn, Uranus and Neptune. Each world has its own sky, light and ground, real readings (temperature, your weight there, the air, the length of a day) and labelled sights such as Phobos, Maat Mons, the Great Red Spot and Saturn's Cassini Division.
+*   **A Real Coast on Earth**: Golden-hour light through a scattering sky, rolling sea swells that reflect the sky and glitter in the sun, surf on a curving beach, and grass that glows when the low sun shines through it.
+*   **Gentle on the Stomach**: On a surface, looking around eases in and out, the camera never bobs or flashes, and on the cloud worlds you can't look straight down into the fog.
 *   **Learn by Doing**: A nine-lesson tutorial (it ends with landing on Mars and lifting off again) demonstrates each move, shows what the app sees your hand doing, corrects you when a move isn't landing, and moves on once you've done it. The ? button shows every control on one page.
 *   **Your Hand in Space**: Your hand appears in the scene as glowing dust. It is a lantern that lights nearby planets, and it parts the asteroid belt as it moves through. Make a fist and it burns brighter.
 *   **Film Camera**: An opening shot that pulls back from the Sun, curved flights between planets with warp streaks, and arrivals on the sunlit side.
@@ -20,6 +23,8 @@ An immersive, high-fidelity 3D solar system visualisation powered by **Three.js*
 *   **Asteroid Belt**: 7,000 GPU-instanced rocks between Mars and Jupiter.
 *   **Comet Flyby**: A bright comet streaks along an inclined orbit, trailing a long fading tail.
 *   **Real Facts**: Distance, sunlight travel time, size beside Earth, day, year and temperature. Numbers roll as you move between planets.
+*   **Fewer Accidental Gestures**: A flick only counts once your hand comes back, so quickly pointing somewhere never switches planets. Drifting back from the camera while you look around never leaves the planet, and just after you let go, your hand can't set off a flick or a back tap.
+*   **Camera Off Any Time**: Press `C` or the hand button to stop the webcam completely and carry on with the mouse.
 
 ---
 
@@ -58,11 +63,15 @@ There is one rule: **point, pinch to choose, hold to move.**
 | Press a button | Pinch thumb and finger | Click |
 | Look around | Keep pinching (or make a fist) and move | Drag |
 | Zoom | Push or pull while holding | Scroll |
-| Next / previous planet | Flick your open hand left or right (not while you're on a planet's surface, so looking around there can't throw you off) | `←` `→`, or the dock |
+| Next / previous planet | Flick your open hand left or right and bring it back (not while you're on a planet's surface, so looking around there can't throw you off) | `←` `→`, or the dock |
 | Land (any planet) | Pinch the planet you're visiting again, or keep pushing in | Click it again, or keep scrolling in |
-| Go back | Tap your thumb to your middle finger, once, keeping your first finger up (flicking your open hand up, pinching the Sun in the dock, or pulling a held pinch away also work) | Click the Sun, scroll out, or `Esc` |
+| Go back | Tap your thumb to your middle finger, once, keeping your first finger up (flicking your open hand up and back down, pinching the Sun in the dock, or pulling a held pinch away also work) | Click the Sun, scroll out, or `Esc` |
 
-On the surface, Go back lifts you off into orbit; do it again to return to the whole system.
+On the surface, Go back lifts you off into orbit; do it again to return to the whole system. Look around there by holding a pinch (or dragging) and moving; the view turns gently, like turning your head.
+
+![Standing on Earth's coast at golden hour, with surf on the beach and the sun glittering on the sea](screenshots/landed-earth.jpg)
+
+![Above Saturn's cloud tops, with the rings arching across the sky and the Cassini Division labelled](screenshots/landed-saturn.jpg)
 
 Moving an open hand only ever points, so you can rest or reposition it without turning the view. Let go while moving and the view keeps turning, like a globe.
 
@@ -124,6 +133,7 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 *   **Change the planet card or buttons** → `js/ui.js`; all styling is in `css/app.css`.
 *   **Change the dock** → `js/dock.js`. **Change the tutorial's lessons** → `js/tutorial.js`.
 *   **Change camera flights or framing** → `js/camera.js`.
+*   **Change a landing site** (readings, caption, landmarks, how far down you can look) → the `worlds` list near the top of `js/surface.js`; Earth's coast is in `js/surface-earth.js`.
 *   **Change the look of the Sun, planets, halos or film grade** → `js/shaders.js`.
 *   **Change how much the Sun glows** → the `UnrealBloomPass` numbers in `js/scene.js`.
 
@@ -136,7 +146,10 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/shaders.js` | All the GLSL: Sun, corona, planets, halos, rings, rocks, film grade | how anything is lit or coloured |
 | `js/bodies.js` | Builds the sky, Sun, planets, Moon, belt and comet, and moves them; the planet list is the `planetData` array | add or edit a planet (size, speed, texture, tilt, facts) |
 | `js/camera.js` | Opening shot, flights, framing, lens flare, `planetAt()` | how the camera moves |
-| `js/surface.js`, `js/surface-skies.js` | Dive and lift-off, head-look, and procedural landscapes for all eight planets | landing timing, terrain, clouds and skies |
+| `js/surface.js` | Dive and lift-off, head-look, the eight landing sites and their landmarks, and the landscapes for every planet but Earth | landing timing, readings, terrain, clouds |
+| `js/surface-skies.js` | The skies of Venus, Jupiter, Uranus and Neptune, including Jupiter's faint ring and Uranus's rings seen from below | sky colours, rings |
+| `js/surface-detail.js` | Shared noise, rounded stones, pebbles and contact shadows used by the landscapes | rock shapes, ground detail |
+| `js/surface-earth.js` | Earth's coast: golden-hour sky, ocean swells and glitter, surf, grass and clouds (its colour grade is `earthLook` in the film grade in `js/shaders.js`) | how Earth looks when you land |
 | `js/hand.js` | Draws your hand as dust and finds it in 3D | how the hand looks |
 | `js/gestures.js` | Hand tracking: `read()` works out pointing, pinch, fist, back tap and flick | how a pose is recognised, or its sensitivity (the "Sensitivity knobs" block at the top) |
 | `js/interaction.js` | One control layer for hand, mouse, touch and keys | turn speed, throw, tap distance, keys |

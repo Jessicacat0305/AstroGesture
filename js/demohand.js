@@ -36,7 +36,7 @@ const LOOPS = {
     visit: k => { const m = seg(k, .04, .24), on = bump(k, .16, .24, .88, .96); return { x: mix(-.85, -.42, m), y: mix(-.3, -.12, m), pinch: bump(k, .34, .46, .54, .64), ring: on * (1 - seg(k, .54, .6)), tether: on * (1 - seg(k, .5, .56)), squeeze: bump(k, .34, .46, .54, .64), px: .38, py: .2, grow: bump(k, .54, .72, .88, 1) }; },
     turn: k => { const h = bump(k, .12, .24, .78, .88), m = seg(k, .28, .72); return { x: mix(-.5, .5, m) * (1 - seg(k, .88, 1)) - .5 * seg(k, .88, 1), y: -.1, pinch: h, px: 0, py: .22, spin: m * 2.4, big: 1 }; },
     zoom: k => { const h = bump(k, .1, .2, .84, .92), m = bump(k, .26, .48, .56, .78); return { x: 0, y: -.12, pinch: h, s: mix(.8, 1.35, m), px: 0, py: .22, scale: mix(.75, 1.7, m), big: 1 }; },
-    flick: k => { const m = seg(k, .34, .48); return { x: mix(.6, -.6, m) + 1.2 * seg(k, .85, 1), y: -.12, slide: m, blur: bump(k, .34, .4, .44, .5) }; },
+    flick: k => { const m = seg(k, .34, .48); return { x: mix(.6, -.6, m) + 1.2 * seg(k, .55, .72), y: -.12, slide: m, blur: bump(k, .34, .4, .44, .5) }; },
     back: k => { const t = bump(k, .3, .4, .48, .58), m = seg(k, .4, .56); return { x: .72, y: .02, mid: t, glow: t, leave: m * (1 - seg(k, .9, 1)) }; },
     land: k => { const p = bump(k, .22, .32, .4, .5), g = seg(k, .48, .86); return { x: .05, y: .02, pinch: p, squeeze: p, ring: 1 - seg(k, .42, .48), px: 0, py: .1, big: 1, rust: 1, scale: mix(1, 4.4, g), dust: g * (1 - seg(k, .9, 1)), blur: g * .6 }; },
     sun: k => { const m = seg(k, .05, .38); return { x: mix(-.4, 0, m), y: mix(.15, -.3, m), pinch: bump(k, .46, .56, .64, .74), px: 0, py: -.3, sun: 1, ring: bump(k, .34, .4, .7, .78), squeeze: bump(k, .46, .56, .64, .74) }; },
