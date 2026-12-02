@@ -120,7 +120,7 @@ void main(){
 
 function groundWisps(group, weather, height, mars) {
     const rand = randomFrom(mars ? 821 : 412), count = mars ? 43 : 27;
-    const setCards = mistCards(group, weather, count, mars ? [.69, .42, .255] : [.53, .338, .159], WISP, 3);
+    const setCards = mistCards(group, weather, count, mars ? [.5, .235, .105] : [.53, .338, .159], WISP, 3);   // linear colours: the grade lifts them
     const puffs = Array.from({length: count}, (_, i) => ({
         x: rand(), z: i < 7 ? mix(-6, -55, rand()) : mix(-112, 93, rand()),
         w: mars ? mix(2.8, 13., rand()) : mix(9., 29., rand()),
@@ -166,7 +166,7 @@ void main(){
 `;
 
 function dustDevils(group, weather, height) {
-    const setCards = mistCards(group, weather, 2, [.79, .54, .34], DEVIL, 2);
+    const setCards = mistCards(group, weather, 2, [.56, .29, .14], DEVIL, 2);
     return () => setCards((pose, i) => {
         const duration = 38 + i * 9;
         const time = weather.time.value + (i ? 21 : 8);
@@ -214,7 +214,7 @@ function passingGrains(group, weather, renderHeight, mars) {
         defines: { MARS: Number(mars) },
         uniforms: {
             time: weather.time, travel: weather.travel, gust: weather.gust, renderHeight,
-            tint: { value: new THREE.Color(mars ? 0xe2b38d : weather.wind.crystal) },
+            tint: { value: new THREE.Color(mars ? 0xc98a5c : weather.wind.crystal) },
         },
         transparent: true, depthWrite: false,
         vertexShader: `

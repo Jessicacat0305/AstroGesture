@@ -603,7 +603,8 @@ function groundMaterial(site, weather, marsRock = false) {
                 float sheet=smoothstep(.42,.74,strand)*smoothstep(.29,.65,eddy);
                 float film=sheet*smoothstep(2.,6.,dist)*(1.-smoothstep(30.,75.,dist))
                     *(1.-smoothstep(.51,2.6,length(fwidth(q))));
-                outgoingLight=mix(outgoingLight,vec3(.62,.38,.23),film*(.07+.24*surfaceGust));
+                // Blown dust brightens the soil a little and warms it, so it reads as dust rather than water
+                outgoingLight=mix(outgoingLight,outgoingLight*vec3(1.32,1.16,1.)+vec3(.05,.018,.006),film*(.18+.62*surfaceGust));
             #endif
             `}` : ''}
             ${venus ? `float haze=1.-exp(-length(vLand-cameraPosition)*.005);
