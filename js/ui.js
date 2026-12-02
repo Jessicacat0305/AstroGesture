@@ -104,7 +104,7 @@ export function setCamera(s) {
 }
 export function say(message) { if (message && notice.textContent !== message) notice.textContent = message; notice.classList.toggle('open', !!message); }
 
-let searching = 0, found = 0, lastSurface = null, invitedTo = null, invite = 0, readingTime = 0;
+let searching = 0, lastSurface = null, invitedTo = null, invite = 0, readingTime = 0;
 const READINGS_S = 5;
 const INVITE_S = 6;   // how long the landing hint shows when you arrive
 export function updateStatus(dt, source) {
@@ -136,9 +136,9 @@ export function updateStatus(dt, source) {
         }
     }
     const h = state.hand, looking = h.camera === 'on' && !h.tracked;
-    searching = looking ? searching + dt : 0; found = h.tracked ? found + dt : 0;
-    // The webcam view is only there to help you get into frame; it bows out once it has you
-    $('video_container').classList.toggle('open', h.camera === 'on' && (searching > 0.6 || (found > 0 && found < 1.4)));
+    searching = looking ? searching + dt : 0;
+    // While the camera is on you can always see what it sees
+    $('video_container').classList.toggle('open', h.camera === 'on');
     document.body.dataset.hand = h.camera === 'on' ? (h.tracked ? 'tracked' : 'searching') : 'none';
     // Arriving at a planet you can land on says so for a few seconds; zooming in close says it again
     if (state.targetPlanet !== invitedTo) { invitedTo = state.targetPlanet; invite = INVITE_S; }
@@ -153,7 +153,7 @@ export function updateStatus(dt, source) {
         }
     }
     cameraNote = Math.max(0, cameraNote - dt);
-    if (state.started) say(document.body.classList.contains('tutoring') ? '' : cameraNote > 0 ? 'Camera off. Press C or the hand button to turn it back on' : h.camera === 'loading' ? 'Starting your camera' : h.camera === 'on' && searching > 2 ? 'Hold your open hand up to the camera' : hint);
+    if (state.started) say(document.body.classList.contains('tutoring') ? '' : cameraNote > 0 ? 'Camera off. Press C or the camera button to turn it back on' : h.camera === 'loading' ? 'Starting your camera' : h.camera === 'on' && searching > 2 ? 'Hold your open hand up to the camera' : hint);
     const moved = surface ? surfaceMoved() : state.isSelectionMode ? Math.abs(state.focusYaw) + Math.abs(state.focusPitch) + Math.abs(state.focusZoom - 1) > 0.15
         : turned() + Math.abs(state.cameraAngleX - HOME.cameraAngleX) + Math.abs(state.freeZoom / HOME.freeZoom - 1) > 0.25;
     document.body.classList.toggle('moved', moved); $('reset_btn').disabled = !moved;

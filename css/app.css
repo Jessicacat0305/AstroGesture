@@ -124,7 +124,7 @@ body:not([data-surface=landed]) #sky_names { visibility: hidden; }
 #reset_btn { opacity: 0; visibility: hidden; translate: 8px 0; } .moved #reset_btn { opacity: 1; visibility: visible; translate: 0 0; }
 #hand_btn[aria-pressed=true] { color: #1a140c; background: var(--lamp); }
 [data-hand=searching] #hand_btn { background: rgba(255, 176, 102, .3); color: var(--ink); }
-[data-camera=blocked] #hand_btn::after { content: ''; position: absolute; width: 2px; height: 28px; border-radius: 1px; background: currentColor; rotate: -45deg; }
+#hand_btn[aria-pressed=true] .slash { display: none; }   /* a line through the camera while it's off */
 [data-camera=loading] #hand_btn svg { animation: wait 700ms ease-in-out infinite alternate; } @keyframes wait { to { opacity: .3; } }
 .tip { position: absolute; padding: 6px 12px; border-radius: 10px; background: rgba(12, 10, 9, .88); font-size: 14px; line-height: 1.3; white-space: nowrap; pointer-events: none; opacity: 0; scale: .97; transition: opacity 125ms var(--out), scale 125ms var(--out); }
 #tools .tip { right: 0; top: calc(100% + 10px); transform-origin: calc(100% - 23px) 0; }

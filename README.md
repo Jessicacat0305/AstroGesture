@@ -25,7 +25,7 @@ An immersive, high-fidelity 3D solar system visualisation powered by **Three.js*
 *   **Comet Flyby**: A bright comet streaks along an inclined orbit, trailing a long fading tail.
 *   **Real Facts**: Distance, sunlight travel time, size beside Earth, day, year and temperature. Numbers roll as you move between planets.
 *   **Fewer Accidental Gestures**: A flick only counts once your hand comes back, so quickly pointing somewhere never switches planets. Drifting back from the camera while you look around never leaves the planet, and just after you let go, your hand can't set off a flick or a back tap.
-*   **Camera Off Any Time**: Press `C` or the hand button to stop the webcam completely and carry on with the mouse.
+*   **Camera Off Any Time**: Press `C` or the camera button to stop the webcam completely and carry on with the mouse.
 
 ---
 
@@ -84,7 +84,7 @@ Moving an open hand only ever points, so you can rest or reposition it without t
 
 **More keys:** `1`–`8` go straight to a planet, `0` goes home, `R` recentres, `Enter` selects, `O` hides the orbit lines for a clean sky.
 
-**Camera off:** click the hand button in the top-right corner, or press `C`. The camera stops completely (its light goes out) and the mouse keeps working. Do the same to turn it back on.
+**Camera off:** click the camera button in the top-right corner, or press `C`. While the camera is on, what it sees stays in a small picture under the buttons. The camera stops completely (its light goes out) and the mouse keeps working. Do the same to turn it back on.
 
 ---
 
