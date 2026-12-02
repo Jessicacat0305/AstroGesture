@@ -22,7 +22,7 @@ function add(name, size, go) {
     const item = { el, disc: el.firstChild, s: spring(1), w: 0, cx: 0 };
     items.push(item); return item;
 }
-const sun = add('Solar system', 42, () => exitSelection());
+const sun = add('Solar system', 42, () => { if (state.allow.back) exitSelection(); });
 portraits.Sun = paintSun(); sun.disc.style.backgroundImage = `url(${portraits.Sun})`;
 planets.forEach((p, i) => {
     const d = p.mesh.userData, item = add(d.name, DISC[d.name], () => selectPlanet(i));

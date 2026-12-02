@@ -87,7 +87,7 @@ Moving an open hand only ever points, so you can rest or reposition it without t
 
 ![Visiting Earth, with its facts on the left and the Moon beside it](screenshots/selection-mode.jpg)
 
-**More keys:** `1`–`8` go straight to a planet, `0` goes home, `R` recentres, `Enter` selects, `O` hides the orbit lines for a clean sky.
+**More keys:** `1`–`8` go straight to a planet, `0` goes home, `R` recentres, `Enter` selects (and lands on the planet you're visiting), `O` hides the orbit lines for a clean sky.
 
 **Camera off:** click the camera button in the top-right corner, or press `C`. While the camera is on, what it sees stays in a small picture under the buttons. The camera stops completely (its light goes out) and the mouse keeps working. Do the same to turn it back on.
 

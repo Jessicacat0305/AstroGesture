@@ -73,7 +73,7 @@ let landed = false;
 const teach = () => { if (landed && state.hand.camera !== 'loading' && !tutoring() && !controlsOpen()) startTutorial(false); };
 onUI('begin', () => setTimeout(() => { landed = true; teach(); }, reducedMotion ? 600 : TUTORIAL_DELAY_MS));
 onUI('camera', s => {
-    if (s === 'on') { if (tutoring()) stopTutorial(); teach(); }
+    if (s === 'on') { if (tutoring()) stopTutorial(false); teach(); }
     else if (s === 'blocked') teach();
 });
 

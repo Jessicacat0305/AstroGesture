@@ -131,10 +131,13 @@ function setOver(next) {
 // While a sheet is open, only its own buttons can be pointed at
 let hitRoot = null;
 export function setHits(root) { hitRoot = root; }
+// Whether an element is drawn. Safari before 17.4 has no checkVisibility, and calling it there would stop every frame.
+const shows = (el, opacity = false) => el.checkVisibility ? el.checkVisibility({ opacityProperty: opacity, visibilityProperty: true })
+    : el.getClientRects().length > 0 && (s => s.visibility !== 'hidden' && !(opacity && +s.opacity === 0))(getComputedStyle(el));
 function buttonNear(px, py) {
     let best = null, bd = 1;
     for (const el of (hitRoot || document).querySelectorAll('[data-hit]')) {
-        if (el.disabled || el.closest('[inert]') || !el.checkVisibility({ visibilityProperty: true })) continue;
+        if (el.disabled || el.closest('[inert]') || !shows(el)) continue;
         const r = el.getBoundingClientRect();
         const d = Math.hypot(Math.max(r.left - px, 0, px - r.right), Math.max(r.top - py, 0, py - r.bottom)) / (el.classList.contains('world') ? DOCK_PX : MAGNET_PX);
         if (d < bd) { bd = d; best = el; if (d === 0) break; }
@@ -168,7 +171,7 @@ export function pointerOnSky() {
     const x = (pointer.x + 1) / 2 * innerWidth, y = (1 - pointer.y) / 2 * innerHeight;
     if (document.elementFromPoint(x, y) !== canvas) return false;
     return !skyCover.some(el => {
-        if (!el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+        if (!shows(el, true)) return false;
         const box = el.getBoundingClientRect();
         return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
     });
@@ -201,7 +204,7 @@ export function initInteraction(element) {
     document.documentElement.addEventListener('pointerleave', () => { if (!handBusy()) hidePointer(); });
     canvas.addEventListener('wheel', e => { e.preventDefault(); if (state.started) zoomBy(Math.exp(e.deltaY * (e.ctrlKey ? 0.008 : 0.0012))); }, { passive: false });
     window.addEventListener('keydown', e => {
-        if (!state.started && e.key === 'Enter' && e.target.tagName !== 'BUTTON') return document.getElementById('begin_hand').click();
+        if (!state.started && e.key === 'Enter' && e.target.tagName !== 'BUTTON' && document.body.classList.contains('ready')) return document.getElementById('begin_hand').click();
         if (!state.started || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
         const k = e.key, n = parseInt(k, 10);
         if (e.target.tagName === 'BUTTON' && (k === 'Enter' || k === ' ')) return;
@@ -213,7 +216,10 @@ export function initInteraction(element) {
         else if (k === 'ArrowUp') turn(0, -0.12);
         else if (k === 'ArrowDown') turn(0, 0.12);
         else if (k === 'Escape') goBack();
-        else if (k === 'Enter') { if (state.allow.planets) selectPlanet(pointer.over?.type === 'planet' ? pointer.over.index : state.currentIdx); }
+        else if (k === 'Enter' && !surfaceMode()) {   // like a click: the planet you're visiting lands you, any other is chosen (Esc lifts off)
+            const i = pointer.over?.type === 'planet' ? pointer.over.index : state.currentIdx;
+            if (isVisited(i)) beginDive(); else if (state.allow.planets) selectPlanet(i);
+        }
         else if (n >= 1 && n <= planets.length) { if (state.allow.dock) selectPlanet(n - 1); }
         else if (n === 0) { if (state.allow.back) exitSelection(); }
         else if (k === 'r' && !recentreSurface()) resetView();

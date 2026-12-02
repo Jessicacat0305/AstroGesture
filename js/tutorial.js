@@ -72,12 +72,12 @@ function begin() {
     const l = lessons[n];
     L = { orbs: 0, turned: 0, waved: 0, net: 0, zin: 0, zout: 0, changed: 0, idle: 0, near: 0, peak: 0, almost: 0, sideways: 0, missed: 0, px: pointer.x, py: pointer.y }; done = 0; shown = 0; tipFor = 0;
     Object.assign(state.allow, NONE, l.allow);
-    if (l.system) { exitSelection(); resetView(); }
-    if (!l.surface && surfaceMode()) liftOff();   // stepping back from the surface lesson
+    if (l.system) toSystem();
+    else if (!l.surface && surfaceMode()) liftOff();   // stepping back from the surface lesson
     if (l.world !== undefined && (state.currentIdx !== l.world || !state.isSelectionMode)) selectPlanet(l.world);
     else if (l.planet && !state.isSelectionMode) selectPlanet(state.currentIdx);
     document.body.classList.toggle('point-sun', !!l.sun); document.body.classList.toggle('show-names', !!l.allow.planets);
-    updateUI(); L.changed = 0;
+    updateUI(); L.changed = 0; L.at = state.currentIdx;
     $('t_count').textContent = `${n + 1} of ${lessons.length}`; $('t_title').textContent = l.title; $('t_say').textContent = l.say;
     $('t_back').disabled = n === 0;
     [...$('t_dots').children].forEach((d, i) => { d.className = i < n ? 'done' : i === n ? 'now' : ''; });
@@ -86,14 +86,17 @@ function begin() {
     orbs.replaceChildren(); if (l.orbs) nextOrb(l);
     setHits(null);
 }
+// Back to the whole system. On a surface, lift off first and finish when the camera is back up.
+function toSystem() { if (liftOff(toSystem)) return; exitSelection(); resetView(); }
 function step(by) { if (!lessons) return; n = clamp(n + by, 0, lessons.length); if (n >= lessons.length) finish(); else begin(); }
 function close() {
     if (!lessons) return;
     lessons = null; orbs.replaceChildren(); el.classList.remove('open'); el.inert = true; document.body.classList.remove('tutoring', 'point-sun', 'show-names');
-    Object.assign(state.allow, ALL); exitSelection(); resetView(); updateUI(); setHits(null);
+    Object.assign(state.allow, ALL); toSystem(); updateUI(); setHits(null);
 }
 function finish() { remember(el.dataset.source); close(); openControls(true); }
-export function stopTutorial() { if (!lessons) return; remember(el.dataset.source); close(); }
+// keep = false when it stops because you switched to the camera: those lessons weren't finished, so they run again next time
+export function stopTutorial(keep = true) { if (!lessons) return; if (keep) remember(el.dataset.source); close(); }
 
 // --- Practice targets ---
 function nextOrb(l) {
@@ -112,7 +115,7 @@ function pop(o, l) {
 on('drag', d => { if (lessons) { L.turned += d; L.idle = 0; if (lessons[n].allow.zoom) L.sideways += d; } });
 on('zoom', k => { if (lessons) { const z = -Math.log(k); L.net += z; L.zin = Math.max(L.zin, L.net); L.zout = L.zin >= .3 ? L.zin - L.net : 0; if (Math.abs(z) > .004) L.idle = 0; L.sideways = 0; } });
 on('miss', () => { if (lessons && (lessons[n].orbs === 'choose' || lessons[n].allow.planets)) L.missed = 1; });
-onUI('select', () => { if (lessons && L.seenSelect !== undefined) L.changed = 1; });
+onUI('select', () => { if (lessons && L.seenSelect !== undefined && state.currentIdx !== L.at) L.changed = 1; });   // choosing the same planet again isn't moving on
 
 export function updateTutorial(dt, t) {
     time += dt;
@@ -145,7 +148,7 @@ export function updateTutorial(dt, t) {
         const o = orbs.querySelector('.orb:not(.gone)');
         if (o) { const r = o.getBoundingClientRect(), d = Math.hypot((pointer.x + 1) / 2 * innerWidth - r.left - r.width / 2, (1 - pointer.y) / 2 * innerHeight - r.top - r.height / 2); L.on = pointer.visible && d < 58 ? (L.on || 0) + dt : 0; o.style.setProperty('--fill', clamp(L.on / .35)); if (L.on > .35) { L.on = 0; pop(o, l); } }
     }
-    const p = clamp(l.goal(dt));
+    const p = l.system && surfaceMode() ? 0 : clamp(l.goal(dt));   // a lesson in the whole system waits until you're back up there
     shown += (p - shown) * (1 - Math.exp(-14 * dt)); bar.style.transform = `scaleX(${shown.toFixed(3)})`;
     if (p >= 1) {
         done = WELL_DONE_MS / 1000; el.classList.add('did'); $('t_dots').children[n].className = 'done'; say('Got it'); bar.style.transform = 'scaleX(1)'; Object.assign(state.allow, NONE); updateUI(); return;
@@ -158,7 +161,7 @@ function say(s) { if (s) tip.textContent = s; tip.classList.toggle('open', !!s);
 
 $('t_skip').addEventListener('click', () => step(1));
 $('t_back').addEventListener('click', () => step(-1));
-$('t_end').addEventListener('click', stopTutorial);
+$('t_end').addEventListener('click', () => stopTutorial());
 
 // --- The controls sheet: everything on one page ----------------------------------------
 const controls = $('controls');
