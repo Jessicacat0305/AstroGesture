@@ -1,0 +1,249 @@
+// sound.js — quiet procedural ambience, driven by the same cues as the picture.
+import { grade } from './scene.js';
+import { readSurfaceSound } from './surface.js';
+
+const SETTINGS_KEY = 'astrogesture-sound';
+const FADE_PLACE = .40, FOLLOW_CUE = .055, FADE_MUTE = .30; // seconds
+const NOISE_SECONDS = 32, NOISE_SEAM_SECONDS = .12;
+const PEAK_LIMIT = .70, LIMIT_KNEE = .53;
+const SPACE_LEVEL = .018, FLIGHT_LEVEL = .55, PASSAGE_LEVEL = .75;
+const MARS_LEVEL = .68, MARS_GUST = .34, MARS_GRIT = .075;
+const VENUS_LEVEL = 1.12, EARTH_BREEZE = .30, EARTH_BREAKER = .92;
+const GIANT_LEVEL = .66;
+const SUN_LEVEL = .78, SUN_ROAR = .35, SUN_CRACKLE = .035;
+const WAVE_MIN = 7, WAVE_MAX = 12;
+const THUNDER_DELAY_MIN = .5, THUNDER_DELAY_MAX = 2, THUNDER_LEVEL = 1.32;
+const FLASH_EDGE = .08, FLASH_REARM = .015;
+
+// World kinds match the landing sites. Relative wind strength follows the weather there.
+const MARS = 0, MERCURY = 1, SATURN = 2, VENUS = 3, EARTH = 4, JUPITER = 5, URANUS = 6, NEPTUNE = 7, SUN = 8;
+const GIANT_WIND = { [SATURN]: .91, [JUPITER]: .78, [URANUS]: .65, [NEPTUNE]: 1 };
+
+const button = document.getElementById('sound_btn');
+const tip = document.getElementById('sound_tip');
+const surface = {};
+let muted = false, audio, muteTimer;
+let flashHigh = false;
+let waveAge = 2, waveLength = 9, waveSize = .9;
+let fadeFrom = 0, fadeTo = 0, fadeStart = 0;
+try { muted = localStorage.getItem(SETTINGS_KEY) === 'off'; } catch {}
+
+const mix = (a, b, t) => a + (b - a) * t;
+const unit = t => Math.min(1, Math.max(0, t));
+const smooth = (a, b, t) => { const x = unit((t - a) / (b - a)); return x * x * (3 - 2 * x); };
+const between = (a, b) => mix(a, b, Math.random());
+
+function showSound() {
+    button.setAttribute('aria-pressed', !muted);
+    tip.textContent = muted ? 'Turn the sound on (M)' : 'Turn the sound off (M)';
+}
+showSound();
+
+function loopBuffer(ctx) {
+    const rate = ctx.sampleRate, frames = NOISE_SECONDS * rate;
+    const seam = Math.round(NOISE_SEAM_SECONDS * rate);
+    const buffer = ctx.createBuffer(1, frames, rate), data = buffer.getChannelData(0);
+    const lowStep = 1 - Math.exp(-2 * Math.PI * 85 / rate);
+    const midStep = 1 - Math.exp(-2 * Math.PI * 850 / rate);
+    let low = 0, mid = 0;
+    for (let i = 0; i < frames + seam; i++) {
+        const white = between(-1, 1);
+        low += (white - low) * lowStep;
+        mid += (white - mid) * midStep;
+        const sample = 2.5 * low + 1.05 * mid + .24 * white;
+        // Overlap the ends so the low frequencies also loop smoothly.
+        if (i < frames) data[i] = sample;
+        else data[i - frames] = mix(sample, data[i - frames], (i - frames) / seam);
+    }
+    return buffer;
+}
+
+function filter(ctx, input, type, hz, q) {
+    const node = ctx.createBiquadFilter();
+    node.type = type; node.frequency.value = hz; node.Q.value = q;
+    input.connect(node);
+    return node;
+}
+
+function voice(ctx, input, output) {
+    const node = ctx.createGain();
+    node.gain.value = 0;
+    input.connect(node).connect(output);
+    return { param: node.gain, last: 0 };
+}
+
+function ceiling(ctx) {
+    const limiter = ctx.createWaveShaper(), curve = new Float32Array(1025);
+    for (let i = 0; i < curve.length; i++) {
+        const x = 2 * i / (curve.length - 1) - 1, magnitude = Math.abs(x);
+        const room = PEAK_LIMIT - LIMIT_KNEE;
+        curve[i] = magnitude <= LIMIT_KNEE ? x :
+            Math.sign(x) * (LIMIT_KNEE + room * Math.tanh((magnitude - LIMIT_KNEE) / room));
+    }
+    limiter.curve = curve;
+    return limiter;
+}
+
+function createSound(ctx) {
+    const bus = ctx.createGain(), master = ctx.createGain();
+    master.gain.value = 0;
+    bus.connect(ceiling(ctx)).connect(master).connect(ctx.destination);
+    const buffer = loopBuffer(ctx), noise = ctx.createBufferSource();
+    noise.buffer = buffer; noise.loop = true; noise.start();
+
+    const tones = ctx.createGain(), drone = voice(ctx, tones, bus);
+    for (const [hz, level] of [[49, .78], [73.4, .22]]) {
+        const tone = ctx.createOscillator(), gain = ctx.createGain();
+        tone.frequency.value = hz; gain.gain.value = level;
+        tone.connect(gain).connect(tones); tone.start();
+    }
+
+    const bass = filter(ctx, noise, 'highpass', 28, -.7);
+    const low = filter(ctx, bass, 'lowpass', 110, -.7);
+    const air = filter(ctx, noise, 'bandpass', 670, .7);
+    const grain = filter(ctx, noise, 'bandpass', 1850, .8);
+    const whistle = filter(ctx, noise, 'bandpass', 590, 3.1);
+    const travel = filter(ctx, noise, 'bandpass', 820, .65);
+    const thunderBus = ctx.createGain(), thunder = voice(ctx, thunderBus, bus);
+    return { ctx, master: master.gain, buffer, drone, thunderBus, thunder,
+        low: voice(ctx, low, bus), lowHz: { param: low.frequency, last: 110 },
+        air: voice(ctx, air, bus), grain: voice(ctx, grain, bus),
+        whistle: voice(ctx, whistle, bus), whistleHz: { param: whistle.frequency, last: 590 },
+        travel: voice(ctx, travel, bus), travelHz: { param: travel.frequency, last: 820 } };
+}
+
+function updatePlayback() {
+    if (!audio) return;
+    const { ctx, master } = audio;
+    clearTimeout(muteTimer);
+    const now = ctx.currentTime, target = muted || document.hidden ? 0 : 1;
+    if (fadeTo !== target) {
+        // Keep the ramp continuous even if the button is pressed halfway through it.
+        const current = mix(fadeFrom, fadeTo, unit((now - fadeStart) / FADE_MUTE));
+        master.cancelScheduledValues(now);
+        master.setValueAtTime(current, now);
+        master.linearRampToValueAtTime(target, now + FADE_MUTE);
+        fadeFrom = current; fadeTo = target; fadeStart = now;
+    }
+    if (document.hidden) ctx.suspend().catch(() => {});
+    else if (!muted) ctx.resume().catch(() => {});
+    else if (ctx.state === 'running' && fadeFrom > 0 && now < fadeStart + FADE_MUTE) {
+        muteTimer = setTimeout(() => {
+            if (muted) ctx.suspend().catch(() => {});
+        }, (fadeStart + FADE_MUTE - now) * 1000 + 30);
+    } else ctx.suspend().catch(() => {});
+}
+
+export function startSound() {
+    if (audio) return;
+    const Context = window.AudioContext ?? window.webkitAudioContext;
+    if (!Context) return;
+    audio = createSound(new Context());
+    updatePlayback();
+}
+
+export function toggleSound() {
+    muted = !muted;
+    try { localStorage.setItem(SETTINGS_KEY, muted ? 'off' : 'on'); } catch {}
+    showSound();
+    updatePlayback();
+}
+document.addEventListener('visibilitychange', updatePlayback);
+
+function aim(voice, value, now, seconds = FADE_PLACE) {
+    if (voice.last === value) return;
+    voice.param.setTargetAtTime(value, now, seconds);
+    voice.last = value;
+}
+
+function wavePhase(dt) {
+    waveAge += dt;
+    if (waveAge >= waveLength) {
+        waveAge -= waveLength;
+        waveLength = between(WAVE_MIN, WAVE_MAX);
+        waveSize = between(.72, 1);
+    }
+    return waveAge / waveLength;
+}
+
+function thunderRoll(now) {
+    const { ctx, buffer, thunderBus } = audio;
+    const start = now + between(THUNDER_DELAY_MIN, THUNDER_DELAY_MAX);
+    const source = ctx.createBufferSource(), envelope = ctx.createGain();
+    source.buffer = buffer; source.playbackRate.value = between(.59, .78);
+    filter(ctx, source, 'bandpass', 86, .67).connect(envelope).connect(thunderBus);
+    const gain = envelope.gain, level = THUNDER_LEVEL * between(.77, 1);
+    gain.setValueAtTime(0, start);
+    gain.linearRampToValueAtTime(level, start + .24);
+    gain.linearRampToValueAtTime(level * .40, start + .81);
+    gain.linearRampToValueAtTime(level * .58, start + 1.26);
+    gain.exponentialRampToValueAtTime(level * .004, start + 4.2);
+    gain.linearRampToValueAtTime(0, start + 4.5);
+    source.start(start, between(0, NOISE_SECONDS - 5));
+    source.stop(start + 4.5);
+}
+
+export function updateSound(dt) {
+    if (!audio) return;
+    readSurfaceSound(surface);
+    const { kind, mode, progress, gust, flash } = surface;
+    const { ctx } = audio, now = ctx.currentTime;
+    const storm = mode === 'landed' && (kind === JUPITER || kind === SATURN);
+    // Lightning has a second pulse, so latch one roll for the whole flash.
+    const lightning = storm && !flashHigh && flash >= FLASH_EDGE;
+    if (!storm || flash < FLASH_REARM) flashHigh = false;
+    if (lightning) flashHigh = true;
+    if (ctx.state !== 'running' || muted || document.hidden) return;
+    if (lightning) thunderRoll(now);
+
+    const settled = smooth(.51, 1, progress);
+    const passage = grade.passage.value;
+    const rush = mode && kind !== MERCURY ? Math.max(passage.x, .57 * passage.y) : 0;
+    const warp = mode ? 0 : grade.warp.value;
+    const slow = Math.sin(now * .61) * .65 + Math.sin(now * 1.37) * .35;
+    const space = 1 - smooth(0, .68, progress);
+    aim(audio.drone, SPACE_LEVEL * space * (.88 + .12 * Math.sin(now * .16)), now,
+        kind === MERCURY ? FOLLOW_CUE : FADE_PLACE);
+    aim(audio.travel, FLIGHT_LEVEL * warp + PASSAGE_LEVEL * rush, now, FOLLOW_CUE);
+    aim(audio.travelHz, 700 + 850 * warp + 370 * rush, now, FOLLOW_CUE);
+    aim(audio.thunder, storm ? 1 : 0, now);
+
+    let low = 0, air = 0, grain = 0, whistle = 0, lowHz = 110, whistleHz = 590;
+    if (kind === MARS) {
+        low = MARS_LEVEL * (1 + .07 * slow) + MARS_GUST * gust;
+        lowHz = 103 + 34 * gust;
+        grain = MARS_GRIT * gust ** 3;
+    } else if (kind === VENUS) {
+        low = VENUS_LEVEL * (.94 + .09 * Math.sin(now * .34) + .06 * slow);
+        lowHz = 86 + 9 * slow;
+    } else if (kind === EARTH) {
+        const x = wavePhase(dt);
+        // The swell takes its time, breaks, then leaves a longer wash on the sand.
+        const swell = waveSize * smooth(.08, .41, x) * (1 - smooth(.43, .98, x));
+        const foam = waveSize * smooth(.28, .43, x) * (1 - smooth(.44, .83, x));
+        low = .23 + .46 * swell;
+        air = EARTH_BREEZE + EARTH_BREAKER * swell;
+        grain = .08 + .30 * foam;
+        lowHz = 170;
+    } else if (GIANT_WIND[kind]) {
+        const speed = GIANT_WIND[kind], gustiness = 1 + .14 * slow + .05 * Math.sin(now * 2.3);
+        low = 1.15 * GIANT_LEVEL * speed * gustiness;
+        air = .65 * GIANT_LEVEL * speed * gustiness;
+        whistle = .72 * GIANT_LEVEL * speed * (1 + .31 * slow);
+        lowHz = 118 + 50 * speed;
+        whistleHz = 350 + 350 * speed + 45 * slow;
+    } else if (kind === SUN) {
+        low = SUN_LEVEL * (1 + .11 * slow);
+        lowHz = 174;
+        air = SUN_ROAR * (.93 + .18 * slow);
+        grain = SUN_CRACKLE * (1 + 2 * Math.max(0, Math.sin(now * 2.7) * Math.sin(now * 4.1)));
+    }
+    const follow = kind === MARS ? FOLLOW_CUE : FADE_PLACE;
+    // Progress blends both directions. Keep the weather response quicker than the place fade.
+    aim(audio.low, low * settled, now, follow);
+    aim(audio.lowHz, lowHz, now, follow);
+    aim(audio.air, air * settled, now);
+    aim(audio.grain, grain * settled, now, follow);
+    aim(audio.whistle, whistle * settled, now);
+    aim(audio.whistleHz, whistleHz, now);
+}

@@ -9,6 +9,7 @@ import { state } from './state.js';
 import { shared, updateBodies } from './bodies.js';
 import { updateCamera } from './camera.js';
 import { updateSurface } from './surface.js';
+import { startSound, toggleSound, updateSound } from './sound.js';
 import { updateHand, palm, handAlpha } from './hand.js';
 import { initInteraction, updateInteraction, pointer, on } from './interaction.js';
 import { updateUI, updateCard, updateStatus, begin, onUI, say } from './ui.js';
@@ -34,6 +35,7 @@ function animate() {
     updateBodies(dt, time, state.targetPlanet, pointer.source === 'hand' && pointer.over?.type === 'planet', pointer.over?.type === 'planet' ? pointer.over.index : -1);
     updateCamera(dt, time);
     const view = updateSurface(dt, time);
+    updateSound(dt);
 
     // Your hand floats between the camera and whatever you're looking at, and lights what's near it
     const focus = state.targetPlanet;
@@ -54,8 +56,15 @@ const toggleHand = () => (state.hand.camera === 'on' ? stopHand() : startHand())
 $('begin_hand').addEventListener('click', () => { begin(); startHand(); });
 $('begin_mouse').addEventListener('click', begin);
 $('hand_btn').addEventListener('click', toggleHand);
-// C switches the camera off and on from the keyboard
-addEventListener('keydown', e => { if (e.key.toLowerCase() === 'c' && state.started && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !/INPUT|TEXTAREA/.test(e.target.tagName)) toggleHand(); });
+$('sound_btn').addEventListener('click', toggleSound);
+onUI('begin', startSound);
+// C switches the camera and M switches the sound.
+addEventListener('keydown', e => {
+    if (!state.started || e.repeat || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    const key = e.key.toLowerCase();
+    if (key === 'c') toggleHand();
+    if (key === 'm') toggleSound();
+});
 $('help_btn').addEventListener('click', () => openControls());
 on('escape', () => { if (controlsOpen()) { closeControls(); return true; } if (tutoring() && !state.allow.back) { stopTutorial(); return true; } });
 

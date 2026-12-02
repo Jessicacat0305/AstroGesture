@@ -77,6 +77,13 @@ let preview = 0, previewSite = null;
 export const canLand = () => !!landingSite() && !visit && !isFlying() && !state.sheet && state.allow.land;
 export const surfaceObjects = () => surfaceMode() === 'landed' ? visit.world.landmarks : null;
 export const surfaceMode = () => visit && (visit.back ? 'lifting' : visit.progress < 1 ? 'diving' : 'landed');
+export function readSurfaceSound(out) {
+    out.kind = visit?.world.site.kind;
+    out.mode = surfaceMode();
+    out.progress = visit?.progress ?? 0;
+    out.gust = visit?.world.weather.gust.value ?? 0;
+    out.flash = visit?.world.weather.flash.value ?? 0;
+}
 
 export function clearDive() { charge = 0; chargePlanet = null; }
 
