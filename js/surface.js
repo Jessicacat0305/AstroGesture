@@ -475,11 +475,15 @@ function mercuryTerrain() {
             craters.push([Math.cos(a) * d, Math.sin(a) * d, mix(small, large, rand() ** 2), mix(0.44, 1, rand())]);
         }
     }
+    // The ground is built a row at a time, so only check the craters that reach the current row.
+    // Same heights as checking all of them, about ten times quicker (landing on Mercury used to stall).
+    let rowZ = NaN, near = craters;
     return (x, z) => {
+        if (z !== rowZ) { rowZ = z; near = craters.filter(([, cz, r]) => { const dz = (z - cz) / r; return dz * dz <= 2.8; }); }
         const d = Math.hypot(x, z);
         let y = (terrainNoise(x * .032 + 17, z * .032 + 6) - .5) * 2.7 + terrainNoise(x * .16, z * .16) * .45;
         y += (terrainNoise(x * .003 + 2, z * .003 + 5) - .41) * smooth(18, 190, d) * 24;
-        for (const [cx, cz, r, sharp] of craters) {
+        for (const [cx, cz, r, sharp] of near) {
             const dx = (x - cx) / r, dz = (z - cz) / r, q = dx * dx + dz * dz;
             if (q > 2.8) continue;
             const u = Math.sqrt(q) + (terrainNoise(dx * 4.2 + cx, dz * 4.2 + cz) - .5) * .083;
