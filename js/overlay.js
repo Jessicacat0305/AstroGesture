@@ -6,12 +6,13 @@ import { camera } from './scene.js';
 import { state } from './state.js';
 import { planets } from './bodies.js';
 import { pointer } from './interaction.js';
-import { isFlying } from './camera.js';
+import { isFlying, behindSun } from './camera.js';
 import { onUI } from './ui.js';
+import { surfaceMode, surfaceObjects } from './surface.js';
 import { spring, clamp, damp, reducedMotion } from './helpers.js';
 
 const v = new THREE.Vector3();
-const layer = document.getElementById('names'), ring = document.getElementById('ring'), arcs = ring.querySelector('circle'), cursor = document.getElementById('cursor'), canvas = document.querySelector('canvas');
+const layer = document.getElementById('names'), ring = document.getElementById('ring'), arcs = ring.querySelector('circle'), cursor = document.getElementById('cursor'), tether = document.getElementById('tether'), panel = document.getElementById('tutorial'), canvas = document.querySelector('canvas');
 const tags = planets.map(p => { const el = document.createElement('div'); el.className = 'name'; el.innerHTML = `${p.mesh.name}<small></small>`; layer.append(el); return { el, a: 0, w: 0 }; });
 document.fonts.ready.then(() => tags.forEach(t => { t.w = t.el.offsetWidth; }));
 
@@ -23,18 +24,21 @@ function place(p) {
         r: size / camera.position.distanceTo(p.position) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * innerHeight / 2 };
 }
 
-const ringR = spring(40), ringA = spring(0), press = spring(0); let ringAt = null;
+const ringR = spring(40), ringA = spring(0), tetherA = spring(0), press = spring(0); let ringAt = null;
 const curA = spring(0), curS = spring(1), curX = spring(null), curY = spring(null);
 
 let visits = 0; onUI('select', () => { visits++; });
 
-export function updateOverlay(dt) {
-    const over = pointer.over?.type === 'planet' ? pointer.over.index : -1, at = planets.map(place), calm = state.started && !isFlying();
+export function updateOverlay(dt, view) {
+    const pointed = pointer.over?.type === 'planet' ? pointer.over.index : -1;
+    const landing = pointed >= 0 && state.isSelectionMode && pointed === state.currentIdx;
+    const over = !surfaceMode() && !landing ? pointed : -1, at = planets.map(place), calm = !surfaceMode() && state.started && !isFlying();
+    updateSkyNames(view);
     // Names: nearest planets first, so a name never prints over another
-    const taken = [];
+    const taken = [], left = panel.inert ? 20 : panel.getBoundingClientRect().right + 10;   // not over the tutorial
     [...at.keys()].sort((a, b) => (b === over) - (a === over) || at[a].far - at[b].far).forEach(i => {
         const p = at[i], t = tags[i], y = p.y + Math.max(p.r, 5) + (i === over ? 22 : 14), box = [p.x - t.w / 2 - 6, y - 4, p.x + t.w / 2 + 6, y + 22];
-        const onScreen = p.ahead && p.x > 20 && p.x < innerWidth - 20 && y > 60 && y < innerHeight - 130;
+        const onScreen = p.ahead && !behindSun(i) && p.x > left && p.x < innerWidth - 20 && y > 60 && y < innerHeight - 130;
         const clear = !taken.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1]);
         const show = calm && onScreen && clear && (i === over || !state.isSelectionMode);
         if (show) taken.push(box);
@@ -57,6 +61,14 @@ export function updateOverlay(dt) {
     }
     ring.style.opacity = clamp(alpha).toFixed(3);
 
+    // A thread from the hand cursor to the planet it holds, so it's clear which one a pinch will pick
+    const hx = (pointer.x + 1) / 2 * innerWidth, hy = (1 - pointer.y) / 2 * innerHeight;
+    if (over >= 0 && pointer.source === 'hand') {
+        const p = at[over], dx = p.x - hx, dy = p.y - hy, d = Math.hypot(dx, dy), long = Math.max(0, d - 17 - Math.max(p.r, 12) - 16);
+        tether.style.transform = `translate(${(hx + dx / (d || 1) * 17).toFixed(1)}px,${(hy + dy / (d || 1) * 17).toFixed(1)}px) rotate(${Math.atan2(dy, dx).toFixed(4)}rad) scaleX(${(long / 100).toFixed(4)})`;
+    }
+    tether.style.opacity = (tetherA.to(over >= 0 && pointer.source === 'hand' ? 0.55 + 0.45 * clamp(pointer.strength) : 0, 0.14, dt)).toFixed(3);
+
     // Hand cursor. Over a button it leans towards the middle of it.
     const hand = pointer.source === 'hand' && pointer.visible;
     let x = (pointer.x + 1) / 2 * innerWidth, y = (1 - pointer.y) / 2 * innerHeight;
@@ -66,6 +78,69 @@ export function updateOverlay(dt) {
     cursor.style.opacity = clamp(a).toFixed(3);
     cursor.style.transform = `translate(${curX.to(x, 0.06, dt).toFixed(1)}px,${curY.to(y, 0.06, dt).toFixed(1)}px) scale(${curS.to(1 - clamp(pointer.strength) * 0.52 - (pointer.pressed ? 0.06 : 0), 0.1, dt).toFixed(3)})`;
     cursor.classList.toggle('held', pointer.pressed);
+    cursor.classList.toggle('landable', landing && !surfaceMode());
 
-    canvas.style.cursor = pointer.dragging ? 'grabbing' : over >= 0 ? 'pointer' : state.started ? 'grab' : 'default';
+    canvas.style.cursor = pointer.dragging ? 'grabbing' : pointed >= 0 ? 'pointer' : state.started ? 'grab' : 'default';
+}
+
+// A label follows the same point the sky renderer uses.
+const skyNames = document.getElementById('sky_names'), surfaceCaption = document.getElementById('surface_caption');
+const sight = new THREE.Vector3(), target = new THREE.Vector3(), sightLimit = Math.cos(THREE.MathUtils.degToRad(25));
+let lastObjects = null, skyTags = [];
+
+function labelFits(box, taken) {
+    return box.left >= 12 && box.right <= innerWidth - 12 && box.top >= 54 && box.bottom <= innerHeight - 67
+        && !taken.some(b => box.left < b.right + 6 && box.right > b.left - 6 && box.top < b.bottom + 7 && box.bottom > b.top - 7);
+}
+
+function updateSkyNames(view) {
+    const objects = state.sheet ? null : surfaceObjects();
+    if (objects !== lastObjects) {
+        lastObjects = objects;
+        skyTags = (objects ?? []).map(object => {
+            const el = document.createElement('div');
+            el.className = 'name sky-name'; el.setAttribute('aria-hidden', 'true');
+            el.append(object.name);
+            if (object.note) { const small = document.createElement('small'); small.textContent = object.note; el.append(small); }
+            return { el, object };
+        });
+        skyNames.replaceChildren(...skyTags.map(({ el }) => el));
+    }
+    if (!objects) return;
+
+    const caption = [...surfaceCaption.children].find(el => !el.inert);
+    const taken = caption ? [caption.getBoundingClientRect()] : [], candidates = [];
+    view.getWorldDirection(sight);
+    for (const tag of skyTags) {
+        const { position, direction } = tag.object;
+        if (direction) target.copy(direction);
+        else target.subVectors(position, view.position).normalize();
+        const angle = target.dot(sight);
+        if (angle < sightLimit) continue;
+        target.multiplyScalar(9800).add(view.position).project(view);
+        if (Math.abs(target.x) > .98 || Math.abs(target.y) > .98) continue;
+        candidates.push({ tag, angle, x: (target.x + 1) * innerWidth / 2, y: (1 - target.y) * innerHeight / 2,
+            w: tag.el.offsetWidth, h: tag.el.offsetHeight });
+    }
+
+    const visible = new Set();
+    candidates.sort((a, b) => b.angle - a.angle);
+    for (const { tag, x, y, w, h } of candidates) {
+        const top = y - 8;
+        const right = { left: x, right: x + w, top, bottom: top + h };
+        const left = { ...right, left: x - w, right: x };
+        const first = tag.side === 'left' ? left : right, second = first === left ? right : left;
+        const box = labelFits(first, taken) ? first : labelFits(second, taken) ? second : null;
+        if (!box) continue;
+        tag.side = box === left ? 'left' : 'right';
+        tag.el.classList.toggle('left', box === left);
+        tag.el.style.transform = `translate(${box.left.toFixed(1)}px,${top.toFixed(1)}px)`;
+        taken.push(box); visible.add(tag);
+    }
+    for (const tag of skyTags) {
+        const shown = visible.has(tag);
+        if (shown === tag.visible) continue;
+        tag.visible = shown; tag.el.classList.toggle('open', shown);
+        tag.el.setAttribute('aria-hidden', String(!shown));
+    }
 }

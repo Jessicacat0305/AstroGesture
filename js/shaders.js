@@ -94,8 +94,11 @@ export const RING = `uniform sampler2D ringMap; uniform vec3 center; uniform flo
 
 // The last pass over the picture: warp blur while flying, lens flare, film tone curve, vignette,
 // grain and letterbox. It also converts to sRGB, so nothing may run after it.
-export const GRADE = `uniform sampler2D tDiffuse; uniform float time,warp,bars,aspect,grain,fade; uniform vec3 sun; varying vec2 vUv;
+export const GRADE = `uniform sampler2D tDiffuse; uniform float time,warp,bars,aspect,grain,fade,earthLook; uniform vec3 sun,passage,passageTint; varying vec2 vUv;
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+float cloud(vec2 p,float period){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+ vec2 a=vec2(mod(i.x,period),i.y),b=vec2(mod(i.x+1.,period),i.y),y=vec2(0,1);
+ return mix(mix(h(a),h(b),f.x),mix(h(a+y),h(b+y),f.x),f.y); }
 void main(){ vec2 c=vUv-.5; float r2=dot(c,c); vec3 col=vec3(0.);
  float ca=.0016*r2*4.+warp*.006;
  if(warp>.004){ float j=h(vUv+time)*.06; for(int i=0;i<12;i++){ float k=1.-warp*.2*(float(i)/12.+j)*smoothstep(.0,.35,r2+.05); vec2 u=.5+c*k;
@@ -104,8 +107,26 @@ void main(){ vec2 c=vUv-.5; float r2=dot(c,c); vec3 col=vec3(0.);
  vec2 s=(vUv-sun.xy)*vec2(aspect,1.);   // anamorphic streak + one soft ghost
  col+=sun.z*((exp(-abs(s.y)*420.)*.4+exp(-abs(s.y)*90.)*.1)*exp(-abs(s.x)*3.6)*vec3(.2,.4,1.)+exp(-dot(s,s)*22.)*vec3(1.,.45,.16)*.05);
  vec2 g=(vUv-(1.-sun.xy))*vec2(aspect,1.); col+=sun.z*smoothstep(.10,.04,length(g))*vec3(.08,.16,.22)*.12;
+ if(passage.x>.001){
+   vec2 ray=c*vec2(aspect,1.);
+   float radius=length(ray), angle=atan(ray.y,ray.x)*.15915494+.5;
+   float travel=log(radius+.045)*7.-time*8.;
+   float wisps=cloud(vec2(angle*48.,travel),48.)*.68
+       +cloud(vec2(angle*96.+17.4,travel*2.05+17.4),96.)*.32;
+   float banks=cloud(ray*4.3+vec2(time*.61,time*1.28),256.);
+   float textureMask=passage.y*passage.z;
+   float edge=smoothstep(.10,.63,radius);
+   vec3 fog=passageTint*(1.0+textureMask*((wisps-.5)*1.7*smoothstep(.018,.14,radius)+banks*.72-.13));
+   float coverage=mix(passage.x,1.-pow(1.-passage.x,1.+1.15*edge+wisps*.7),textureMask);
+   col=mix(col,fog,coverage);
+ }
  col=1.-exp(-col*1.15);                                         // filmic shoulder that lets hot orange roll to white
  float lum=dot(col,vec3(.21,.72,.07)); col=mix(col,col*vec3(.93,1.,1.1),(1.-lum)*.35);
+ if(earthLook>.001){
+   vec3 contrast=pow(max(col,vec3(0.)),vec3(1.12))*1.07;
+   float luma=dot(contrast,vec3(.2126,.7152,.0722));
+   col=mix(col,max(vec3(0.),mix(vec3(luma),contrast,1.19)),earthLook);
+ }
  col*=1.-r2*.75;
  col=mix(col*12.92,1.055*pow(max(col,vec3(0.)),vec3(1./2.4))-.055,step(.0031308,col));
  col+=(h(vUv*vec2(aspect,1.)*900.+fract(time)*61.)-.5)*.035*grain;

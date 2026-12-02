@@ -4,9 +4,13 @@
 import { state, resetView, turned, HOME } from './state.js';
 import { planets } from './bodies.js';
 import { clamp, spring } from './helpers.js';
+import { isFlying } from './camera.js';
+import { LAND_HINT_AT, canLand, clearDive, landingSite, liftOff, recentreSurface, surfaceMode, surfaceMoved } from './surface.js';
 
 const $ = id => document.getElementById(id);
 const card = $('card'), hold = $('hold_ring'), notice = $('notice');
+const backLabel = $('back_label'), caption = $('surface_caption');
+const readings = $('lander_readings'), summary = $('surface_summary'), values = [...readings.querySelectorAll('dd')];
 const listeners = { select: [], leave: [], camera: [], begin: [] };
 export const onUI = (type, fn) => listeners[type].push(fn);
 const tell = (type, ...a) => listeners[type].forEach(fn => fn(...a));
@@ -66,42 +70,96 @@ export function updateUI() {
 }
 export function selectPlanet(i) {
     if (!state.started) return;
+    if (surfaceMode() && liftOff(i === state.currentIdx ? null : () => selectPlanet(i))) return;
+    clearDive();
     state.currentIdx = i; state.isSelectionMode = true; Object.assign(state, { focusYaw: 0, focusPitch: 0, focusZoom: 1 });
     updateUI(); tell('select');
 }
-export function exitSelection() { if (!state.isSelectionMode) return; state.isSelectionMode = false; updateUI(); tell('leave'); }
-export function goBack() { if (!state.allow.back || state.sheet) return; state.isSelectionMode ? exitSelection() : resetView(); }   // one step out: planet -> system -> centred
+export function exitSelection() {
+    if (!state.isSelectionMode || liftOff(exitSelection)) return;
+    clearDive(); state.isSelectionMode = false; updateUI(); tell('leave');
+}
+export function goBack() {
+    if (!state.allow.back || state.sheet || liftOff()) return;
+    state.isSelectionMode ? exitSelection() : resetView();
+}
 export function cyclePlanet(step) { if (state.isSelectionMode && state.allow.swipe && !state.sheet) selectPlanet((state.currentIdx + step + planets.length) % planets.length); }
 
 // --- Hand control status ---
+let cameraNote = 0;
+const CAMERA_NOTE_S = 4;   // how long "Camera off" shows after you switch it off
 export function setCamera(s) {
+    if (s === 'off' && state.hand.camera === 'on') cameraNote = CAMERA_NOTE_S;
+    if (s !== 'off') cameraNote = 0;
     state.hand.camera = s; document.body.dataset.camera = s;
     $('hand_btn').setAttribute('aria-pressed', s === 'on');
-    $('hand_tip').textContent = { off: 'Use my hand', loading: 'Starting camera', on: 'Turn hand control off', blocked: 'Camera blocked. Try again' }[s];
+    $('hand_tip').textContent = { off: 'Turn the camera on (C)', loading: 'Starting camera', on: 'Turn the camera off (C)', blocked: 'Camera blocked. Try again' }[s];
     tell('camera', s);
 }
-export function say(message) { if (message) notice.textContent = message; notice.classList.toggle('open', !!message); }
+export function say(message) { if (message && notice.textContent !== message) notice.textContent = message; notice.classList.toggle('open', !!message); }
 
-let searching = 0, found = 0;
-export function updateStatus(dt) {
+let searching = 0, found = 0, lastSurface = null, invitedTo = null, invite = 0, readingTime = 0;
+const READINGS_S = 5;
+const INVITE_S = 6;   // how long the landing hint shows when you arrive
+export function updateStatus(dt, source) {
+    const surface = surfaceMode(), site = landingSite();
+    if (surface !== lastSurface) {
+        lastSurface = surface;
+        if (surface) document.body.dataset.surface = surface;
+        else delete document.body.dataset.surface;
+        card.inert = !!surface || !state.isSelectionMode;
+        backLabel.textContent = surface ? state.targetPlanet.mesh.name : 'Solar system';
+        const landed = surface === 'landed';
+        caption.inert = !landed;
+        caption.classList.toggle('reading', landed);
+        summary.inert = true;
+        readings.inert = !landed;
+        readingTime = 0;
+        if (landed) {
+            readings.firstElementChild.textContent = summary.firstElementChild.textContent = site.caption;
+            summary.lastElementChild.textContent = site.detail;
+            values.forEach((el, i) => { el.textContent = site.readings[i]; });
+        }
+    }
+    if (surface === 'landed' && !readings.inert) {
+        readingTime += dt;
+        if (readingTime >= READINGS_S) {
+            caption.classList.remove('reading');
+            readings.inert = true;
+            summary.inert = false;
+        }
+    }
     const h = state.hand, looking = h.camera === 'on' && !h.tracked;
     searching = looking ? searching + dt : 0; found = h.tracked ? found + dt : 0;
     // The webcam view is only there to help you get into frame; it bows out once it has you
     $('video_container').classList.toggle('open', h.camera === 'on' && (searching > 0.6 || (found > 0 && found < 1.4)));
     document.body.dataset.hand = h.camera === 'on' ? (h.tracked ? 'tracked' : 'searching') : 'none';
-    if (state.started) say(document.body.classList.contains('tutoring') ? '' : h.camera === 'loading' ? 'Starting your camera' : h.camera === 'on' && searching > 2 ? 'Hold your open hand up to the camera' : '');
-    const moved = state.isSelectionMode ? Math.abs(state.focusYaw) + Math.abs(state.focusPitch) + Math.abs(state.focusZoom - 1) > 0.15
+    // Arriving at a planet you can land on says so for a few seconds; zooming in close says it again
+    if (state.targetPlanet !== invitedTo) { invitedTo = state.targetPlanet; invite = INVITE_S; }
+    if (isFlying() || surface) invite = INVITE_S; else invite = Math.max(0, invite - dt);
+    let hint = '';
+    if (canLand()) {
+        const name = state.targetPlanet.mesh.name, clouds = site.clouds, hand = source === 'hand';
+        if (state.allow.zoom && state.focusZoom <= LAND_HINT_AT) {
+            hint = `Keep ${hand ? 'pushing' : 'scrolling'} in to ${clouds ? `reach ${name}’s clouds` : `land on ${name}`}`;
+        } else if (state.allow.planets && invite > 0 && state.focusZoom <= 1.02) {
+            hint = `${hand ? `Pinch ${name} again` : `Click ${name}`} to ${clouds ? `dive into ${name}’s clouds` : 'land'}`;
+        }
+    }
+    cameraNote = Math.max(0, cameraNote - dt);
+    if (state.started) say(document.body.classList.contains('tutoring') ? '' : cameraNote > 0 ? 'Camera off. Press C or the hand button to turn it back on' : h.camera === 'loading' ? 'Starting your camera' : h.camera === 'on' && searching > 2 ? 'Hold your open hand up to the camera' : hint);
+    const moved = surface ? surfaceMoved() : state.isSelectionMode ? Math.abs(state.focusYaw) + Math.abs(state.focusPitch) + Math.abs(state.focusZoom - 1) > 0.15
         : turned() + Math.abs(state.cameraAngleX - HOME.cameraAngleX) + Math.abs(state.freeZoom / HOME.freeZoom - 1) > 0.25;
     document.body.classList.toggle('moved', moved); $('reset_btn').disabled = !moved;
 }
 
-// Ring that fills around the cursor while you hold a V-sign
+// Ring that fills around the cursor as your thumb comes to your middle finger (the back tap)
 export function showHold(p) { hold.style.opacity = p > 0.08 ? 1 : 0; hold.firstElementChild.style.strokeDashoffset = 100 - clamp(p) * 100; }
 
 // --- Buttons ---
 export function begin() { if (state.started) return; state.started = true; updateUI(); tell('begin'); }
-$('back_btn').addEventListener('click', exitSelection);
-$('reset_btn').addEventListener('click', resetView);
+$('back_btn').addEventListener('click', goBack);
+$('reset_btn').addEventListener('click', () => { if (!recentreSurface()) resetView(); });
 
 // Tooltips wait a moment the first time, then appear instantly while you move along the row
 let warm = 0;

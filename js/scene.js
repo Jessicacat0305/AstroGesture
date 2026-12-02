@@ -21,13 +21,17 @@ document.body.prepend(renderer.domElement);
 // The composer draws into its own buffer, so 4x multisampling has to be set here.
 // HalfFloat keeps brightness above 1.0, which lets only the Sun and other hot spots bloom.
 export const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera));
+export const renderPass = new RenderPass(scene, camera);
+composer.addPass(renderPass);
 composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.55, 1.05));   // strength, radius, threshold
 const gradePass = new ShaderPass({
     uniforms: {
         tDiffuse: { value: null }, time: { value: 0 }, aspect: { value: 1 },
         warp: { value: 0 }, bars: { value: 0 }, fade: { value: 0 },
         sun: { value: new THREE.Vector3() },   // x, y = where the Sun is on screen; z = how visible it is
+        passage: { value: new THREE.Vector3() },   // cover, rushing haze, and how much atmosphere is present
+        passageTint: { value: new THREE.Color() },
+        earthLook: { value: 0 },
         grain: { value: reducedMotion ? 0 : 1 },
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,

@@ -33,11 +33,15 @@ export let handAlpha = 0;   // fades in and out as the hand comes and goes
 let snap = true;            // after an absence, jump to the hand instead of flying in from where it left
 
 // depth = how far in front of the camera the hand floats
-export function updateHand(dt, depth) {
-    const hand = state.hand, half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * depth, s = hand.size * half;
+let lastView = camera;
+const lastPosition = new THREE.Vector3();
+export function updateHand(dt, depth, view = camera) {
+    if (view !== lastView || view !== camera && lastPosition.distanceToSquared(view.position) > depth * depth * .07) snap = true;
+    lastView = view; lastPosition.copy(view.position);
+    const hand = state.hand, half = Math.tan(THREE.MathUtils.degToRad(view.fov / 2)) * depth, s = hand.size * half;
     joints.forEach((j, i) => {
         const [x, y, z] = hand.points[i];
-        j.set(x * half * camera.aspect, y * half, -depth - z * half * 1.4).applyMatrix4(camera.matrixWorld);
+        j.set(x * half * view.aspect, y * half, -depth - z * half * 1.4).applyMatrix4(view.matrixWorld);
     });
     palm.copy(joints[9]).add(joints[0]).multiplyScalar(0.5);
     for (let i = 0; i < COUNT; i++) {

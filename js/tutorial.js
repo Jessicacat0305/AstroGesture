@@ -9,13 +9,14 @@ import { on, pointer, setHits } from './interaction.js';
 import { onUI, updateUI, exitSelection, selectPlanet } from './ui.js';
 import { drawDemo } from './demohand.js';
 import { isFlying } from './camera.js';
+import { beginDive, liftOff, surfaceMode } from './surface.js';
 import { clamp, reducedMotion } from './helpers.js';
 
 const $ = id => document.getElementById(id);
 const el = $('tutorial'), orbs = $('orbs'), demo = $('t_demo'), bar = $('t_bar'), tip = $('t_tip'), sees = $('t_sees');
 const KEY = 'astrogesture-tutorial', WELL_DONE_MS = 1100, STUCK_S = 7;
 const SPOTS = [[.58, .34], [.82, .52], [.6, .62]];   // where practice targets appear, as fractions of the screen
-const NONE = { turn: false, zoom: false, planets: false, swipe: false, back: false, dock: false, tools: false };
+const NONE = { turn: false, zoom: false, planets: false, swipe: false, back: false, dock: false, tools: false, land: false };
 const ALL = Object.fromEntries(Object.keys(NONE).map(k => [k, true]));
 
 // --- Lessons ---------------------------------------------------------------------------
@@ -28,17 +29,19 @@ const HAND = [
     { title: 'Point', say: 'Move your open hand. The white ring follows it. Touch the three lights.', demo: 'point', allow: {}, orbs: 'touch',
       goal: () => L.orbs / 3, stuck: () => eye() || (pointer.pressed ? 'Open your hand. Closed fingers grab things.' : L.idle > STUCK_S ? 'Move your whole hand, not just a finger. The ring goes where it goes.' : '') },
     { title: 'Pinch to choose', say: 'Point at a light, then tap your thumb and first finger together, like picking up a grain of salt.', demo: 'pinch', allow: {}, orbs: 'choose',
-      goal: () => L.orbs / 3, stuck: () => eye() || (L.missed ? 'That pinch landed outside the light. Point at it first, then pinch.' : pointer.held > .9 ? 'Let go again quickly. A short pinch chooses.' : L.near > 1.2 ? 'Nearly. Let your thumb and finger touch.' : '') },
+      goal: () => L.orbs / 3, stuck: () => eye() || (L.missed ? 'That pinch landed outside the light. Point at it first, then pinch.' : pointer.held > .9 ? 'Let go again quickly. A short pinch chooses.' : L.near > 1.2 || L.almost ? 'Nearly. Let your thumb and finger touch.' : L.idle > STUCK_S ? 'Point at the light until its ring closes in, then tap your thumb and first finger together.' : '') },
     { title: 'Hold to look around', say: 'Pinch and keep it closed. Move your hand, and the whole solar system turns with it.', demo: 'turn', allow: { turn: true }, system: true,
-      goal: () => L.turned / .7, stuck: () => eye() || (!pointer.pressed && L.waved > 1.2 ? 'Pinch first and keep it closed, then move. A fist works too.' : '') },
+      goal: () => L.turned / .4, stuck: () => eye() || (!pointer.pressed && L.waved > 1.2 ? 'Pinch first and keep it closed, then move. A fist works too.' : '') },
     { title: 'Push and pull to zoom', say: 'Keep the pinch closed. Push your hand towards the camera to go in, then pull it back to come out.', demo: 'zoom', allow: { turn: true, zoom: true }, system: true,
-      goal: () => clamp(L.zin / .3) * .5 + clamp(L.zout / .22) * (L.zin >= .3 ? .5 : 0), stuck: () => eye() || (!pointer.pressed && L.idle > 4 ? 'Pinch and keep it closed while you push.' : L.sideways > 1 ? 'Straight towards the camera, not sideways.' : L.zin >= .3 && L.zout < .08 && L.idle > 1.2 ? 'Good. Now pull your hand back.' : '') },
-    { title: 'Visit a planet', say: 'Point at any planet and pinch. The ring locks on when you’re pointing at one.', demo: 'pinch', allow: { planets: true }, system: true,
-      goal: () => (state.isSelectionMode ? 1 : 0), stuck: () => eye() || (L.idle > STUCK_S ? 'Look for the ring around a planet, then pinch.' : pointer.pressed && pointer.held > .9 ? 'Let go again quickly. A short pinch chooses.' : '') },
+      goal: () => clamp(L.zin / .3) * .5 + clamp(L.zout / .18) * (L.zin >= .3 ? .5 : 0), stuck: () => eye() || (!pointer.pressed && L.idle > 4 ? 'Pinch and keep it closed while you push.' : L.sideways > 1 ? 'Straight towards the camera, not sideways.' : L.zin >= .3 && L.zout < .08 && L.idle > 1.2 ? 'Good. Now pull your hand back.' : '') },
+    { title: 'Visit a planet', say: 'Point roughly towards a planet. The nearest one lights up. Pinch, or close your hand, to go there.', demo: 'visit', allow: { planets: true }, system: true,
+      goal: () => (state.isSelectionMode ? 1 : 0), stuck: () => eye() || (L.missed ? 'Nothing was lit up. Move towards a planet first.' : L.almost ? 'Nearly. Let your thumb and finger touch.' : L.idle > STUCK_S ? 'Move your hand until a planet lights up, then pinch or make a fist.' : pointer.pressed && pointer.held > .9 ? 'Let go again quickly. A short pinch chooses.' : '') },
     { title: 'Flick to the next one', say: 'Open your hand and flick it sideways. Or pinch another planet in the row below.', demo: 'flick', allow: { swipe: true, dock: true }, planet: true,
-      goal: () => L.changed, stuck: () => eye() || (pointer.pressed ? 'Open your hand for this one.' : L.idle > STUCK_S ? 'Quicker and straight across. Or pinch a planet in the row below.' : '') },
-    { title: 'Come back', say: 'Pinch the Sun in the row below. Holding up a V-sign does the same.', demo: 'sun', allow: { back: true, dock: true }, planet: true, sun: true,
-      goal: () => (state.isSelectionMode ? 0 : 1), stuck: () => eye() || (L.idle > STUCK_S ? 'Move your hand down until the Sun lights up, then pinch.' : '') },
+      goal: () => L.changed, stuck: () => eye() || (pointer.pressed && pointer.over?.type !== 'ui' ? 'Open your hand for this one.' : L.idle > STUCK_S ? 'A quick brush to the side, like turning a page. Or pinch a planet in the row below.' : '') },
+    { title: 'Land on Mars', say: 'Pinch Mars again to land. Or pinch, hold and push in, like zooming.', demo: 'land', allow: { land: true, zoom: true, turn: true }, planet: true, world: 3,
+      goal: () => (landing() ? 1 : 0), stuck: () => eye() || (L.idle > STUCK_S ? 'Point at Mars and do a quick pinch. Or hold the pinch and push towards the camera.' : '') },
+    { title: 'Go back', say: 'Tap your thumb to your middle finger, once, to lift off. Keep your first finger up.', demo: 'back', allow: { back: true, turn: true, land: true }, planet: true, world: 3, surface: true,
+      goal: () => (L.landed && surfaceMode() !== 'landed' ? 1 : 0), stuck: () => eye() || (pointer.pressed && pointer.over?.type !== 'ui' ? 'That’s your first finger. Let go, and use your middle finger instead.' : state.hand.pose === 'nearly a back tap' && L.idle > 1.5 ? 'Nearly. Let the tips touch.' : L.idle > STUCK_S ? 'Thumb tip to middle fingertip, like a quiet snap. Or flick your open hand up.' : '') },
 ];
 const MOUSE = [
     { title: 'Click to choose', say: 'Click each light.', demo: 'mclick', allow: {}, orbs: 'choose', goal: () => L.orbs / 3, stuck: () => '' },
@@ -46,10 +49,12 @@ const MOUSE = [
     { title: 'Scroll to zoom', say: 'Scroll to go in, then back out.', demo: 'mscroll', allow: { turn: true, zoom: true }, system: true, goal: () => clamp(L.zin / .3) * .5 + clamp(L.zout / .22) * (L.zin >= .3 ? .5 : 0), stuck: () => (L.zin >= .3 && L.idle > 2 ? 'Good. Now scroll the other way.' : '') },
     { title: 'Visit a planet', say: 'Click any planet.', demo: 'mclick', allow: { planets: true }, system: true, goal: () => (state.isSelectionMode ? 1 : 0), stuck: () => (L.idle > STUCK_S ? 'A ring appears when you’re on one. Click then.' : '') },
     { title: 'Move between planets', say: 'Click another planet in the row below, or press the ← → keys.', demo: 'mdock', allow: { swipe: true, dock: true }, planet: true, goal: () => L.changed, stuck: () => '' },
-    { title: 'Come back', say: 'Click the Sun in the row below, or press Esc.', demo: 'msun', allow: { back: true, dock: true }, planet: true, sun: true, goal: () => (state.isSelectionMode ? 0 : 1), stuck: () => '' },
+    { title: 'Land on Mars', say: 'Click Mars again to land. Or keep scrolling in.', demo: 'mland', allow: { land: true, zoom: true, turn: true }, planet: true, world: 3, goal: () => (landing() ? 1 : 0), stuck: () => (L.idle > STUCK_S ? 'Click right on Mars.' : '') },
+    { title: 'Come back', say: 'Press Esc, or click the Sun in the row below, to lift off.', demo: 'msun', allow: { back: true, dock: true, turn: true, land: true }, planet: true, world: 3, surface: true, sun: true, goal: () => (L.landed && surfaceMode() !== 'landed' ? 1 : 0), stuck: () => '' },
 ];
 
 // --- Running it ------------------------------------------------------------------------
+const landing = () => surfaceMode() === 'diving' || surfaceMode() === 'landed';
 let lessons = null, n = 0, done = 0, time = 0, shown = 0, tipFor = 0;
 export const tutoring = () => !!lessons;
 const seen = s => { try { return (localStorage.getItem(KEY) || '').includes(s); } catch { return false; } };
@@ -65,10 +70,12 @@ export function startTutorial(force = true) {
 }
 function begin() {
     const l = lessons[n];
-    L = { orbs: 0, turned: 0, waved: 0, net: 0, zin: 0, zout: 0, changed: 0, idle: 0, near: 0, sideways: 0, missed: 0, px: pointer.x, py: pointer.y }; done = 0; shown = 0; tipFor = 0;
+    L = { orbs: 0, turned: 0, waved: 0, net: 0, zin: 0, zout: 0, changed: 0, idle: 0, near: 0, peak: 0, almost: 0, sideways: 0, missed: 0, px: pointer.x, py: pointer.y }; done = 0; shown = 0; tipFor = 0;
     Object.assign(state.allow, NONE, l.allow);
     if (l.system) { exitSelection(); resetView(); }
-    if (l.planet && !state.isSelectionMode) selectPlanet(state.currentIdx);
+    if (!l.surface && surfaceMode()) liftOff();   // stepping back from the surface lesson
+    if (l.world !== undefined && (state.currentIdx !== l.world || !state.isSelectionMode)) selectPlanet(l.world);
+    else if (l.planet && !state.isSelectionMode) selectPlanet(state.currentIdx);
     document.body.classList.toggle('point-sun', !!l.sun); document.body.classList.toggle('show-names', !!l.allow.planets);
     updateUI(); L.changed = 0;
     $('t_count').textContent = `${n + 1} of ${lessons.length}`; $('t_title').textContent = l.title; $('t_say').textContent = l.say;
@@ -104,7 +111,7 @@ function pop(o, l) {
 // --- What you've been doing ---
 on('drag', d => { if (lessons) { L.turned += d; L.idle = 0; if (lessons[n].allow.zoom) L.sideways += d; } });
 on('zoom', k => { if (lessons) { const z = -Math.log(k); L.net += z; L.zin = Math.max(L.zin, L.net); L.zout = L.zin >= .3 ? L.zin - L.net : 0; if (Math.abs(z) > .004) L.idle = 0; L.sideways = 0; } });
-on('miss', () => { if (lessons?.[n].orbs === 'choose') L.missed = 1; });
+on('miss', () => { if (lessons && (lessons[n].orbs === 'choose' || lessons[n].allow.planets)) L.missed = 1; });
 onUI('select', () => { if (lessons && L.seenSelect !== undefined) L.changed = 1; });
 
 export function updateTutorial(dt, t) {
@@ -123,10 +130,14 @@ export function updateTutorial(dt, t) {
     el.classList.toggle('holding', pointer.pressed); el.classList.toggle('lost', el.dataset.source === 'hand' && !h.tracked);
     $('t_pinch').style.transform = `scaleX(${clamp(pointer.strength).toFixed(3)})`;
 
-    if (done) { if ((done -= dt) <= 0) step(1); return; }
+    if (done) { done = Math.max(done - dt, .001); if (done <= .001 && !isFlying() && !['diving', 'lifting'].includes(surfaceMode())) step(1); return; }
+    // The going-back lesson starts on the surface; if you skipped here, take you down first
+    if (l.surface) { if (surfaceMode() === 'landed') L.landed = 1; else if (!L.landed && !surfaceMode()) beginDive(); }   // say so at once; move on when the camera arrives
     const moved = Math.hypot(pointer.x - L.px, pointer.y - L.py); L.px = pointer.x; L.py = pointer.y;
     L.idle += dt; if (!pointer.pressed) L.waved += moved; else L.waved = 0;
     pointer.held = pointer.pressed ? (pointer.held || 0) + dt : 0;
+    // Fingers that came close and opened again without touching: a pinch that didn't count
+    if (pointer.pressed) { L.peak = 0; L.opening = true; } else if (L.opening) L.opening = pointer.strength > .2; else { L.peak = Math.max(L.peak, pointer.strength); if (L.peak > .35 && pointer.strength < L.peak - .3) { L.almost = 1; L.peak = 0; } }
     L.near = !pointer.pressed && pointer.strength > .3 ? L.near + dt : Math.max(0, L.near - dt * 2);
 
     // Touching a light counts after a moment, so sweeping past doesn't
@@ -134,14 +145,14 @@ export function updateTutorial(dt, t) {
         const o = orbs.querySelector('.orb:not(.gone)');
         if (o) { const r = o.getBoundingClientRect(), d = Math.hypot((pointer.x + 1) / 2 * innerWidth - r.left - r.width / 2, (1 - pointer.y) / 2 * innerHeight - r.top - r.height / 2); L.on = pointer.visible && d < 58 ? (L.on || 0) + dt : 0; o.style.setProperty('--fill', clamp(L.on / .35)); if (L.on > .35) { L.on = 0; pop(o, l); } }
     }
-    const p = clamp(isFlying() && (l.system || l.planet) && n ? Math.min(l.goal(dt), .99) : l.goal(dt));
+    const p = clamp(l.goal(dt));
     shown += (p - shown) * (1 - Math.exp(-14 * dt)); bar.style.transform = `scaleX(${shown.toFixed(3)})`;
     if (p >= 1) {
         done = WELL_DONE_MS / 1000; el.classList.add('did'); $('t_dots').children[n].className = 'done'; say('Got it'); bar.style.transform = 'scaleX(1)'; Object.assign(state.allow, NONE); updateUI(); return;
     }
     // Corrections hold for a moment so they can be read
     const s = l.stuck();
-    if (s) { say(s); tipFor = .7; if (L.missed) { L.missed = 0; tipFor = 3; } } else if ((tipFor -= dt) <= 0) say('');
+    if (s) { say(s); tipFor = .7; if (L.missed || L.almost) { L.missed = L.almost = 0; tipFor = 3; } } else if ((tipFor -= dt) <= 0) say('');
 }
 function say(s) { if (s) tip.textContent = s; tip.classList.toggle('open', !!s); }
 
@@ -152,13 +163,14 @@ $('t_end').addEventListener('click', stopTutorial);
 // --- The controls sheet: everything on one page ----------------------------------------
 const controls = $('controls');
 const ROWS = {
-    hand: [['point', 'Point', 'Move your open hand'], ['pinch', 'Choose', 'Pinch, then let go'], ['turn', 'Look around', 'Pinch, hold and move'], ['zoom', 'Zoom', 'Hold, then push or pull'], ['flick', 'Next planet', 'Flick your open hand'], ['back', 'Go back', 'Hold up a V-sign']],
-    mouse: [['mclick', 'Choose', 'Click'], ['mdrag', 'Look around', 'Drag'], ['mscroll', 'Zoom', 'Scroll'], ['mdock', 'Next planet', 'Click the row, or ← →'], ['msun', 'Go back', 'Click the Sun, or Esc']],
+    hand: [['point', 'Point', 'Move your open hand'], ['pinch', 'Choose', 'Pinch, then let go'], ['turn', 'Look around', 'Pinch, hold and move'], ['zoom', 'Zoom', 'Hold, then push or pull'], ['flick', 'Next planet', 'Flick your open hand'], ['land', 'Land', 'Pinch the planet again'], ['back', 'Go back', 'Tap thumb to middle finger']],
+    mouse: [['mclick', 'Choose', 'Click'], ['mdrag', 'Look around', 'Drag'], ['mscroll', 'Zoom', 'Scroll'], ['mdock', 'Next planet', 'Click the row, or ← →'], ['mland', 'Land', 'Click the planet again'], ['msun', 'Go back', 'Click the Sun, or Esc']],
 };
 export const controlsOpen = () => controls.open;
 export function openControls(justLearned = false) {
     const s = source();
     $('c_title').textContent = justLearned ? 'You’ve got it' : 'Controls';
+    $('c_rows').classList.toggle('wide', ROWS[s].length > 6);
     $('c_rows').innerHTML = ROWS[s].map(([d, a, b]) => `<li><canvas data-demo="${d}"></canvas><b>${a}</b><span>${b}</span></li>`).join('');
     $('c_learn').textContent = justLearned ? 'Do it again' : 'Start the tutorial'; $('c_done').textContent = justLearned ? 'Start exploring' : 'Close';
     if (!controls.open) controls.show();

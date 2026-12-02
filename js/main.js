@@ -8,6 +8,7 @@ import { camera, composer, grade, renderer } from './scene.js';
 import { state } from './state.js';
 import { shared, updateBodies } from './bodies.js';
 import { updateCamera } from './camera.js';
+import { updateSurface } from './surface.js';
 import { updateHand, palm, handAlpha } from './hand.js';
 import { initInteraction, updateInteraction, pointer, on } from './interaction.js';
 import { updateUI, updateCard, updateStatus, begin, onUI, say } from './ui.js';
@@ -29,17 +30,18 @@ function animate() {
     grade.time.value = time; grade.fade.value = reducedMotion ? 1 : easeOut(clamp(time / FADE_SECONDS));
 
     updateInteraction(dt);
-    updateBodies(dt, time, state.targetPlanet);
+    updateBodies(dt, time, state.targetPlanet, pointer.source === 'hand' && pointer.over?.type === 'planet', pointer.over?.type === 'planet' ? pointer.over.index : -1);
     updateCamera(dt, time);
+    const view = updateSurface(dt, time);
 
     // Your hand floats between the camera and whatever you're looking at, and lights what's near it
     const focus = state.targetPlanet;
-    const depth = Math.max(focus ? camera.position.distanceTo(focus.position) * 0.62 : camera.position.length() * 0.5, 12);
-    updateHand(dt, depth);
+    const depth = view !== camera ? 2.4 : Math.max(focus ? camera.position.distanceTo(focus.position) * 0.62 : camera.position.length() * 0.5, 12);
+    updateHand(dt, depth, view);
     grip = damp(grip, state.hand.grip, 9, dt);
     shared.hand.value.copy(palm); shared.handI.value = handAlpha * mix(1, 2.2, grip); shared.handR.value = depth * 0.22;
 
-    updateOverlay(dt); updateDock(dt); updateCard(dt, portraits); updateStatus(dt); updateTutorial(dt);
+    updateDock(dt); updateCard(dt, portraits); updateStatus(dt, pointer.source); updateOverlay(dt, view); updateTutorial(dt);
     // Controls step back when nobody is using them, and return on any movement
     document.body.classList.toggle('idle', state.started && !tutoring() && !controlsOpen() && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_MS);
     composer.render(dt);
@@ -50,6 +52,8 @@ const toggleHand = () => (state.hand.camera === 'on' ? stopHand() : startHand())
 $('begin_hand').addEventListener('click', () => { begin(); startHand(); });
 $('begin_mouse').addEventListener('click', begin);
 $('hand_btn').addEventListener('click', toggleHand);
+// C switches the camera off and on from the keyboard
+addEventListener('keydown', e => { if (e.key.toLowerCase() === 'c' && state.started && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !/INPUT|TEXTAREA/.test(e.target.tagName)) toggleHand(); });
 $('help_btn').addEventListener('click', () => openControls());
 on('escape', () => { if (controlsOpen()) { closeControls(); return true; } if (tutoring() && !state.allow.back) { stopTutorial(); return true; } });
 

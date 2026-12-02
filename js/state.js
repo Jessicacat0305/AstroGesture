@@ -15,7 +15,8 @@ export const state = {
     ...HOME,                 // free-mode camera: distance from the Sun and orbit angles
     focusYaw: 0, focusPitch: 0, focusZoom: 1,   // selection-mode camera, relative to the default framing
     sheet: false,            // the controls sheet is open
-    allow: { turn: true, zoom: true, planets: true, swipe: true, back: true, dock: true, tools: true },   // the tutorial switches these off and on
+    orbits: true,            // orbit trails and lines; O turns them off for a clean sky
+    allow: { turn: true, zoom: true, planets: true, swipe: true, back: true, dock: true, tools: true, land: true },   // the tutorial switches these off and on
     follow: 14,              // how tightly the camera follows your hand; low = glides
 
     // Your hand, in screen space (-1..1 both ways). Written by gestures.js from the webcam,

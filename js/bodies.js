@@ -4,7 +4,8 @@
 
 import * as THREE from 'three';
 import { scene, camera } from './scene.js';
-import { loadColor, makeGlowTexture, makeDotTexture, damp } from './helpers.js';
+import { loadColor, makeGlowTexture, makeDotTexture, damp, clamp } from './helpers.js';
+import { state, ZOOM_MAX } from './state.js';
 import { VERT, PLANET, HALO, SUN, CORONA, ROCK_V, ROCK_F, RING } from './shaders.js';
 
 // How fast things move. Planet speeds below are relative; ORBIT_SPEED scales them all.
@@ -18,11 +19,14 @@ export const shared = {
     rockDim: { value: 1 },                            // the belt steps back while a planet is selected, so it doesn't fight the text
     handR: { value: 200 },                            // how far that light reaches
 };
+export const solarSystem = new THREE.Group();
+scene.add(solarSystem);
+export const starMap = loadColor('./textures/stars_milky_way.jpg');
 const additive = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false };
 
 // --- Sky: the Milky Way map turned down, with crisp stars on top ---
-scene.add(new THREE.Mesh(new THREE.SphereGeometry(14000, 48, 32),
-    new THREE.MeshBasicMaterial({ map: loadColor('./textures/stars_milky_way.jpg'), side: THREE.BackSide, color: 0x77839c, depthWrite: false })));
+solarSystem.add(new THREE.Mesh(new THREE.SphereGeometry(14000, 48, 32),
+    new THREE.MeshBasicMaterial({ map: starMap, side: THREE.BackSide, color: 0x77839c, depthWrite: false })));
 {
     const count = 5200, pos = new Float32Array(count * 3), col = new Float32Array(count * 3), size = new Float32Array(count);
     const v = new THREE.Vector3(), c = new THREE.Color();
@@ -36,37 +40,51 @@ scene.add(new THREE.Mesh(new THREE.SphereGeometry(14000, 48, 32),
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geo.setAttribute('size', new THREE.BufferAttribute(size, 1));
-    scene.add(new THREE.Points(geo, new THREE.ShaderMaterial({ ...additive,
+    solarSystem.add(new THREE.Points(geo, new THREE.ShaderMaterial({ ...additive,
         vertexShader: `attribute float size; attribute vec3 color; varying vec3 vC; void main(){ vC = color; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_PointSize = size * 2.0; }`,
         fragmentShader: `varying vec3 vC; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC * exp(-d * d * 4.0) * step(d, 1.0), 1.0); }` })));
 }
 
 // --- The Sun ---
-scene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 96, 64), new THREE.ShaderMaterial({ uniforms: shared, vertexShader: VERT, fragmentShader: SUN })));
+solarSystem.add(new THREE.Mesh(new THREE.SphereGeometry(100, 96, 64), new THREE.ShaderMaterial({ uniforms: shared, vertexShader: VERT, fragmentShader: SUN })));
 const corona = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.ShaderMaterial({ ...additive, uniforms: shared, vertexShader: VERT, fragmentShader: CORONA }));
-scene.add(corona);
+solarSystem.add(corona);
 
 // --- The planets ---
 // dist is the distance in the scene (squeezed to fit); realDist is the true distance in million km.
+// Real orbit shapes: e = how oval, inc = tilt against Earth's orbit, node = which way that tilt faces, peri = where the closest point to the Sun is (degrees).
 const planetData = [
-    { name: "Mercury", dist: 300, size: 15, speed: 0.047, tex: './textures/mercury.jpg', tilt: 0.03, type: "Terrestrial", realDist: 57.9, km: 4879, day: "58.6 days", year: "88 days", temp: 167, desc: "Smallest, fastest, and closest to the Sun." },
-    { name: "Venus", dist: 450, size: 25, speed: 0.035, tex: './textures/venus_atmosphere.jpg', tilt: 177, glow: 0xffd9a0, type: "Terrestrial", realDist: 108.2, km: 12104, day: "243 days", year: "225 days", temp: 464, desc: "Hotter than Mercury, under a sky of acid cloud." },
-    { name: "Earth", dist: 650, size: 28, speed: 0.029, tex: './textures/earth.jpg', tilt: 23.4, glow: 0x4fa8ff, type: "Terrestrial", realDist: 149.6, km: 12756, day: "23.9 hours", year: "365 days", temp: 15, desc: "The only world we know that looks back.", moon: true, dayNight: true },
-    { name: "Mars", dist: 850, size: 20, speed: 0.024, tex: './textures/mars.jpg', tilt: 25, glow: 0xff7755, type: "Terrestrial", realDist: 227.9, km: 6792, day: "24.6 hours", year: "687 days", temp: -65, desc: "A cold desert with the tallest volcano we have found." },
-    { name: "Jupiter", dist: 1200, size: 65, speed: 0.013, tex: './textures/jupiter.jpg', tilt: 3, glow: 0xf0d9b5, flow: 1, type: "Gas giant", realDist: 778.5, km: 142984, day: "9.9 hours", year: "11.9 years", temp: -110, desc: "Heavier than every other planet put together." },
-    { name: "Saturn", dist: 1600, size: 58, speed: 0.009, tex: './textures/saturn.jpg', tilt: 26.7, glow: 0xf5e6c8, flow: 0.5, ringTex: './textures/saturn_ring.png', type: "Gas giant", realDist: 1432, km: 120536, day: "10.7 hours", year: "29.4 years", temp: -140, desc: "Rings of ice, in places only tens of metres thick." },
-    { name: "Uranus", dist: 2000, size: 42, speed: 0.006, tex: './textures/uranus.jpg', tilt: 98, glow: 0x9fe6ff, type: "Ice giant", realDist: 2867, km: 51118, day: "17.2 hours", year: "83.7 years", temp: -195, desc: "Knocked on its side, rolling around the Sun." },
-    { name: "Neptune", dist: 2400, size: 42, speed: 0.005, tex: './textures/neptune.jpg', tilt: 28, glow: 0x6699ff, type: "Ice giant", realDist: 4515, km: 49528, day: "16.1 hours", year: "163.7 years", temp: -200, desc: "The last planet, and the windiest." },
+    { name: "Mercury", e: 0.206, inc: 7, node: 48.3, peri: 29.1, dist: 300, size: 15, speed: 0.047, tex: './textures/mercury.jpg', tilt: 0.03, type: "Terrestrial", realDist: 57.9, km: 4879, day: "58.6 days", year: "88 days", temp: 167, desc: "Smallest, fastest, and closest to the Sun." },
+    { name: "Venus", e: 0.007, inc: 3.4, node: 76.7, peri: 54.9, dist: 450, size: 25, speed: 0.035, tex: './textures/venus_atmosphere.jpg', tilt: 177, glow: 0xffd9a0, type: "Terrestrial", realDist: 108.2, km: 12104, day: "243 days", year: "225 days", temp: 464, desc: "Hotter than Mercury, under a sky of acid cloud." },
+    { name: "Earth", e: 0.017, inc: 0, node: 0, peri: 114.2, dist: 650, size: 28, speed: 0.029, tex: './textures/earth.jpg', tilt: 23.4, glow: 0x4fa8ff, type: "Terrestrial", realDist: 149.6, km: 12756, day: "23.9 hours", year: "365 days", temp: 15, desc: "The only world we know that looks back.", moon: true, dayNight: true },
+    { name: "Mars", e: 0.093, inc: 1.85, node: 49.6, peri: 286.5, dist: 850, size: 20, speed: 0.024, tex: './textures/mars.jpg', tilt: 25, glow: 0xff7755, type: "Terrestrial", realDist: 227.9, km: 6792, day: "24.6 hours", year: "687 days", temp: -65, desc: "A cold desert with the tallest volcano we have found." },
+    { name: "Jupiter", e: 0.049, inc: 1.3, node: 100.5, peri: 273.9, dist: 1200, size: 65, speed: 0.013, tex: './textures/jupiter.jpg', tilt: 3, glow: 0xf0d9b5, flow: 1, type: "Gas giant", realDist: 778.5, km: 142984, day: "9.9 hours", year: "11.9 years", temp: -110, desc: "Heavier than every other planet put together." },
+    { name: "Saturn", e: 0.057, inc: 2.49, node: 113.7, peri: 339.4, dist: 1600, size: 58, speed: 0.009, tex: './textures/saturn.jpg', tilt: 26.7, glow: 0xf5e6c8, flow: 0.5, ringTex: './textures/saturn_ring.png', type: "Gas giant", realDist: 1432, km: 120536, day: "10.7 hours", year: "29.4 years", temp: -140, desc: "Rings of ice, in places only tens of metres thick." },
+    { name: "Uranus", e: 0.046, inc: 0.77, node: 74, peri: 96.9, dist: 2000, size: 42, speed: 0.006, tex: './textures/uranus.jpg', tilt: 98, glow: 0x9fe6ff, type: "Ice giant", realDist: 2867, km: 51118, day: "17.2 hours", year: "83.7 years", temp: -195, desc: "Knocked on its side, rolling around the Sun." },
+    { name: "Neptune", e: 0.01, inc: 1.77, node: 131.8, peri: 273.2, dist: 2400, size: 42, speed: 0.005, tex: './textures/neptune.jpg', tilt: 28, glow: 0x6699ff, type: "Ice giant", realDist: 4515, km: 49528, day: "16.1 hours", year: "163.7 years", temp: -200, desc: "The last planet, and the windiest." },
 ];
+const TRAIL = 0.2;   // how much of its orbit a planet's fading trail covers
+const Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0);
+// Where a planet is on its ellipse. M is how far round it is in time; solving Kepler's equation turns that into
+// a place, so planets speed up near the Sun and slow down far from it, like the real ones.
+function onOrbit(o, M, out = new THREE.Vector3()) {
+    let E = M; for (let k = 0; k < 5; k++) E -= (E - o.e * Math.sin(E) - M) / (1 - o.e * Math.cos(E));
+    return out.set(o.a * (Math.cos(E) - o.e), 0, -o.b * Math.sin(E)).applyQuaternion(o.q);
+}
+const TRAIL_V = `attribute float m; varying float vM; void main(){ vM = m; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+// Brightest just behind the planet, fading to nothing; 'full' adds the whole orbit faintly
+const TRAIL_F = `uniform float head, trail, full; uniform vec3 color; varying float vM;
+void main(){ float d = fract(head - vM); float t = pow(max(0.0, 1.0 - d / ${TRAIL.toFixed(2)}), 2.4);
+  gl_FragColor = vec4(color * (t * trail * 0.6 + full * 0.17), 1.0); }`;
 const RING_INNER = 1.4, RING_OUTER = 2.5, HALO_SIZE = 1.05;
 const nightMap = loadColor('./textures/earth_night.png'), cloudMap = loadColor('./textures/earth_clouds.png', true), ringMap = loadColor('./textures/saturn_ring.png');
 
 export const planets = planetData.map((data, i) => {
-    const orbit = new THREE.Object3D(); scene.add(orbit);
-    orbit.rotation.y = i * 2.4 + 0.6;   // spread the planets around the Sun instead of starting in a line
-    // Axial tilt: a static pivot at the planet's orbit position; the planet spins around its (tilted) axis inside it
-    const tilt = new THREE.Group(); tilt.position.x = data.dist; tilt.rotation.z = THREE.MathUtils.degToRad(data.tilt);
-    orbit.add(tilt);
+    const rad = THREE.MathUtils.degToRad, orbit = { a: data.dist, e: data.e, b: data.dist * Math.sqrt(1 - data.e ** 2),
+        q: new THREE.Quaternion().setFromAxisAngle(Y, rad(data.node)).multiply(new THREE.Quaternion().setFromAxisAngle(X, rad(data.inc))).multiply(new THREE.Quaternion().setFromAxisAngle(Y, rad(data.peri))) };
+    // Axial tilt: a pivot that rides along the orbit; the planet spins around its (tilted) axis inside it.
+    // The axis keeps pointing the same way all year, as Earth's does, which is what gives it seasons
+    const tilt = new THREE.Group(); tilt.rotation.z = rad(data.tilt); solarSystem.add(tilt);
 
     const uniforms = { ...shared,
         map: { value: loadColor(data.tex, true) }, night: { value: nightMap }, clouds: { value: cloudMap }, ringMap: { value: ringMap },
@@ -97,11 +115,16 @@ export const planets = planetData.map((data, i) => {
         moon.position.x = data.size * 2.8; moonOrbit.add(moon);
     }
 
-    const pts = [];
-    for (let s = 0; s < 256; s++) { const a = (s / 256) * Math.PI * 2; pts.push(new THREE.Vector3(Math.cos(a) * data.dist, 0, Math.sin(a) * data.dist)); }
-    const path = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0x9fb4d0, transparent: true, opacity: 0.13, depthWrite: false }));
-    scene.add(path);
-    return { mesh, orbit, tilt, moonOrbit, path, uniforms, speed: data.speed, position: new THREE.Vector3() };   // position = where it is in the world right now
+    // Its path: points spaced evenly in time, each knowing how far round it is, so the trail can fade behind the planet
+    const N = 512, pts = [], m = new Float32Array(N);
+    for (let s = 0; s < N; s++) { m[s] = s / N; pts.push(onOrbit(orbit, m[s] * Math.PI * 2)); }
+    const geo = new THREE.BufferGeometry().setFromPoints(pts); geo.setAttribute('m', new THREE.BufferAttribute(m, 1));
+    const look = { head: { value: 0 }, trail: { value: 0 }, full: { value: 0 }, color: { value: new THREE.Color(data.glow || 0xcfd8e6).lerp(new THREE.Color(0xdbe6f5), 0.55) } };
+    const path = new THREE.LineLoop(geo, new THREE.ShaderMaterial({ ...additive, uniforms: look, vertexShader: TRAIL_V, fragmentShader: TRAIL_F }));
+    path.frustumCulled = false; solarSystem.add(path);
+    const M = i * 2.4 + 0.6;   // spread the planets around the Sun instead of starting in a line
+    onOrbit(orbit, M, tilt.position);
+    return { mesh, orbit, M, tilt, moonOrbit, path, look, uniforms, speed: data.speed, position: new THREE.Vector3() };   // position = where it is in the world right now
 });
 
 // --- Asteroid belt between Mars (850) and Jupiter (1200) ---
@@ -119,13 +142,13 @@ const belt = new THREE.InstancedMesh(rockGeo, new THREE.ShaderMaterial({ uniform
         dummy.updateMatrix(); belt.setMatrixAt(i, dummy.matrix); seed[i] = Math.random();
     }
     rockGeo.setAttribute('seed', new THREE.InstancedBufferAttribute(seed, 1));
-    belt.frustumCulled = false; scene.add(belt);
+    belt.frustumCulled = false; solarSystem.add(belt);
 }
 
 // --- Comet on an inclined orbit, with a fading tail ---
 const cometOrbit = new THREE.Object3D(), COMET_DIST = 2900;
 cometOrbit.rotation.z = 0.5; cometOrbit.rotation.x = 0.25;
-scene.add(cometOrbit);
+solarSystem.add(cometOrbit);
 {
     const comet = new THREE.Mesh(new THREE.SphereGeometry(8, 24, 16), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 1.9, 2.2) }));   // above 1.0 so it blooms
     comet.position.x = COMET_DIST;
@@ -146,17 +169,21 @@ scene.add(cometOrbit);
 
 // --- Per-frame motion ---
 const q = new THREE.Quaternion(), moonDir = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-let pace = 1;   // orbits slow almost to a stop while a planet is selected
-export function updateBodies(dt, time, selected) {
+let pace = 1;   // orbits slow almost to a stop while a planet is selected, or while your hand is on one, so it holds still to be picked
+// aimed = the planet you're pointing at, or -1. Its whole orbit shows; so do all of them when you zoom right out. O hides every line
+export function updateBodies(dt, time, selected, waiting, aimed = -1) {
     shared.time.value = time;
     shared.rockDim.value = damp(shared.rockDim.value, selected ? 0.3 : 1, 2, dt);
-    pace = damp(pace, selected ? 0.02 : 1, 2, dt);
+    pace = damp(pace, selected ? 0.02 : waiting ? 0.06 : 1, waiting ? 5 : 2, dt);
     planets.forEach(p => {
-        p.orbit.rotation.y += p.speed * dt * ORBIT_SPEED * pace;
+        p.M = (p.M + p.speed * dt * ORBIT_SPEED * pace) % (Math.PI * 2); onOrbit(p.orbit, p.M, p.tilt.position);
         p.mesh.rotation.y += dt * (p.mesh.userData.flow ? GAS_SPIN_SPEED : SPIN_SPEED);
         p.tilt.getWorldPosition(p.position); p.tilt.getWorldQuaternion(q);
         p.uniforms.center.value.copy(p.position); p.uniforms.ringN.value.copy(UP).applyQuaternion(q);
-        p.path.material.opacity = damp(p.path.material.opacity, selected ? 0 : 0.13, 4, dt);
+        const wide = clamp((state.freeZoom - 3000) / (ZOOM_MAX - 3000)) * 0.7, i = planets.indexOf(p);
+        p.look.head.value = p.M / (Math.PI * 2);
+        p.look.trail.value = damp(p.look.trail.value, selected || !state.orbits ? 0 : 1, 3, dt);
+        p.look.full.value = damp(p.look.full.value, selected || !state.orbits ? 0 : Math.max(wide, aimed === i ? 1 : 0), aimed === i ? 6 : 3, dt);
         if (!p.moonOrbit) return;
         if (selected === p) {
             // Park the Moon to the right of the planet and a little behind, clear of the title

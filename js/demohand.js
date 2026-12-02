@@ -8,10 +8,15 @@ const REST = [[0, -.95], [.28, -.75], [.5, -.5], [.68, -.28], [.84, -.08], [.3, 
 const FINGERS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]];
 const TIP = [.2, .78];   // where the cursor sits, in hand-widths
 
-function joints({ pinch = 0, vee = 0 }) {
+function joints({ pinch = 0, mid = 0 }) {
     const p = REST.map(q => [...q]);
     const curl = (f, c) => { const b = 5 + f * 4, k = REST[b]; for (let i = 1; i < 4; i++) { const w = c * [0, .35, .85, 1][i]; p[b + i][0] += (k[0] * .9 - p[b + i][0]) * w; p[b + i][1] += (k[1] - .12 - p[b + i][1]) * w; } };
-    if (vee) { curl(2, vee); curl(3, vee); p[4] = [mix(.84, .02, vee), mix(-.08, -.22, vee)]; p[3] = [mix(.68, .28, vee), mix(-.28, -.32, vee)]; p[8][0] += .12 * vee; p[12][0] -= .06 * vee; }
+    if (mid) {   // thumb to middle finger; the first finger stays up out of the way
+        const at = [.12, .44];
+        p[4] = [mix(p[4][0], at[0] + .05, mid), mix(p[4][1], at[1] - .04, mid)]; p[3] = [mix(p[3][0], .52, mid), mix(p[3][1], .1, mid)];
+        p[12] = [mix(p[12][0], at[0], mid), mix(p[12][1], at[1] + .04, mid)]; p[11] = [mix(p[11][0], .1, mid), mix(p[11][1], .66, mid)]; p[10] = [mix(p[10][0], .05, mid), mix(p[10][1], .5, mid)];
+        for (const i of [6, 7, 8]) p[i][0] += .16 * mid * (i - 5) / 3;
+    }
     if (pinch) {
         const at = [.5, .52];
         p[4] = [mix(p[4][0], at[0] + .03, pinch), mix(p[4][1], at[1] - .05, pinch)]; p[3] = [mix(p[3][0], .66, pinch), mix(p[3][1], .12, pinch)];
@@ -28,10 +33,12 @@ const LOOPS = {
     show: k => ({ x: 0, y: mix(-.9, 0, seg(k, 0, .3)) - .9 * seg(k, .85, 1), s: 1.15, planet: 0 }),
     point: k => { const m = seg(k, .08, .45); return { x: mix(-.75, .28, m) - .95 * seg(k, .8, 1), y: mix(-.35, .18, m) - .5 * seg(k, .8, 1), px: .28, py: .18, ring: bump(k, .38, .46, .8, .86) }; },
     pinch: k => ({ x: .0, y: .12, pinch: bump(k, .25, .42, .5, .62), ring: 1 - bump(k, .46, .52, .88, 1), squeeze: bump(k, .25, .42, .5, .62), px: 0, py: .12, grow: bump(k, .5, .68, .88, 1) }),
+    visit: k => { const m = seg(k, .04, .24), on = bump(k, .16, .24, .88, .96); return { x: mix(-.85, -.42, m), y: mix(-.3, -.12, m), pinch: bump(k, .34, .46, .54, .64), ring: on * (1 - seg(k, .54, .6)), tether: on * (1 - seg(k, .5, .56)), squeeze: bump(k, .34, .46, .54, .64), px: .38, py: .2, grow: bump(k, .54, .72, .88, 1) }; },
     turn: k => { const h = bump(k, .12, .24, .78, .88), m = seg(k, .28, .72); return { x: mix(-.5, .5, m) * (1 - seg(k, .88, 1)) - .5 * seg(k, .88, 1), y: -.1, pinch: h, px: 0, py: .22, spin: m * 2.4, big: 1 }; },
     zoom: k => { const h = bump(k, .1, .2, .84, .92), m = bump(k, .26, .48, .56, .78); return { x: 0, y: -.12, pinch: h, s: mix(.8, 1.35, m), px: 0, py: .22, scale: mix(.75, 1.7, m), big: 1 }; },
     flick: k => { const m = seg(k, .34, .48); return { x: mix(.6, -.6, m) + 1.2 * seg(k, .85, 1), y: -.12, slide: m, blur: bump(k, .34, .4, .44, .5) }; },
-    back: k => ({ x: 0, y: -.02, vee: bump(k, .08, .22, .84, .94), hold: seg(k, .28, .62) * (1 - seg(k, .84, .9)), planet: 0 }),
+    back: k => { const t = bump(k, .3, .4, .48, .58), m = seg(k, .4, .56); return { x: .72, y: .02, mid: t, glow: t, leave: m * (1 - seg(k, .9, 1)) }; },
+    land: k => { const p = bump(k, .22, .32, .4, .5), g = seg(k, .48, .86); return { x: .05, y: .02, pinch: p, squeeze: p, ring: 1 - seg(k, .42, .48), px: 0, py: .1, big: 1, rust: 1, scale: mix(1, 4.4, g), dust: g * (1 - seg(k, .9, 1)), blur: g * .6 }; },
     sun: k => { const m = seg(k, .05, .38); return { x: mix(-.4, 0, m), y: mix(.15, -.3, m), pinch: bump(k, .46, .56, .64, .74), px: 0, py: -.3, sun: 1, ring: bump(k, .34, .4, .7, .78), squeeze: bump(k, .46, .56, .64, .74) }; },
     // the mouse versions move an arrow instead of a hand
     mclick: k => ({ mouse: 1, ...LOOPS.pinch(k), x: .02, y: .1 }),
@@ -39,8 +46,9 @@ const LOOPS = {
     mscroll: k => ({ mouse: 1, ...LOOPS.zoom(k), x: .04, y: .2, pinch: 0, scroll: bump(k, .2, .3, .7, .8) }),
     mdock: k => ({ mouse: 1, ...LOOPS.sun(k), sun: 0 }),
     msun: k => ({ mouse: 1, ...LOOPS.sun(k) }),
+    mland: k => ({ mouse: 1, ...LOOPS.land(k) }),
 };
-const SECONDS = { turn: 3.6, zoom: 3.8, mdrag: 3.6, mscroll: 3.8, back: 3.2 }, STILL = { show: .6, point: .6, pinch: .46, turn: .5, zoom: .5, flick: .42, back: .6, sun: .6, mclick: .46, mdrag: .5, mscroll: .5, mdock: .5, msun: .5 };
+const SECONDS = { land: 3.4, mland: 3.4, visit: 3.4, turn: 3.6, zoom: 3.8, mdrag: 3.6, mscroll: 3.8, back: 3.2 }, STILL = { land: .36, mland: .36, back: .44, visit: .46, show: .6, point: .6, pinch: .46, turn: .5, zoom: .5, flick: .42, sun: .6, mclick: .46, mdrag: .5, mscroll: .5, mdock: .5, msun: .5 };
 
 const off = document.createElement('canvas');
 export function drawDemo(canvas, name, time) {
@@ -56,12 +64,12 @@ export function drawDemo(canvas, name, time) {
     f.mouse ? arrow(ctx, f, X, Y) : hand(ctx, f, X, Y, u, dpr, w, h);
 }
 
-function ball(ctx, x, y, r, sun, spin = 0) {
+function ball(ctx, x, y, r, sun, spin = 0, rust = false) {
     ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip();
     const g = ctx.createRadialGradient(x - r * .4, y - r * .45, r * .1, x, y, r * 1.1);
-    (sun ? [[0, '#fff3d2'], [.55, '#ffc76b'], [1, '#e8832a']] : [[0, '#b9d6f5'], [.5, '#5b8fca'], [1, '#172c4d']]).forEach(([o, c]) => g.addColorStop(o, c));
+    (sun ? [[0, '#fff3d2'], [.55, '#ffc76b'], [1, '#e8832a']] : rust ? [[0, '#f2b48a'], [.5, '#c2643a'], [1, '#4a1c0e']] : [[0, '#b9d6f5'], [.5, '#5b8fca'], [1, '#172c4d']]).forEach(([o, c]) => g.addColorStop(o, c));
     ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
-    if (!sun) {   // a few continents, so turning it shows
+    if (!sun && !rust) {   // a few continents, so turning it shows
         ctx.globalAlpha = .4; ctx.fillStyle = '#e9f1df';
         for (const [a, b, s] of [[0, .3, .34], [.9, -.25, .42], [2, .15, .36], [3.1, -.4, .3], [4, .35, .4], [5.1, -.1, .38]]) {
             const t = a + spin; if (Math.cos(t) < 0) continue;
@@ -72,8 +80,14 @@ function ball(ctx, x, y, r, sun, spin = 0) {
 }
 function planet(ctx, f, X, Y, u) {
     if (f.slide !== undefined) { for (let i = -1; i < 3; i++) { const p = (i - f.slide) * 1.5, r = u * .26 * (1 - Math.min(Math.abs(p), 1) * .35); ctx.globalAlpha = Math.max(0, 1 - Math.abs(p) * .5); ball(ctx, X(p), Y(.28), r, false, i * 1.9); } ctx.globalAlpha = 1; return; }
+    if (f.tether > .02) { ctx.globalAlpha = f.tether * .7; ctx.strokeStyle = '#f5efe6'; ctx.lineWidth = 1.25; ctx.beginPath(); ctx.moveTo(X(f.x), Y(f.y)); ctx.lineTo(X(f.px), Y(f.py)); ctx.stroke(); ctx.globalAlpha = 1; }
+    if (f.leave !== undefined) {   // the planet shrinks into its place around the Sun
+        const q = f.leave; ctx.globalAlpha = q; ball(ctx, X(-.4), Y(.12), u * .17, true); ctx.strokeStyle = 'rgba(245,239,230,.3)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(X(-.4), Y(.12), u * .62, u * .24, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+        return ball(ctx, X(mix(-.4, .2, q)), Y(mix(.12, .06, q)), u * mix(.42, .07, q), false);
+    }
     const x = X(f.px || 0), y = Y(f.py || 0), r = u * (f.big ? .3 : .17) * (f.scale || 1) * (1 + (f.grow || 0) * 1.1);
-    ball(ctx, x, y, r, f.sun, f.spin || 0);
+    ball(ctx, x, y, r, f.sun, f.spin || 0, f.rust);
+    if (f.dust > .01) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = f.dust * .75; ctx.fillStyle = '#b5704a'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); ctx.restore(); }   // the dust you land through
     if (f.ring) {
         const q = f.squeeze || 0; ctx.globalAlpha = f.ring; ctx.strokeStyle = '#f5efe6'; ctx.lineWidth = 1.5;
         for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .66, l = mix(.82, 1.56, q); ctx.beginPath(); ctx.arc(x, y, r + 11 - q * 4, a, a + l); ctx.stroke(); }
@@ -93,11 +107,11 @@ function hand(ctx, f, X, Y, u, dpr, w, h) {
     o.fillStyle = o.strokeStyle = skin; o.lineWidth = s * .3; o.beginPath(); [0, 1, 5, 9, 13, 17].forEach((i, n) => (n ? o.lineTo(...P[i]) : o.moveTo(...P[i]))); o.closePath(); o.fill(); o.stroke();
     // fingers; a soft edge only where one folds over the palm
     const W = [.27, .235, .245, .23, .2];
-    [4, 3, 2, 1, 0].forEach(n => { const line = bend(FINGERS[n]), folded = n === 0 ? f.pinch || f.vee : n > 2 ? f.vee : n === 1 ? f.pinch : 0; if (folded > .05) path(line.slice(3), s * (W[n] + .05), `rgba(96, 58, 22, ${(.42 * folded).toFixed(2)})`); path(line, s * W[n], skin); });
+    (f.mid ? [4, 3, 0, 2, 1] : [4, 3, 2, 1, 0]).forEach(n => {   // for the back tap the thumb goes behind, so the bent middle finger shows
+         const line = bend(FINGERS[n]), folded = n === 0 ? f.pinch : n === 2 ? f.mid : n === 1 ? f.pinch : 0; if (folded > .05) path(line.slice(3), s * (W[n] + .05), `rgba(96, 58, 22, ${(.42 * folded).toFixed(2)})`); path(line, s * W[n], skin); });
     ctx.globalAlpha = 1 - (f.blur || 0) * .4; ctx.drawImage(off, 0, 0, w, h); ctx.globalAlpha = 1;
     // Thumb and fingertip light up as they close
-    if (f.pinch > .02) for (const i of [4, 8]) { ctx.globalAlpha = f.pinch; ctx.fillStyle = '#ff9a3d'; ctx.beginPath(); ctx.arc(...P[i], s * .12, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
-    if (f.hold > .01) { const x = (P[8][0] + P[12][0]) / 2, y = (P[8][1] + P[12][1]) / 2; ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(245,239,230,.2)'; ctx.beginPath(); ctx.arc(x, y, s * .42, 0, 7); ctx.stroke(); ctx.strokeStyle = '#ffb066'; ctx.beginPath(); ctx.arc(x, y, s * .42, -Math.PI / 2, -Math.PI / 2 + f.hold * 6.283); ctx.stroke(); }
+    if (f.pinch > .02 || f.glow > .02) for (const i of f.glow ? [4, 12] : [4, 8]) { ctx.globalAlpha = f.glow || f.pinch; ctx.fillStyle = '#ff9a3d'; ctx.beginPath(); ctx.arc(...P[i], s * .12, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
 }
 // A little mouse with its wheel turning, beside the arrow
 function wheel(ctx, f, X, Y, time) {

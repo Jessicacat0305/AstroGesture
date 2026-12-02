@@ -8,7 +8,7 @@ An immersive, high-fidelity 3D solar system visualisation powered by **Three.js*
 
 *   **One Simple Control**: Point, pinch to choose, hold and move to look around. Hand, mouse and touch all work the same way.
 *   **A Dock of Worlds**: Every planet, always one step away, with the Sun as home.
-*   **Learn by Doing**: An eight-lesson tutorial demonstrates each move, shows what the app sees your hand doing, corrects you when a move isn't landing, and moves on once you've done it. The ? button shows every control on one page.
+*   **Learn by Doing**: A nine-lesson tutorial (it ends with landing on Mars and lifting off again) demonstrates each move, shows what the app sees your hand doing, corrects you when a move isn't landing, and moves on once you've done it. The ? button shows every control on one page.
 *   **Your Hand in Space**: Your hand appears in the scene as glowing dust. It is a lantern that lights nearby planets, and it parts the asteroid belt as it moves through. Make a fist and it burns brighter.
 *   **Film Camera**: An opening shot that pulls back from the Sun, curved flights between planets with warp streaks, and arrivals on the sunlit side.
 *   **Living Sun**: An animated plasma surface with a streaming corona, real HDR bloom and a lens flare.
@@ -54,21 +54,27 @@ There is one rule: **point, pinch to choose, hold to move.**
 | To | With your hand | With a mouse |
 | --- | --- | --- |
 | Point | Move your open hand | Move |
-| Choose a planet or button | Pinch thumb and finger | Click |
+| Visit a planet | Point roughly towards it, then pinch or make a fist | Click |
+| Press a button | Pinch thumb and finger | Click |
 | Look around | Keep pinching (or make a fist) and move | Drag |
 | Zoom | Push or pull while holding | Scroll |
-| Next / previous planet | Flick your open hand left or right | `←` `→`, or the dock |
-| Go back | Pinch the Sun in the dock, or hold a V-sign (✌🏻) | Click the Sun, or `Esc` |
+| Next / previous planet | Flick your open hand left or right (not while you're on a planet's surface, so looking around there can't throw you off) | `←` `→`, or the dock |
+| Land (any planet) | Pinch the planet you're visiting again, or keep pushing in | Click it again, or keep scrolling in |
+| Go back | Tap your thumb to your middle finger, once, keeping your first finger up (flicking your open hand up, pinching the Sun in the dock, or pulling a held pinch away also work) | Click the Sun, scroll out, or `Esc` |
+
+On the surface, Go back lifts you off into orbit; do it again to return to the whole system.
 
 Moving an open hand only ever points, so you can rest or reposition it without turning the view. Let go while moving and the view keeps turning, like a globe.
 
-> The cursor ring closes as your fingers do, so you can see a pinch coming. Buttons pull the cursor in. Detection is **distance-invariant** and **smoothed** with a One-Euro filter. Your video never leaves the computer.
+> The cursor ring closes as your fingers do, so you can see a pinch coming. Buttons pull the cursor in. The planet nearest your hand lights up, with a thread to it, its whole orbit appears, and the planets slow down while you choose. Otherwise each planet leaves only a fading trail; zoom right out to see every orbit. Orbits are the real shapes: tilted, slightly oval, faster near the Sun. Detection is **distance-invariant** and **smoothed** with a One-Euro filter. Your video never leaves the computer.
 
 ![The whole system, with a hand pointing at Earth and the dock of worlds below](screenshots/free-exploration.jpg)
 
 ![Visiting Earth, with its facts on the left and the Moon beside it](screenshots/selection-mode.jpg)
 
-**More keys:** `1`–`8` go straight to a planet, `0` goes home, `R` recentres, `Enter` selects.
+**More keys:** `1`–`8` go straight to a planet, `0` goes home, `R` recentres, `Enter` selects, `O` hides the orbit lines for a clean sky.
+
+**Camera off:** click the hand button in the top-right corner, or press `C`. The camera stops completely (its light goes out) and the mouse keeps working. Do the same to turn it back on.
 
 ---
 
@@ -130,10 +136,11 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/shaders.js` | All the GLSL: Sun, corona, planets, halos, rings, rocks, film grade | how anything is lit or coloured |
 | `js/bodies.js` | Builds the sky, Sun, planets, Moon, belt and comet, and moves them; the planet list is the `planetData` array | add or edit a planet (size, speed, texture, tilt, facts) |
 | `js/camera.js` | Opening shot, flights, framing, lens flare, `planetAt()` | how the camera moves |
+| `js/surface.js`, `js/surface-skies.js` | Dive and lift-off, head-look, and procedural landscapes for all eight planets | landing timing, terrain, clouds and skies |
 | `js/hand.js` | Draws your hand as dust and finds it in 3D | how the hand looks |
-| `js/gestures.js` | Hand tracking: `read()` works out pointing, pinch, fist, V-sign and flick | how a pose is recognised, or its sensitivity (the "Sensitivity knobs" block at the top) |
+| `js/gestures.js` | Hand tracking: `read()` works out pointing, pinch, fist, back tap and flick | how a pose is recognised, or its sensitivity (the "Sensitivity knobs" block at the top) |
 | `js/interaction.js` | One control layer for hand, mouse, touch and keys | turn speed, throw, tap distance, keys |
-| `js/overlay.js` | Planet names, lock-on ring, hand cursor | how pointing looks |
+| `js/overlay.js` | Planet names, lock-on ring and thread, hand cursor | how pointing looks |
 | `js/dock.js`, `js/thumbs.js` | The dock and its planet portraits | dock size and swell |
 | `js/tutorial.js` | The tutorial and the controls sheet | lessons, wording, corrections |
 | `js/demohand.js` | The demonstration hand | how each move is acted out |

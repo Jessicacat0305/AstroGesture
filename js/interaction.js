@@ -10,29 +10,33 @@
 
 import { state, resetView, ZOOM_MIN, ZOOM_MAX } from './state.js';
 import { planets } from './bodies.js';
-import { planetAt, isFlying } from './camera.js';
+import { planetAt, behindSun, isFlying } from './camera.js';
 import { selectPlanet, exitSelection, cyclePlanet, goBack } from './ui.js';
 import { clamp, damp } from './helpers.js';
+import { FOCUS_NEAR, clearDive, pushDive, beginDive, canLand, surfaceMode, turnSurface, recentreSurface } from './surface.js';
 
 const TURN_X = 3.2, TURN_Y = 1.4;          // radians per screen half
 const PITCH_MIN = -1.2, PITCH_MAX = 1.3, FOCUS_PITCH = 0.9;
 const SPIN_FRICTION = 2.4;                 // how quickly a thrown view comes to rest
 const THROW = 1.1;                         // fastest you can throw it, in screen halves per second
-const TAP_MS = 700;
-const TAP_SLOP = { mouse: 0.014, hand: 0.06 };   // how far you may drift and still count as a tap
-const PLANET_PX = { mouse: 30, hand: 58 };       // how close counts as pointing at a planet
-const MAGNET_PX = 30;                            // buttons pull the hand cursor in from this far
-const PINCH_MEMORY_MS = 160;                     // closing your fingers nudges the cursor, so a pinch counts for what you were just pointing at
+const TAP_MS = { mouse: 700, hand: 2000 };         // a hand takes its time
+const TAP_SLOP = { mouse: 0.014, hand: 0.06 };   // how far you may drift before it counts as moving the view
+const PLANET_PX = { mouse: 22, hand: 46 };       // how close to its edge counts as pointing at a planet
+const PLANET_REACH = 0.4;                        // with your hand, in the whole-system view: the nearest planet within this much of the screen's height is yours, so you only have to point roughly
+const PLANET_SLOP = 0.16, GRAB_MS = 300, GRAB_SLOP = 0.26;   // a hand choosing a planet may drift this far; in the first moments, while the fingers are still closing, further
+const CHOICE_MS = 700;                           // how long closing fingers keep their planet before it counts as a resting, half-closed hand
+const MAGNET_PX = 30, DOCK_PX = 55;              // buttons pull the hand cursor in from this far; the row of worlds from further
+const PINCH_MEMORY_MS = 160, CLOSING_MEMORY_MS = 450;   // closing your fingers nudges the cursor, so a pinch counts for what you were just pointing at, and for longer if you'd already started closing
 
 export const pointer = { x: 0, y: 0, source: 'mouse', visible: false, pressed: false, dragging: false, zooming: false, strength: 0, over: null, lastInput: performance.now() };
 const events = new EventTarget();
 export const on = (type, fn) => events.addEventListener(type, e => { if (fn(e.detail) === true) e.preventDefault(); });
 const emit = (type, detail) => !events.dispatchEvent(new CustomEvent(type, { detail, cancelable: true }));   // true if a listener claimed it
 
-let drag = null, spin = { x: 0, y: 0 }, recent = null, recentAt = 0, tx = 0, ty = 0, overUI = false;
+let drag = null, spin = { x: 0, y: 0 }, recent = null, recentAt = 0, closing = false, tx = 0, ty = 0, overUI = false;
 
 const turn = (dx, dy) => {
-    if (!state.allow.turn) return;
+    if (!state.allow.turn || turnSurface(dx, dy)) return;
     if (state.isSelectionMode) { state.focusYaw -= dx * TURN_X * 0.7; state.focusPitch = soft(state.focusPitch, -dy * TURN_Y, -FOCUS_PITCH, FOCUS_PITCH); }
     else { state.cameraAngleY -= dx * TURN_X; state.cameraAngleX = soft(state.cameraAngleX, -dy * TURN_Y, PITCH_MIN, PITCH_MAX); }
 };
@@ -41,6 +45,10 @@ function soft(v, d, lo, hi) {
     const past = v > hi ? v - hi : v < lo ? lo - v : 0;
     return v + d * (past > 0 && Math.sign(d) === (v > hi ? 1 : -1) ? 1 / (1 + past * 14) : 1);
 }
+
+const isVisited = i => state.isSelectionMode && i === state.currentIdx;
+// a planet you could choose or land on gets the same allowance for the drift of closing fingers
+const slop = (source, now) => (source === 'hand' && drag.over && drag.over.type !== 'ui' && (!isVisited(drag.over.index) || canLand()) ? (now - drag.t0 < GRAB_MS ? GRAB_SLOP : PLANET_SLOP) : TAP_SLOP[source]);
 
 export function wake() { pointer.lastInput = performance.now(); }
 
@@ -51,7 +59,7 @@ export function pointTo(x, y, source) {
     if (!drag || state.sheet) return;
     const dx = x - drag.x, dy = y - drag.y, now = performance.now(), dt = Math.max((now - drag.t) / 1000, 1e-3);
     drag.travel = Math.max(drag.travel, Math.hypot(x - drag.x0, y - drag.y0));
-    if (!pointer.dragging && drag.travel > TAP_SLOP[source] && drag.over?.type !== 'ui') { pointer.dragging = true; drag.x = x; drag.y = y; drag.t = now; return; }
+    if (!pointer.dragging && drag.over?.type !== 'ui' && state.allow.turn && drag.travel > slop(source, now)) { pointer.dragging = true; drag.x = x; drag.y = y; drag.t = now; return; }
     drag.x = x; drag.y = y; drag.t = now;
     if (!pointer.dragging) return;
     if (pointer.zooming) { drag.vx = drag.vy = 0; return; }   // pushing or pulling: hold the view still
@@ -64,9 +72,10 @@ export function pointTo(x, y, source) {
 export function press() {
     if (drag || !state.started && pointer.source === 'mouse') return;
     wake(); spin.x = spin.y = 0; state.follow = 14;   // catching a moving view stops it
-    const over = pointer.over ?? (pointer.source === 'hand' && performance.now() - recentAt < PINCH_MEMORY_MS ? recent : null);
+    const remembered = surfaceMode() && recent?.type === 'planet' ? null : recent;
+    const over = pointer.over ?? (pointer.source === 'hand' && performance.now() - recentAt < (closing ? CLOSING_MEMORY_MS : PINCH_MEMORY_MS) && !remembered?.el?.disabled ? remembered : null);
     pointer.pressed = true;
-    drag = { x: tx, y: ty, x0: tx, y0: ty, t: performance.now(), t0: performance.now(), vx: 0, vy: 0, travel: 0, over };
+    drag = { x: tx, y: ty, x0: tx, y0: ty, t: performance.now(), t0: performance.now(), vx: 0, vy: 0, travel: 0, zoomed: 0, over };
     over?.el?.classList.add('is-pressed');
 }
 
@@ -76,17 +85,32 @@ export function release(cancelled = false) {
     drag = null; pointer.pressed = false; d.over?.el?.classList.remove('is-pressed'); wake();
     if (pointer.dragging) {
         pointer.dragging = false;
-        if (!cancelled && !still) { spin.x = clamp(d.vx, -THROW, THROW); spin.y = clamp(d.vy, -THROW, THROW) * 0.6; }   // let go while moving and it keeps turning
-    } else if (!cancelled && held < TAP_MS && d.over) {
-        if (d.over.type === 'ui') d.over.el.click(); else selectPlanet(d.over.index);
-    } else if (!cancelled) emit('miss');
+        if (!cancelled && !still && !surfaceMode()) { spin.x = clamp(d.vx, -THROW, THROW); spin.y = clamp(d.vy, -THROW, THROW) * 0.6; }   // let go while moving and it keeps turning
+    } else if (!cancelled && held < TAP_MS[pointer.source] && d.zoomed < 0.15 && d.over) {
+        if (d.over.type === 'ui') d.over.el.click();
+        else if (isVisited(d.over.index) && beginDive()) spin.x = spin.y = 0;
+        else selectPlanet(d.over.index);
+    } else if (!cancelled && d.zoomed < 0.15) emit('miss');
 }
 
+const FOCUS_FAR = 1.35, LEAVE_PULL = 0.08, LEAVE_REST_MS = 900;   // how far back you can pull from a planet, and how much further lets go of it
+let pulled = 0, leftAt = -1e9;
 export function zoomBy(k) {
-    wake(); if (!state.allow.zoom || state.sheet) return;
-    state.follow = 14;
-    if (state.isSelectionMode) state.focusZoom = clamp(state.focusZoom * k, 0.75, 1.7);
-    else state.freeZoom = clamp(state.freeZoom * k, ZOOM_MIN, ZOOM_MAX);
+    wake(); if (!state.allow.zoom || state.sheet || performance.now() - leftAt < LEAVE_REST_MS) return;
+    if (surfaceMode()) return;
+    state.follow = 14; if (drag) drag.zoomed += Math.abs(Math.log(k));
+    if (state.isSelectionMode) {
+        // Keep pulling back past the limit and you let go of the planet
+        const want = state.focusZoom * k, past = Math.log(want / FOCUS_FAR);
+        pulled = past > 0 ? pulled + past : k > 1 ? pulled : 0;
+        state.focusZoom = clamp(want, FOCUS_NEAR, FOCUS_FAR);
+        if (k > 1) clearDive();
+        else if (want < FOCUS_NEAR && !isFlying()) {
+            pushDive(Math.log(FOCUS_NEAR / want));
+            if (surfaceMode()) { spin.x = spin.y = 0; release(true); }
+        }
+        if (pulled > LEAVE_PULL && state.allow.back) { pulled = 0; leftAt = performance.now(); release(true); exitSelection(); }
+    } else state.freeZoom = clamp(state.freeZoom * k, ZOOM_MIN, ZOOM_MAX);
     emit('zoom', k);
 }
 
@@ -98,31 +122,37 @@ function setOver(next) {
     if (same || (!a && !next)) return;
     a?.el?.classList.remove('is-over'); next?.el?.classList.add('is-over');
     pointer.over = next;
-    if (next) { recent = next; recentAt = performance.now(); emit('over', next); }
+    if (!next && !pointer.pressed) { recent = a; recentAt = performance.now(); closing = pointer.strength > 0.2; }
+    if (next) { recent = next; recentAt = performance.now(); closing = false; emit('over', next); }
 }
 // While a sheet is open, only its own buttons can be pointed at
 let hitRoot = null;
 export function setHits(root) { hitRoot = root; }
 function buttonNear(px, py) {
-    let best = null, bd = MAGNET_PX;
+    let best = null, bd = 1;
     for (const el of (hitRoot || document).querySelectorAll('[data-hit]')) {
         if (el.disabled || el.closest('[inert]') || !el.checkVisibility({ visibilityProperty: true })) continue;
         const r = el.getBoundingClientRect();
-        const d = Math.hypot(Math.max(r.left - px, 0, px - r.right), Math.max(r.top - py, 0, py - r.bottom));
+        const d = Math.hypot(Math.max(r.left - px, 0, px - r.right), Math.max(r.top - py, 0, py - r.bottom)) / (el.classList.contains('world') ? DOCK_PX : MAGNET_PX);
         if (d < bd) { bd = d; best = el; if (d === 0) break; }
     }
     return best;
 }
+const panel = document.getElementById('tutorial');
+const hidden = (x, y, i) => (isVisited(i) ? !canLand() : !state.allow.planets) || behindSun(i) || (!panel.inert && x < panel.getBoundingClientRect().right + 10);
+let closeAt = 0;
 function look() {
     if (!pointer.visible || pointer.dragging) return setOver(null);
+    const now = performance.now(); if (pointer.strength <= 0.3) closeAt = now;
+    if (!surfaceMode() && pointer.source === 'hand' && pointer.over?.type === 'planet' && !isFlying() && state.allow.planets && !state.sheet && (pointer.pressed || pointer.strength > 0.3 && now - closeAt < CHOICE_MS)) return;   // once your fingers start to close, the choice is made
     if (pointer.source === 'hand') {
         const el = buttonNear((pointer.x + 1) / 2 * innerWidth, (1 - pointer.y) / 2 * innerHeight);
         if (el) return setOver({ type: 'ui', el });
     } else if (overUI) return setOver(null);   // the browser handles the mouse over buttons
-    if (!state.started || isFlying() || !state.allow.planets || state.sheet) return setOver(null);
+    if (surfaceMode() || !state.started || isFlying() || !(state.allow.planets || canLand()) || state.sheet) return setOver(null);   // in the tutorial's landing lesson, only the planet you're visiting
     const held = pointer.over?.type === 'planet' ? pointer.over.index : -1;   // hold on a little past the edge, so it doesn't flicker
-    let i = planetAt(pointer.x, pointer.y, PLANET_PX[pointer.source], held);
-    if (state.targetPlanet && planets[i] === state.targetPlanet) i = -1;
+    const roughly = pointer.source === 'hand' && !state.isSelectionMode;
+    const i = planetAt(pointer.x, pointer.y, roughly ? innerHeight * PLANET_REACH : PLANET_PX[pointer.source], held, hidden);
     setOver(i < 0 ? null : { type: 'planet', index: i });
 }
 
@@ -167,7 +197,8 @@ export function initInteraction(canvas) {
         else if (k === 'Enter') { if (state.allow.planets) selectPlanet(pointer.over?.type === 'planet' ? pointer.over.index : state.currentIdx); }
         else if (n >= 1 && n <= planets.length) { if (state.allow.dock) selectPlanet(n - 1); }
         else if (n === 0) { if (state.allow.back) exitSelection(); }
-        else if (k === 'r') resetView();
+        else if (k === 'r' && !recentreSurface()) resetView();
+        else if (k === 'o') state.orbits = !state.orbits;
     });
 }
 
