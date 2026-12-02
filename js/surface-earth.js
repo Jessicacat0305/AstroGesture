@@ -437,22 +437,23 @@ function grassGeometry() {
     return mesh;
 }
 
-function makeGrass(site,time,height,noise) {
+function makeGrass(site,weather,height,noise) {
     const material = new THREE.ShaderMaterial({
         side:THREE.DoubleSide,
-        uniforms:{time,sunDir:{value:site.sun}},
+        uniforms:{time:weather.time,windTravel:weather.travel,sunDir:{value:site.sun}},
         vertexShader:`
             attribute vec3 blade;
-            uniform float time;
+            uniform float time,windTravel;
             varying vec3 color, world;
             varying float leaf, translucence;
             void main(){
                 vec3 origin=instanceMatrix[3].xyz;
-                vec3 bent=position;
-                float breeze=sin(time*.39+origin.x*.34+origin.z*.21);
-                bent.x+=breeze*blade.x*blade.x*.037;
-                bent.z+=breeze*blade.x*blade.x*.024;
-                vec4 p=modelMatrix*instanceMatrix*vec4(bent,1.);
+                float air=windTravel+origin.x+origin.z*.41;
+                float pulse=pow(.5+.5*sin(air*.39+.6*sin(origin.z*.18)),2.);
+                float breeze=.19+.59*pulse+.22*sin(time*2.1+origin.x*.63+blade.z*2.);
+                vec4 p=modelMatrix*instanceMatrix*vec4(position,1.);
+                // A gust leans whole patches inland, with a little flutter at the tips.
+                p.xz+=vec2(-.17,-.039)*breeze*blade.x*blade.x*length(instanceMatrix[0].xz);
                 world=p.xyz;
                 color=instanceColor*(.64+.56*blade.z);
                 leaf=blade.x;
@@ -497,7 +498,113 @@ function makeGrass(site,time,height,noise) {
     return grass;
 }
 
-export function buildCoast(group,site,time,landscapeMesh,noise) {
+function addSurfSpray(group, weather, seaY) {
+    const count=16, geo=new THREE.PlaneGeometry(2,2);
+    const material=new THREE.ShaderMaterial({
+        uniforms:{time:weather.time, windTravel:weather.travel},
+        transparent:true,depthWrite:false,side:THREE.DoubleSide,forceSinglePass:true,
+        vertexShader:`
+            uniform float time,windTravel;
+            varying vec2 vUv;
+            varying vec2 waveAt;
+            varying float vSeed;
+            void main(){
+                vec3 origin=instanceMatrix[3].xyz;
+                vUv=uv;
+                vSeed=-origin.z*.31;
+                waveAt=origin.xz;
+                vec4 p=instanceMatrix*vec4(position,1.);
+                float lean=.77+.42*sin(windTravel*.22+vSeed);
+                p.x-=uv.y*lean;
+                p.z-=uv.y*.48;
+                gl_Position=projectionMatrix*viewMatrix*p;
+            }
+        `,
+        fragmentShader:`
+            uniform float time;
+            varying vec2 vUv,waveAt;
+            varying float vSeed;
+            ${NOISE}${SURF}
+            void main(){
+                float phase=fract(swell(waveAt,0.,surfCycle(time)));
+                float lift=smoothstep(.21,.44,phase)*(1.-smoothstep(.58,.95,phase));
+                vec2 p=vec2(vUv.x*2.-1.,vUv.y);
+                vec2 q=vec2(p.x*3.+vSeed,p.y*4.-phase*3.);
+                float cloud=hills(q+vec2(time*.28,-time*.16));
+                float puff=(1.-smoothstep(.2,1.,length(vec2(p.x,p.y*1.36))))*smoothstep(0.,.16,p.y);
+                gl_FragColor=vec4(.65,.69,.66,puff*smoothstep(.25,.75,cloud)*lift*.52);
+            }
+        `,
+    });
+    const spray=new THREE.InstancedMesh(geo,material,count), pose=new THREE.Object3D(), rand=randomFrom(527);
+    for(let i=0;i<count;i++){
+        const z=-11-i*4.1+rand()*2.8;
+        const x=shore(z)-1.25/.36+.72+rand()*1.1;
+        const tall=.42+rand()*1.0;
+        pose.position.set(x,seaY+tall*.39,z);
+        pose.rotation.set(0,-.78+rand()*.52,0);
+        pose.scale.set(1.8+rand()*3.3,tall*.62,1);
+        pose.updateMatrix();
+        spray.setMatrixAt(i,pose.matrix);
+    }
+    spray.renderOrder=2;
+    group.add(spray);
+}
+
+function addSeabirds(group, weather) {
+    // Wing outline runs from the shoulder to the swept tip and back along the trailing edge.
+    const wing=[[.04,.15],[.28,.22],[.57,.09],[.98,-.26],[.73,-.19],[.45,-.07],[.20,-.10],[.04,-.20]];
+    const positions=[], index=[];
+    for(const side of [-1,1]){
+        const start=positions.length/3;
+        for(const [x,z] of wing)positions.push(side*x,-x*x*.025,-z);
+        for(let i=1;i<wing.length-1;i++)index.push(start,start+i,start+i+1);
+    }
+    const body=positions.length/3;
+    positions.push(0,0,-.30,-.085,0,-.04,-.067,0,.30,0,0,.24,.067,0,.30,.085,0,-.04);
+    index.push(body,body+1,body+3,body+1,body+2,body+3,body,body+3,body+5,body+3,body+4,body+5);
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geo.setIndex(index);
+    const material=new THREE.ShaderMaterial({
+        uniforms:{time:weather.time},side:THREE.DoubleSide,
+        vertexShader:`
+            uniform float time;
+            attribute float offset;
+            void main(){
+                float t=time+offset;
+                float stroke=smoothstep(.69,.74,fract(t*.169))*(1.-smoothstep(.93,.99,fract(t*.169)));
+                vec3 p=position;
+                float swing=.14+stroke*.77*sin(t*16.);
+                p.y+=pow(abs(p.x),1.26)*swing;
+                p.x*=cos(swing*.72);
+                gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);
+            }
+        `,
+        fragmentShader:`void main(){gl_FragColor=vec4(.045,.043,.049,1.);}`,
+    });
+    const phases=[.0,1.28,2.05], pose=new THREE.Object3D();
+    geo.setAttribute('offset',new THREE.InstancedBufferAttribute(new Float32Array(phases),1));
+    const birds=new THREE.InstancedMesh(geo,material,phases.length);
+    birds.frustumCulled=false;
+    birds.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    group.add(birds);
+    return () => {
+        phases.forEach((phase,i)=>{
+            const n=weather.time.value*.21+phase;
+            const dx=17*Math.cos(n), dz=19*Math.sin(n);
+            pose.position.set(19+17*Math.sin(n),4.9+i*.9+.69*Math.sin(n*2),-57-19*Math.cos(n)-i*8);
+            pose.rotation.set(.065*Math.cos(n*2),Math.atan2(-dx,-dz),-.29-.12*Math.sin(n),'YXZ');
+            pose.scale.setScalar(.91-i*.11);
+            pose.updateMatrix();
+            birds.setMatrixAt(i,pose.matrix);
+        });
+        birds.instanceMatrix.needsUpdate=true;
+    };
+}
+
+export function buildCoast(group,site,weather,landscapeMesh,noise) {
+    const { time }=weather;
     const base=coastHeight(0,0,noise), terrain=(x,z)=>coastHeight(x,z,noise)-base;
     const sand=new THREE.Color(0xdfcfb4);
     const ground=coastalMaterial(site,time,-base,false);
@@ -526,7 +633,9 @@ export function buildCoast(group,site,time,landscapeMesh,noise) {
     addPebbles(group,height,stone,{seed:318,palette:[0xb4a88a,0x505763],count:620,radius:26,fine:true,sizeRange:[.018,.28],
         accept:(x,z)=>shore(z)-x>3.3,footprints:shadows});
     addContactShadows(group,height,shadows,.48);
-    group.add(makeSea(site,time,-base,rockSites),makeGrass(site,time,height,noise));
+    group.add(makeSea(site,time,-base,rockSites),makeGrass(site,weather,height,noise));
+    addSurfSpray(group,weather,-base);
+    weather.move=addSeabirds(group,weather);
 
     const sun=new THREE.DirectionalLight(0xffbd75,3.12);
     sun.target.position.set(0,-1,-18);
