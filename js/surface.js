@@ -8,6 +8,7 @@ import { state } from './state.js';
 import { addContactShadows, addPebbles, NOISE, randomFrom, roundedStone } from './surface-detail.js';
 import { GIANT_SKY, SUN_SKY, URANUS_SKY, VENUS_SKY } from './surface-skies.js';
 import { buildCoast, EARTH_SKY } from './surface-earth.js';
+import { buildWeather, createWeather, MARS_STORM, updateWeather } from './surface-weather.js';
 import { clamp, damp, makeDotTexture, mix, reducedMotion } from './helpers.js';
 
 export const FOCUS_NEAR = 0.75, LAND_HINT_AT = 0.84;
@@ -68,6 +69,7 @@ export const landingSite = () => worlds[state.targetPlanet?.mesh.name];
 const built = new Map();
 const surfaceCamera = new THREE.PerspectiveCamera(51, 1, 0.12, 22000);
 const projectedSun = new THREE.Vector3(), viewDirection = new THREE.Vector3();
+const renderHeight = { value: 1 };
 const passage = grade.passage.value;
 let visit = null, charge = 0, chargedAt = 0, chargePlanet = null, showing = null;
 let preview = 0, previewSite = null;
@@ -92,7 +94,8 @@ export function beginDive() {
     const site = landingSite();
     let world = built.get(site);
     if (!world) { world = buildWorld(site); built.set(site, world); }
-    visit = { world, progress: 0, back: false, after: null, entryCover: passage.x, yaw: 0, pitch: site.pitch, lookYaw: 0, lookPitch: site.pitch };
+    world.weather.reset();
+    visit = { world, weatherTime: 0, progress: 0, back: false, after: null, entryCover: passage.x, yaw: 0, pitch: site.pitch, lookYaw: 0, lookPitch: site.pitch };
     clearDive(); preview = 0;
     return true;
 }
@@ -123,7 +126,7 @@ export function surfaceMoved() {
     return surfaceMode() === 'landed' && (Math.abs(Math.sin(visit.yaw / 2)) + Math.abs(visit.pitch - visit.world.site.pitch) > 0.05);
 }
 
-export function updateSurface(dt, time) {
+export function updateSurface(dt) {
     grade.earthLook.value = 0;
     if (!visit) {
         if (chargePlanet !== state.targetPlanet || state.sheet || state.focusZoom > FOCUS_NEAR) clearDive();
@@ -168,21 +171,36 @@ export function updateSurface(dt, time) {
         return camera;
     }
 
+    const { weather } = world;
+    visit.weatherTime += dt;
+    world.time.value = reducedMotion ? 0 : visit.weatherTime;
+    renderHeight.value = renderer.domElement.height;
+    updateWeather(weather, dt);
+
     const fall = reducedMotion ? 0 : (1 - smooth(0.5, 1, p)) ** 1.5;
     visit.lookYaw = damp(visit.lookYaw, visit.yaw, HEAD_EASE, dt);
     visit.lookPitch = damp(visit.lookPitch, visit.pitch, HEAD_EASE, dt);
     surfaceCamera.aspect = camera.aspect;
     surfaceCamera.fov = site.fov + 13 * fall;
     surfaceCamera.position.set(0, site.height + site.descent * fall, fall * (site.clouds ? 1000 : 66));
-    surfaceCamera.lookAt(projectedSun.copy(surfaceCamera.position).add(direction(visit.lookYaw, visit.lookPitch - fall * (site.clouds && site.kind !== 2 ? .31 : .53), viewDirection)));
+    let yaw = visit.lookYaw, pitch = visit.lookPitch - fall * (site.clouds && site.kind !== 2 ? .31 : .53);
+    if (!reducedMotion) {
+        const { wind, gust } = weather, t = world.time.value, settled = 1 - fall;
+        const buffet = (wind.buffet ?? 0) * gust.value * settled;
+        const bob = (wind.bob ?? 0) * settled;
+        surfaceCamera.position.x += bob * (1.2 * Math.sin(t*.47) + .4 * Math.sin(t*.91));
+        surfaceCamera.position.y += bob * Math.sin(t*.72);
+        yaw += buffet * Math.sin(t*7.3) + bob * .011 * Math.sin(t*.81);
+        pitch += buffet * .57 * Math.sin(t*9.1) + bob * .009 * Math.sin(t*.67);
+    }
+    surfaceCamera.lookAt(projectedSun.copy(surfaceCamera.position).add(direction(yaw, pitch, viewDirection)));
     surfaceCamera.updateProjectionMatrix(); surfaceCamera.updateMatrixWorld();
     world.sky.position.copy(surfaceCamera.position);
-    world.time.value = reducedMotion ? 0 : time - world.createdAt;
     if (world.phobos) direction(0.27 - Math.sin(world.time.value * .028) * .59, 0.29, world.phobos.position).multiplyScalar(SKY_OBJECT_DISTANCE);
     grade.bars.value = grade.warp.value = 0;
     projectedSun.copy(surfaceCamera.position).addScaledVector(site.sun, 1000).project(surfaceCamera);
     grade.sun.value.set((projectedSun.x + 1) / 2, (projectedSun.y + 1) / 2,
-        projectedSun.z < 1 && Math.abs(projectedSun.x) < 1 && Math.abs(projectedSun.y) < 1 ? SUN_FLARES[site.kind] : 0);
+        projectedSun.z < 1 && Math.abs(projectedSun.x) < 1 && Math.abs(projectedSun.y) < 1 ? SUN_FLARES[site.kind] * (1 - .42 * weather.gust.value) : 0);
     return surfaceCamera;
 }
 
@@ -222,7 +240,7 @@ vec3 sunlight(vec3 ray, float angle) {
     float corona=exp(-max(0.,angle-sunSize)*130.)*(.13+rays*.18)+exp(-angle*23.)*.044;
     return vec3(1.04,.89,.73)*corona+vec3(9.,8.7,8.2)*disc*(.7+.3*limb);
 #elif WORLD == 0
-    return vec3(.82,.91,1.15)*(.08*exp(-angle*43.)) + vec3(3.2,3.0,2.7)*disc;
+    return vec3(.82,.91,1.15)*(.08*exp(-angle*43.)) + vec3(3.2,3.0,2.7)*disc*(1.-.36*gust);
 #elif WORLD == 3 || WORLD == 8
     return vec3(0.);
 #elif WORLD == 4
@@ -264,16 +282,15 @@ vec3 worldSky(vec3 ray, float angle) {
     vec2 sky=ray.xz/(.32+h);
     float veil=smoothstep(.40,.74,hills(sky*2.8+vec2(time*.018,5.)));
     float stria=noise2(sky*vec2(1.2,7.)+vec2(time*.012,8.));
-    return col+vec3(.13,.077,.032)*veil*stria*smoothstep(.025,.24,h);
+    col+=vec3(.13,.077,.032)*veil*stria*smoothstep(.025,.24,h);
+    return mix(col,vec3(.62,.339,.172),gust*.29*exp(-h*5.));
 }
 `;
 
 const SATURN_SKY = `
 vec3 lightning(vec2 point) {
-    float flash=exp(-pow(length((point-vec2(430,-1380))*.0018),2.));
-    float storm=mod(time+2.2,18.7);
-    float pulse=exp(-abs(storm-6.)*18.)+exp(-abs(storm-6.18)*29.)*.48;
-    return vec3(1.12,1.34,2.25)*flash*pulse;
+    vec2 offset=(point-vec2(-92.,-482.))*vec2(.0056,.0042);
+    return vec3(.97,1.26,1.99)*flash*exp(-dot(offset,offset));
 }
 
 vec4 clouds(vec3 ray, float depth, float scale, float layer) {
@@ -376,25 +393,30 @@ vec3 worldSky(vec3 ray, float angle) {
             vec4 top=upperClouds(ray);
             deck=mix(deck,deck*(1.-top.a)+top.rgb,smoothstep(.084,.157,-ray.y));
         }
+        // The upper cloud shoulders soften the light from the deeper discharge.
+        float t=(cameraPosition.y+65.)/max(-ray.y,.062);
+        vec2 point=cameraPosition.xz+ray.xz*t;
+        float cloud=hills(point*.006+time*.012);
+        deck+=lightning(point)*(.24+.54*cloud)*smoothstep(.054,.135,-ray.y);
         col=mix(col,deck,smoothstep(.055,.105,-ray.y));
     }
     return col;
 }
 `;
 
-function buildSky(site) {
-    const time = { value: 0 };
+function buildSky(site, weather) {
+    const { time, gust, flash } = weather;
     const sky = new THREE.Mesh(new THREE.SphereGeometry(SKY_RADIUS, 36, 22), new THREE.ShaderMaterial({
         defines: { WORLD: site.kind }, side: THREE.BackSide, depthWrite: false,
         uniforms: {
-            time, stars: { value: starMap }, rings: planets[5].uniforms.ringMap,
+            time, gust, flash, stars: { value: starMap }, rings: planets[5].uniforms.ringMap,
             sunDir: { value: site.sun }, sunSize: { value: site.sunSize },
             ringNormal: { value: site.ringNormal ?? RING_NORMAL }, ringObserver: { value: RING_OBSERVER },
             cloudDepth: { value: site.cloudDepth ?? 0 }, stormCenter: { value: site.kind === 7 ? NEPTUNE_STORM : site.kind === 8 ? SUNSPOT : JUPITER_STORM }, whiteOval: { value: JUPITER_OVAL },
         },
         vertexShader: SKY_VERTEX,
         fragmentShader: `
-            uniform float time,sunSize,cloudDepth;
+            uniform float time,sunSize,cloudDepth,gust,flash;
             uniform vec3 sunDir,ringNormal,ringObserver,stormCenter,whiteOval;
             uniform sampler2D stars,rings;
             varying vec3 vRay;
@@ -409,7 +431,7 @@ function buildSky(site) {
         `,
     }));
     sky.renderOrder = -10; sky.frustumCulled = false;
-    return { sky, time };
+    return sky;
 }
 
 // Repeatable terrain and rock placement without saving generated assets.
@@ -470,12 +492,14 @@ function mercuryTerrain() {
     };
 }
 
-function groundMaterial(site, time, marsRock = false) {
+function groundMaterial(site, weather, marsRock = false) {
     const mars = site.kind === 0, mercury = site.kind === 1, venus = site.kind === 3;
     const material = new THREE.MeshLambertMaterial({ vertexColors: true });
     material.customProgramCacheKey = () => marsRock ? 'Mars rocks' : site.caption;
     material.onBeforeCompile = shader => {
-        shader.uniforms.surfaceTime = time;
+        shader.uniforms.surfaceTime = weather.time;
+        shader.uniforms.surfaceGust = weather.gust;
+        shader.uniforms.windTravel = weather.travel;
         shader.vertexShader = 'varying vec3 vLand;\n' + shader.vertexShader.replace('#include <worldpos_vertex>', `
             #include <worldpos_vertex>
             vec4 local=vec4(transformed,1.);
@@ -490,7 +514,7 @@ function groundMaterial(site, time, marsRock = false) {
             float farHeat=smoothstep(36.,155.,length(position.xz));
             transformed.y+=sin(position.x*.072+position.z*.031+surfaceTime*.72)*.31*farHeat;
         `);
-        shader.fragmentShader = 'varying vec3 vLand;\n' + (marsRock ? STONE_NOISE : NOISE) + shader.fragmentShader.replace('#include <color_fragment>', `
+        shader.fragmentShader = 'varying vec3 vLand;\nuniform float surfaceGust,windTravel;\n' + (marsRock ? STONE_NOISE : NOISE) + shader.fragmentShader.replace('#include <color_fragment>', `
             #include <color_fragment>
             ${marsRock ? `
             float width=length(fwidth(vLand));
@@ -564,8 +588,24 @@ function groundMaterial(site, time, marsRock = false) {
             normal=normalize(abs(slope)*normal-sign(slope)*(dFdx(relief)*sx+dFdy(relief)*sy)+normal*1e-7);
         `).replace('#include <opaque_fragment>', `
             ${mars ? `float dist=length(vLand-cameraPosition);
-            float dust=1.-exp(-dist*.0021);
-            outgoingLight=mix(outgoingLight,vec3(.58,.305,.152),dust*.92);` : ''}
+            float dust=1.-exp(-dist*(.0021+.0041*surfaceGust));
+            outgoingLight=mix(outgoingLight,vec3(.58,.305,.152),dust*.92);
+            ${marsRock ? '' : `
+            #ifndef USE_INSTANCING
+                vec3 ray=normalize(vLand-cameraPosition);
+                // Look through a thin layer just above the ground before hitting the soil.
+                vec2 flow=vLand.xz-ray.xz*min(6.,.19/max(.033,-ray.y));
+                flow=mat2(.98,.20,-.20,.98)*(flow-vec2(windTravel,-windTravel*.20));
+                vec2 q=flow*vec2(.23,.77);
+                vec2 bend=q+vec2(noise2(q*.47)*1.1,noise2(q*.33+3.)*1.18);
+                float strand=noise2(bend*vec2(.74,1.9));
+                float eddy=noise2(bend*.53+vec2(9.,5.));
+                float sheet=smoothstep(.42,.74,strand)*smoothstep(.29,.65,eddy);
+                float film=sheet*smoothstep(2.,6.,dist)*(1.-smoothstep(30.,75.,dist))
+                    *(1.-smoothstep(.51,2.6,length(fwidth(q))));
+                outgoingLight=mix(outgoingLight,vec3(.62,.38,.23),film*(.07+.24*surfaceGust));
+            #endif
+            `}` : ''}
             ${venus ? `float haze=1.-exp(-length(vLand-cameraPosition)*.005);
                 outgoingLight=mix(outgoingLight,vec3(.385,.235,.105),haze*.96);` : ''}
             #include <opaque_fragment>
@@ -605,13 +645,13 @@ function landscapeMesh(height, color, material, resolution = TERRAIN_STEPS) {
     return mesh;
 }
 
-function buildGround(group, site, time) {
+function buildGround(group, site, weather) {
     const mars = site.kind === 0, height = mars ? marsTerrain : mercuryTerrain(), base = height(0, 0);
     const near = new THREE.Color(mars ? 0xb47650 : 0x85817d), far = new THREE.Color(mars ? 0x794e39 : 0xaaa8a5);
-    const material = groundMaterial(site, time), terrain = (x, z) => height(x, z) - base;
+    const material = groundMaterial(site, weather), terrain = (x, z) => height(x, z) - base;
     const landscape = landscapeMesh(terrain, (paint, x, z) => paint.copy(near).lerp(far, terrainNoise(x * .055 + 6.6, z * .061 + 19.1)), material);
     landscape.receiveShadow = landscape.castShadow = true; group.add(landscape);
-    const rockMaterial = mars ? groundMaterial(site, time, true) : material;
+    const rockMaterial = mars ? groundMaterial(site, weather, true) : material;
     buildRocks(group, mars, rockMaterial, landscape.userData.heightAt);
 
     const sunlight = new THREE.DirectionalLight(mars ? 0xffce9e : 0xfff4e9, mars ? 3.25 : 4.05);
@@ -625,7 +665,7 @@ function buildGround(group, site, time) {
     shadow.autoUpdate = false; shadow.needsUpdate = true;
     group.add(sunlight);
     if (mars) group.add(new THREE.HemisphereLight(0xffc998, 0x9e492a, 0.87));
-    return landscape.userData.heightAt;
+    return { height: landscape.userData.heightAt, light: sunlight };
 }
 
 function venusTerrain(x, z) {
@@ -638,10 +678,10 @@ function venusTerrain(x, z) {
     return plain + rise + shield - distance * distance * .000005;
 }
 
-function buildVenus(group, site, time) {
+function buildVenus(group, site, weather) {
     const base = venusTerrain(0, 0), terrain = (x, z) => venusTerrain(x, z) - base;
     const low = new THREE.Color(0x856144), high = new THREE.Color(0xb68b62);
-    const material = groundMaterial(site, time);
+    const material = groundMaterial(site, weather);
     const mesh=landscapeMesh(terrain, (paint, x, z) => paint.copy(low).lerp(high, terrainNoise(x*.17, z*.16)), material, 186);
     group.add(mesh);
     const height=mesh.userData.heightAt, footprints=[];
@@ -686,7 +726,7 @@ function buildVenus(group, site, time) {
     const light = new THREE.DirectionalLight(0xffbc6d, .42);
     light.position.copy(site.sun);
     group.add(light, new THREE.HemisphereLight(0xffdab1, 0x79503c, 1.62));
-    return height;
+    return { height, light };
 }
 
 function rockGeometry(seed, detail) {
@@ -732,51 +772,6 @@ function buildRocks(group, mars, material, height) {
     addPebbles(group,height,material,{seed:mars?327:128,palette:mars?[0xbc8867,0x84604c]:[0xaaa49a,0x676563],
         count:mars?820:690,radius:26,footprints});
     addContactShadows(group,height,footprints,mars?.45:.59);
-}
-
-function marsDust(group, time) {
-    const rand = randomFrom(118);
-    for (const devil of [false, true]) {
-        const count = devil ? 490 : 345, seeds = new Float32Array(count * 3);
-        for (let i = 0; i < seeds.length; i++) seeds[i] = rand();
-        const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(seeds, 3));
-        const dust = new THREE.Points(geometry, new THREE.ShaderMaterial({
-            defines: { DEVIL: Number(devil) }, uniforms: { time, pixelRatio: { value: renderer.getPixelRatio() } },
-            transparent: true, depthWrite: false,
-            vertexShader: `
-                uniform float time,pixelRatio;
-                varying float vAlpha;
-                void main() {
-                    vec3 seed=position;
-                #if DEVIL == 1
-                    float h=pow(seed.y,1.7), a=seed.x*6.283+time*(.74-.26*h)+h*21.;
-                    float r=(.54+pow(h,1.28)*6.)*(.4+.6*seed.z);
-                    vec3 p=vec3(22.+cos(a)*r+5.*h+sin(time*.16)*7.,.8+h*26.,-127.+sin(a)*r);
-                    float size=1.8+seed.z*2.6+h*2.3;
-                    vAlpha=(1.-h)*(.24+seed.z*.19);
-                #else
-                    float x=mod(seed.x*150.+time*(1.8+seed.y*1.4),150.)-75.;
-                    vec3 p=vec3(x,.28+pow(seed.y,3.)*9.+sin(seed.z*53.+time)*.22,seed.z*121.-109.);
-                    float size=.18+seed.y*.51;
-                    vAlpha=.12+.12*seed.y;
-                #endif
-                    vec4 view=modelViewMatrix*vec4(p,1.);
-                    gl_Position=projectionMatrix*view;
-                    gl_PointSize=clamp(size*480.*pixelRatio/max(1.,-view.z),1.,40.);
-                    vAlpha*=smoothstep(2.,11.,-view.z);
-                }
-            `,
-            fragmentShader: `
-                varying float vAlpha;
-                void main() {
-                    vec2 p=gl_PointCoord-.5;
-                    float falloff=exp(-dot(p,p)*16.)*(1.-smoothstep(.38,.5,length(p)));
-                    gl_FragColor=vec4(.69,.40,.225,falloff*vAlpha);
-                }
-            `,
-        }));
-        dust.frustumCulled = false; group.add(dust);
-    }
 }
 
 function addMoon(group, site, yaw, pitch, radius, seed, tint) {
@@ -833,9 +828,12 @@ function buildWorld(site) {
     const group = new THREE.Group();
     group.visible = false;
     group.name = site.caption;
-    const { sky, time } = buildSky(site); group.add(sky);
+    const time = { value: 0 }, weather = createWeather(site, time);
+    const sky = buildSky(site, weather);
+    group.add(sky);
     const landmarks = site.kind === 8 ? [] : [{ name: 'The Sun', note: site.sunNote, direction: site.sun }];
-    const world = { site, group, sky, time, landmarks, phobos: null, createdAt: grade.time.value };
+    const world = { site, group, sky, time, weather, landmarks, phobos: null };
+    let ground;
     if (site.kind === 2) {
         const titan = addMoon(group, site, -0.35, 0.29, 0.13, 4);
         const enceladus = addMoon(group, site, 0.49, 0.26, 0.06, 12);
@@ -849,9 +847,10 @@ function buildWorld(site) {
                 position: new THREE.Vector3(SATURN_BANK.x,-155-SATURN_BANK.length()*.054,SATURN_BANK.y) },
         );
     } else if (site.kind > 2) {
-        buildNewLanding(world);
+        ground = buildNewLanding(world);
     } else {
-        const height=buildGround(group, site, time);
+        ground = buildGround(group, site, weather);
+        const { height } = ground;
         if(site.kind===0){
             const [x,z]=MARS_MESA;
             landmarks.push({name:'Layered mesa',note:'Erosion left these rock layers standing',position:new THREE.Vector3(x,height(x,z)+1,z)});
@@ -861,7 +860,10 @@ function buildWorld(site) {
         }
         renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         if (site.kind === 0) {
-            marsDust(group, time);
+            const stormEdge = MARS_STORM.clone();
+            stormEdge.x -= 27;
+            stormEdge.y = 9;
+            landmarks.push({ name: 'Dust storm', note: 'Can grow to cover the whole planet', position: stormEdge });
             world.phobos = addMoon(group, site, 0.27, 0.29, 0.087, 74);
             landmarks.push(
                 { name: 'Phobos', note: 'Circles Mars three times a day', position: world.phobos.position },
@@ -875,21 +877,23 @@ function buildWorld(site) {
             );
         }
     }
+    buildWeather(group, weather, { ...ground, renderHeight });
     scene.add(group);
     return world;
 }
 
 
-function buildNewLanding({ site, group, time, landmarks }) {
+function buildNewLanding({ site, group, weather, landmarks }) {
     const moon = (name, note, yaw, pitch, radius, seed, tint) => {
         const object = addMoon(group, site, yaw, pitch, radius, seed, tint);
         landmarks.push({ name, note, position: object.position });
     };
     if (site.kind === 3) {
-        const height=buildVenus(group, site, time), [x,z]=MAAT_MONS;
-        landmarks.push({name:'Maat Mons',note:'A shield volcano with signs of recent activity',position:new THREE.Vector3(x,height(x,z)+2,z)});
+        const ground=buildVenus(group, site, weather), [x,z]=MAAT_MONS;
+        landmarks.push({name:'Maat Mons',note:'A shield volcano with signs of recent activity',position:new THREE.Vector3(x,ground.height(x,z)+2,z)});
+        return ground;
     } else if (site.kind === 4) {
-        buildCoast(group, site, time, landscapeMesh, terrainNoise);
+        buildCoast(group, site, weather, landscapeMesh, terrainNoise);
         renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         moon('The Moon', 'Earth’s only natural satellite', -.24, .281, .257, 87, 0xe8edf6);
     } else if (site.kind === 5) {

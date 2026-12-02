@@ -3,12 +3,15 @@ export const VENUS_SKY = `
 vec3 worldSky(vec3 ray, float angle) {
     float h=max(ray.y,0.);
     vec2 p=ray.xz/(.44+h);
-    float sheet=hills(p*vec2(3.2,6.2)+vec2(time*.007,4.));
-    float film=noise2(p*vec2(8.,19.)+vec2(time*.005,2.));
+    // The turbulent upper deck outruns the haze at ground level.
+    vec2 wind=vec2(-time*.098,time*.024);
+    vec2 q=p*vec2(3.2,6.2)+wind+vec2(0.,4.);
+    float sheet=hills(q+vec2(noise2(q*.56)*1.35,0.));
+    float film=noise2(p*vec2(7.,20.)+wind*1.65+vec2(0.,2.));
     vec3 col=mix(vec3(.38,.233,.105),vec3(.18,.095,.041),smoothstep(.02,.84,h));
-    col*=.83+sheet*.29+film*.08;
+    col*=.66+sheet*.54+film*.19;
     // The overcast scatters the sunlight into a broad patch instead of a disc.
-    return col+vec3(.19,.124,.057)*exp(-angle*angle*6.5);
+    return col+vec3(.19,.124,.057)*exp(-angle*angle*6.5)*(.84+.29*sheet+.06*sin(time*.57));
 }
 `;
 
@@ -74,6 +77,12 @@ vec3 worldSky(vec3 ray, float angle) {
         vec3 crest=mix(vec3(.41,.30,.25),vec3(1.14,1.01,.83),billow);
         belt=mix(belt,crest,edge*.84*smoothstep(.83,1.2,min(r,ovalShape)));
         vec3 deck=mix(belt,horizon,1.-exp(-distanceToCloud*.00017));
+        // A deep discharge shows through a local patch of the overlying clouds.
+        if(flash>.001){
+            vec2 burst=(point-vec2(-158.,-565.))*vec2(.0058,.0039);
+            float glow=exp(-dot(burst,burst))*(.22+.78*highCloud);
+            deck+=vec3(1.18,1.46,2.49)*flash*glow;
+        }
     #else
         vec2 q=point*vec2(.0024,.004)+vec2(time*.007,7.);
         float field=hills(q);
@@ -197,13 +206,13 @@ float granules(vec2 p, float t) {
     float d1=8., d2=8., id=0.;
     for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++) {
         vec2 g=vec2(float(x),float(y)), h=granuleHash(i+g);
-        vec2 o=g+.5+.36*sin(t*.22+6.2831*h)-f;
+        vec2 o=g+.5+.36*sin(t*.58+6.2831*h)-f;
         float d=dot(o,o);
         if(d<d1) { d2=d1; d1=d; id=h.x; } else if(d<d2) d2=d;
     }
     // Brightest where the gas wells up in a cell's middle, fading into the dark lanes at its edges
     float rise=pow(smoothstep(.0,.6,sqrt(d2)-sqrt(d1)),.75);
-    return rise*(.6+.4*id)*(.74+.52*noise2(p*3.1+t*.05));
+    return rise*(.6+.4*id)*(.74+.52*noise2(p*3.1+t*.27));
 }
 // A sunspot: a dark core, and a lighter rim of fibres running outward
 float spot(vec2 point, vec2 centre, float size) {
@@ -223,15 +232,29 @@ vec3 worldSky(vec3 ray, float angle) {
     float tall=.006+.02*pow(noise2(vec2(az*55.,4.)+time*.02),2.);
     float jets=pow(noise2(vec2(az*260.,time*.04)),3.)*noise2(vec2(az*90.+3.,time*.03))*smoothstep(.3,.75,noise2(vec2(az*9.,6.)));
     col+=vec3(1.1,.16,.05)*jets*(1.-smoothstep(.0,tall,h))*2.2;
-    // A prominence: an arch of glowing gas held up by the Sun's magnetism, made of many threads
-    float u=(az-.52)/.21;
-    if(abs(u)<1.2) {
-        float wobble=(noise2(vec2(u*3.,1.7))-.5)*.035;
-        float top=.16*sqrt(max(0.,1.-u*u))+wobble*sqrt(max(0.,1.-u*u));
-        float threads=pow(noise2(vec2(u*26.,(h-top)*140.-time*.04)),1.5);
-        float body=exp(-pow((h-top)/.016,2.)), core=exp(-pow((h-top)/.006,2.));
-        float ends=smoothstep(1.2,.92,abs(u));
-        col+=(vec3(1.5,.2,.07)*(body*.75*(.35+threads)+core*.45)+vec3(.16,.02,.008)*exp(-pow((h-top)/.05,2.)))*ends;
+    // Magnetic loops carry hot plasma. The main arch rises, leans and slowly twists.
+    for(int i=0;i<3;i++){
+        float k=float(i);
+        float centre=i==0?.52:i==1?-.26:.12;
+        float width=i==0?.21:i==1?.105:.084;
+        float u=(az-centre)/width;
+        if(abs(u)>1.25)continue;
+        float foot=sqrt(max(0.,1.-u*u));
+        float rise=i==0?.165+.026*sin(time*.41):.062+.014*sin(time*.43+k);
+        float twist=sin(time*.63+u*3.+k)*.011+u*.018*sin(time*.28+k);
+        float top=(rise+twist+(noise2(vec2(u*3.,1.7))-.5)*.022)*foot;
+        float strand=(h-top)/mix(.008,.016,step(k,.0));
+        float threads=pow(noise2(vec2(u*26.,strand*2.2-time*.43+k)),1.5);
+        float body=exp(-strand*strand), core=exp(-strand*strand*6.7);
+        float ends=1.-smoothstep(.89,1.19,abs(u));
+        float branch=exp(-pow((h-top*.78-u*.012)/.004,2.))*foot;
+        float stream=clamp(acos(clamp(-u,-1.,1.))*.31831,0.,1.);
+        float plasma=pow(.5+.5*cos(stream*30.-time*3.8+k*3.4),24.);
+        float returnFlow=pow(.5+.5*cos(stream*24.+time*3.1+k),29.);
+        float sparks=(plasma*core+returnFlow*branch)*foot;
+        vec3 glow=vec3(1.65,.28,.071);
+        float strength=i==0?1.:.32;
+        col+=glow*ends*(strength*(body*(.20+.65*threads)+core*.37+branch*.3)+sparks*.91);
     }
     if(ray.y<.01) {
         float down=max(-ray.y,.006);
@@ -248,7 +271,22 @@ vec3 worldSky(vec3 ray, float angle) {
         float limb=smoothstep(.0,.28,down);
         photo*=mix(vec3(.55,.24,.12),vec3(1.),limb);
         photo=mix(photo,vec3(.55,.08,.02),exp(-down*60.)*.85);
-        col=mix(col,photo,smoothstep(-.004,-.016,ray.y));
+        // A flare lights short ribbons at the edge of the sunspot.
+        float cycle=mod(time+1.9,18.);
+        float flare=smoothstep(2.8,4.4,cycle)*(1.-smoothstep(5.0,8.2,cycle));
+        vec2 eruption=(point-stormCenter.xz-vec2(-97.,30.))/vec2(85.,38.);
+        float radius=length(eruption);
+        if(radius<2.3){
+            float x=eruption.x;
+            float ribbon=.15*sin(x*5.3+time*.41)+.30*x*x-.40*x;
+            float ends=1.-smoothstep(.34,1.3,abs(x));
+            float core=exp(-pow((eruption.y-ribbon)*8.3,2.));
+            float fork=exp(-pow((eruption.y-ribbon+.37+.14*x)*7.2,2.))*ends;
+            float halo=exp(-pow((eruption.y-ribbon+.09)*2.5,2.))*.21;
+            float knots=.41+.59*noise2(eruption*8.4+time*.42);
+            photo+=flare*vec3(3.82,1.34,.27)*(core+.62*fork+halo)*knots*ends;
+        }
+        col=mix(col,photo,1.-smoothstep(-.016,-.004,ray.y));
     }
     return col;
 }
