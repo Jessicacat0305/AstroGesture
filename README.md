@@ -10,6 +10,7 @@ An immersive, high-fidelity 3D solar system visualisation powered by **Three.js*
 *   **A Dock of Worlds**: Every planet, always one step away, with the Sun as home.
 *   **Land on Every Planet**: Pinch a planet you're visiting again and the camera dives down through its air. Stand on Mercury, Venus, Earth and Mars, or float above the cloud tops of Jupiter, Saturn, Uranus and Neptune. Each world has its own sky, light and ground, real readings (temperature, your weight there, the air, the length of a day) and labelled sights such as Phobos, Maat Mons, the Great Red Spot and Saturn's Cassini Division.
 *   **Visit the Sun**: Point at the Sun (or flick past Neptune) to see its card, then pinch it again to dive down and hover above its surface: bubbling granules each as wide as France, a dark sunspot, spicules along the horizon and a prominence arching overhead.
+*   **A Real Night Sky**: About 5,000 real stars, each in its true place and colour, in front of NASA's map of the Milky Way, all lined up with the planets' path. Rest your pointer (hand or mouse) on empty sky and the constellation under it draws itself in, with its name, its brightest stars and, for the famous ones, a short fact.
 *   **A Real Coast on Earth**: Golden-hour light through a scattering sky, rolling sea swells that reflect the sky and glitter in the sun, surf on a curving beach, and grass that glows when the low sun shines through it.
 *   **Gentle on the Stomach**: On a surface, looking around eases in and out, the camera never bobs or flashes, and on the cloud worlds you can't look straight down into the fog.
 *   **Learn by Doing**: A nine-lesson tutorial (it ends with landing on Mars and lifting off again) demonstrates each move, shows what the app sees your hand doing, corrects you when a move isn't landing, and moves on once you've done it. The ? button shows every control on one page.
@@ -66,6 +67,7 @@ There is one rule: **point, pinch to choose, hold to move.**
 | Zoom | Push or pull while holding | Scroll |
 | Next / previous planet (the Sun comes after Neptune) | Flick your open hand left or right and bring it back (not while you're on a planet's surface, so looking around there can't throw you off) | `←` `→`, or the dock |
 | Land (any planet) | Pinch the planet you're visiting again, or keep pushing in | Click it again, or keep scrolling in |
+| See a constellation | Point at empty sky and hold still | Rest the mouse on empty sky |
 | Go back | Tap your thumb to your middle finger, once, keeping your first finger up (flicking your open hand up and back down, pinching the Sun in the dock, or pulling a held pinch away also work) | Click the Sun, scroll out, or `Esc` |
 
 On the surface, Go back lifts you off into orbit; do it again to return to the whole system. Look around there by holding a pinch (or dragging) and moving; the view turns gently, like turning your head.
@@ -106,7 +108,7 @@ Ensure your `textures/` folder contains these exact filenames:
 *   `sun.jpg`, `mercury.jpg`, `venus.jpg`, `earth.jpg`, `mars.jpg`, `jupiter.jpg`, `saturn.jpg`, `uranus.jpg`, `neptune.jpg`
 *   `earth_clouds.png`, `earth_night.png`, `moon.jpg` (the Earth cloud + NASA "Black Marble" night-lights maps power the day/night Earth)
 *   `venus_atmosphere.jpg` (the cloud-covered Venus), `saturn_ring.png`
-*   `stars_milky_way.jpg`
+*   `stars_milky_way.jpg` (the starry sky on the landing sites), `milky_way_celestial.jpg` (the Milky Way behind the real stars in space)
 
 ---
 
@@ -145,7 +147,9 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/main.js` | Starting point and the per-frame loop, `animate()` | the order things happen each frame, hand light strength |
 | `js/scene.js` | Renderer, bloom, film grade pass, window resize | render quality, glow |
 | `js/shaders.js` | All the GLSL: Sun, corona, planets, halos, rings, rocks, film grade | how anything is lit or coloured |
-| `js/bodies.js` | Builds the sky, Sun, planets, Moon, belt and comet, and moves them; the planet list is the `planetData` array | add or edit a planet (size, speed, texture, tilt, facts) |
+| `js/bodies.js` | Builds the Sun, planets, Moon, belt and comet (and adds the sky from `js/sky.js`), and moves them; the planet list is the `planetData` array | add or edit a planet (size, speed, texture, tilt, facts) |
+| `js/sky.js`, `js/sky-data.js` | The real stars (positions, brightness, colour) and the Milky Way, turned so the zodiac lies along the planets' path | how bright the stars and Milky Way are, which way the sky faces |
+| `js/constellations.js`, `js/constellation-facts.js` | Finds the constellation under the pointer and draws it in, with its name and a fact for the famous ones | how quickly figures appear, line colour, the facts |
 | `js/camera.js` | Opening shot, flights, framing, lens flare, `planetAt()` | how the camera moves |
 | `js/surface.js` | Dive and lift-off, head-look, the nine landing sites (eight planets and the Sun) and their landmarks, and the landscapes for every world but Earth | landing timing, readings, terrain, clouds |
 | `js/surface-skies.js` | The skies of Venus, Jupiter, Uranus, Neptune and the Sun (its surface of granules, sunspot and prominence), including Jupiter's faint ring and Uranus's rings seen from below | sky colours, rings |
@@ -161,3 +165,11 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/ui.js` | Title, planet card, buttons, messages: `selectPlanet()`, `exitSelection()`, `cyclePlanet()` | wording, what the buttons do |
 | `js/state.js` | The values that change while running (selection mode, zoom, camera angles, hand) | the home view |
 | `js/helpers.js` | Texture loading, easing maths, glow textures | — |
+
+---
+
+## Credits
+
+*   Star positions, names and constellation figures: Olaf Frohn's [d3-celestial](https://github.com/ofrohn/d3-celestial) (BSD 3-Clause, see `data/d3-celestial-LICENSE.txt`).
+*   The Milky Way in space: *Deep Star Maps 2020* by NASA Goddard Space Flight Center Scientific Visualization Studio, with Gaia DR2 data from ESA/Gaia/DPAC (public domain).
+*   Sources for the constellation facts are listed in `data/sky-sources.md`.
