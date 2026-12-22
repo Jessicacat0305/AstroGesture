@@ -274,7 +274,7 @@ function listen() { const to = score ? null : soundOutput(); if (to) score = cre
 // --- Getting ready ----------------------------------------------------------------------
 // Building the acts and preparing their shaders takes a moment, so it is done a piece at a time behind the
 // title, and after that while nothing is moving. If you're quicker than that, it carries on while the film plays.
-const tiny = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 }), waiting = [...ORDER];
+const tiny = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 }), waiting = reducedMotion ? QUIET.map(shot => shot.act) : [...ORDER];
 const GROUNDWORK = { supernova: earthInPieces, zoomout: handOfGalaxies };
 const TITLE_SECONDS = 2.2;   // how long the title has to itself first
 const breath = (ms = 90) => new Promise(done => setTimeout(done, ms));

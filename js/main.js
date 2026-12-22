@@ -25,8 +25,19 @@ const FADE_SECONDS = 1.6, LONGEST_WAIT_MS = 6000, IDLE_MS = 8000, TUTORIAL_DELAY
 const clock = new THREE.Clock();
 let time = 0, grip = 0;
 
-function animate() {
+// A screen that refreshes 120 times a second is more than the film can always keep up with, and sixty even frames a second
+// look smoother than ninety uneven ones. So once the film has fallen behind, it sits out refreshes until it is over.
+let seen = 0, refresh = 1 / 60, late = 0, every = 1, turn = 0;
+function sitOut(now) {
+    const gap = Math.min((now - seen) / 1000, 0.02); seen = now;
+    if (!state.film) { refresh += gap < refresh ? (Math.max(gap, 1 / 250) - refresh) * 0.1 : refresh * 0.002; late = 0; every = 1; }   // how often this screen refreshes: near the shortest wait there has been lately
+    else if (every === 1) { late = damp(late, gap > refresh * 1.5 ? 1 : 0, 1.5, gap); if (late > 0.2) every = Math.max(1, Math.round(1 / 60 / refresh)); }
+    return ++turn % every > 0;
+}
+
+function animate(now) {
     requestAnimationFrame(animate);
+    if (sitOut(now)) return;
     // Seconds since the last frame, so motion is the same at 60Hz and 120Hz.
     // Capped so nothing jumps after the tab has been in the background.
     const dt = Math.min(clock.getDelta(), 0.05); time += dt;
@@ -88,6 +99,6 @@ initInteraction(renderer.domElement);
 // Hold the first shot until the textures are in, so nothing pops. After LONGEST_WAIT_MS the show starts anyway.
 const textures = new Promise(done => { THREE.DefaultLoadingManager.onLoad = done; });
 Promise.race([prepareOpening(textures), new Promise(done => setTimeout(done, LONGEST_WAIT_MS))]).then(() => {
-    document.body.classList.add('ready'); clock.start(); animate();
+    document.body.classList.add('ready'); clock.start(); animate(performance.now());
     setTimeout(preloadModel, 1500);   // after the title has faded in, so loading can't stutter that
 });
