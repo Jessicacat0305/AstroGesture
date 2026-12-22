@@ -69,6 +69,6 @@ export const CAPTIONS = [
     { act: 'blackhole', from: 5.4, to: 8.4, text: 'The arch is the back of the ring. Its light bends over the top to reach you.' },
     { act: 'inside', from: 1.0, to: 3.4, text: 'Nobody knows what’s in here.' },
     { act: 'zoomout', from: 4.9, to: 7.3, text: 'The Milky Way. At least 100 billion suns.' },
-    { act: 'zoomout', from: 8.9, to: 10.9, text: 'Every speck is a galaxy.' },
+    { act: 'zoomout', from: 8.7, to: 11.0, text: 'Every speck is a galaxy.' },
     { act: 'zoomout', from: 12.2, to: 99, text: 'Hold the universe in your hand.', note: 'Close it to begin again', mouse: 'Click to begin again' },
 ];

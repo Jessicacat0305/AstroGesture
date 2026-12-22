@@ -110,7 +110,7 @@ function words(t) {
         shown = c;
         if (c) { caption.firstElementChild.textContent = c.text; caption.lastElementChild.textContent = ctx.hand.live ? c.note ?? '' : c.mouse ?? c.note ?? ''; }
     }
-    const fade = c && c.to - c.from < 20 ? .8 : 1.2;
+    const fade = c ? Math.min(1.2, (c.to - c.from) * .22) : 1;   // the shorter the words are up, the quicker they come and go
     caption.style.opacity = c ? (bump(c.from, c.from + fade, c.to - fade, c.to, t) * (1 - smooth(0, .25, ctx.grasp)) * (1 - look.black)).toFixed(3) : 0;
     // How to get out: at the start, and whenever you move the mouse
     skipHint.textContent = pointer.source === 'hand' ? 'Tap thumb to middle finger to skip' : 'Esc to skip';
@@ -282,7 +282,7 @@ function rehearse(dt) {
 }
 // The browser prepares these on other threads if it is asked ahead of time
 function shaders(a) {
-    const was = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget1);   // the same kind of buffer the film is drawn into
+    const was = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget2);   // the buffer everything is drawn into. (The other is never used, so it never takes up memory.)
     const ready = [[a.scene, a.camera], ...stages.splice(0)].map(([s, c]) => renderer.compileAsync(s, c));
     renderer.setRenderTarget(was); return Promise.all(ready);
 }

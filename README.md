@@ -6,6 +6,9 @@ An immersive, high-fidelity 3D solar system visualisation powered by **Three.js*
 
 ## 🚀 Features
 
+*   **Crush the Sun**: Pinch the Sun and keep holding. It buckles and gives way in jolts, tearing streams of light off every planet, until it collapses in your hand and a 70-second film plays, drawn live by the graphics card. The Sun explodes and takes Earth, Jupiter and Saturn with it; what is left falls into a black hole, and you go in after it. Then you pull back from the Sun, past the Milky Way and past every galaxy, until the whole universe turns out to be a hand: yours, moving as you move. Close it, and everything begins again. Let go early and the Sun springs back.
+*   **Planets Born in Front of You**: Press start and the Sun flares, its dust falls into a spinning disc, and the eight planets form in it one by one, each where it belongs.
+*   **A Score Made Live**: The film's music and sound are synthesised in the browser as it plays, with no recordings, and follow the picture to the frame.
 *   **One Simple Control**: Point, pinch to choose, hold and move to look around. Hand, mouse and touch all work the same way.
 *   **A Dock of Worlds**: Every planet, always one step away, with the Sun as home.
 *   **Land on Every Planet**: Pinch a planet you're visiting again and the camera dives down through its air. Stand on Mercury, Venus, Earth and Mars, or float above the cloud tops of Jupiter, Saturn, Uranus and Neptune. Each world has its own sky, light and ground, real readings (temperature, your weight there, the air, the length of a day) and labelled sights such as Phobos, Maat Mons, the Great Red Spot and Saturn's Cassini Division.
@@ -14,10 +17,10 @@ An immersive, high-fidelity 3D solar system visualisation powered by **Three.js*
 *   **Visit the Sun**: Point at the Sun (or flick past Neptune) to see its card, then pinch it again to dive down and hover above its surface: bubbling granules each as wide as France, a dark sunspot, spicules along the horizon and a prominence arching overhead.
 *   **A Real Night Sky**: About 5,000 real stars, each in its true place and colour, in front of NASA's map of the Milky Way, all lined up with the planets' path. Rest your pointer (hand or mouse) on empty sky and the constellation under it draws itself in, with its name, its brightest stars and, for the famous ones, a short fact.
 *   **A Real Coast on Earth**: Golden-hour light through a scattering sky, rolling sea swells that reflect the sky and glitter in the sun, surf on a curving beach, and grass that glows when the low sun shines through it.
-*   **Gentle on the Stomach**: On a surface, looking around eases in and out. Only Mars's gusts and floating on the cloud worlds add a slight camera movement, and with your system's Reduce Motion setting on, the weather and that movement stop. On the cloud worlds you can't look straight down into the fog.
+*   **Gentle on the Stomach**: On a surface, looking around eases in and out. Only Mars's gusts and floating on the cloud worlds add a slight camera movement, and with your system's Reduce Motion setting on, the weather and that movement stop, the planets are there from the start, and the film becomes two still scenes with slow fades: the black hole, and the universe in your hand. On the cloud worlds you can't look straight down into the fog.
 *   **Learn by Doing**: A nine-lesson tutorial (it ends with landing on Mars and lifting off again) demonstrates each move, shows what the app sees your hand doing, corrects you when a move isn't landing, and moves on once you've done it. The ? button shows every control on one page.
 *   **Your Hand in Space**: Your hand appears in the scene as glowing dust. It is a lantern that lights nearby planets, and it parts the asteroid belt as it moves through. Make a fist and it burns brighter.
-*   **Film Camera**: An opening shot that pulls back from the Sun, curved flights between planets with warp streaks, and arrivals on the sunlit side.
+*   **Film Camera**: An opening shot that pulls back from the Sun as the planets form, curved flights between planets with warp streaks, and arrivals on the sunlit side.
 *   **Living Sun**: An animated plasma surface with a streaming corona, real HDR bloom and a lens flare.
 *   **Realistic Axial Tilts**: Each planet leans at its true angle — Earth at 23.4°, Saturn's rings tilted with it, and Uranus rolled almost fully on its side (98°).
 *   **Living Earth**: City lights on the dark side, drifting clouds that cast shadows, sunlight glinting off the oceans, and a textured Moon.
@@ -67,6 +70,7 @@ There is one rule: **point, pinch to choose, hold to move.**
 | Press a button | Pinch thumb and finger | Click |
 | Look around | Keep pinching (or make a fist) and move | Drag |
 | Zoom | Push or pull while holding | Scroll |
+| Crush the Sun | Pinch it (or make a fist) and keep holding, about three seconds | Hold the button down on it |
 | Next / previous planet (the Sun comes after Neptune) | Flick your open hand left or right and bring it back (not while you're on a planet's surface, so looking around there can't throw you off) | `←` `→`, or the dock |
 | Land (any planet) | Pinch the planet you're visiting again, or keep pushing in | Click it again, or keep scrolling in |
 | Sound on or off | Pinch the speaker button | `M`, or click the speaker button |
@@ -74,6 +78,8 @@ There is one rule: **point, pinch to choose, hold to move.**
 | Go back | Tap your thumb to your middle finger, once, keeping your first finger up (flicking your open hand up and back down, pinching the Sun in the dock, or pulling a held pinch away also work) | Click the Sun, scroll out, or `Esc` |
 
 On the surface, Go back lifts you off into orbit; do it again to return to the whole system. Look around there by holding a pinch (or dragging) and moving; the view turns gently, like turning your head.
+
+While the film plays, Go back leaves it at once. At the end it waits for you to close your hand (or click), and carries on by itself if you don't.
 
 ![Standing on Earth's coast at golden hour, with surf on the beach and the sun glittering on the sea](screenshots/landed-earth.jpg)
 
@@ -141,6 +147,8 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 *   **Change camera flights or framing** → `js/camera.js`.
 *   **Change a landing site** (readings, caption, landmarks, how far down you can look) → the `worlds` list near the top of `js/surface.js`; Earth's coast is in `js/surface-earth.js`.
 *   **Change the look of the Sun, planets, halos or film grade** → `js/shaders.js`.
+*   **Change the film's timing or words** → `js/finale/timeline.js`. Picture and sound both read their moments from it, so moving a number moves everything that belongs to it.
+*   **Change how long you have to hold the Sun** → `HOLD_SECONDS` in `js/finale/timeline.js`.
 *   **Change how much the Sun glows** → the `UnrealBloomPass` numbers in `js/scene.js`.
 
 ### What each file does
@@ -160,6 +168,16 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/surface-detail.js` | Shared noise, rounded stones, pebbles and contact shadows used by the landscapes | rock shapes, ground detail |
 | `js/surface-earth.js` | Earth's coast: golden-hour sky, ocean swells and glitter, surf, grass and clouds (its colour grade is `earthLook` in the film grade in `js/shaders.js`) | how Earth looks when you land |
 | `js/sound.js` | The ambience for space, flights, dives and each world, thunder after lightning, and the mute button | how loud each place is, fades between places |
+| `js/finale/timeline.js` | The film's running order: when everything happens, the dissolves and the captions | timing, wording |
+| `js/finale/director.js` | Notices you squeezing the Sun, then plays the film act by act: the lens, captions, skipping, coming home, and getting the acts ready while nothing is moving | how the squeeze feels, cuts, what Reduce Motion shows |
+| `js/finale/crush.js` | What squeezing the Sun does to the solar system | the streams, the light shafts, how it shrinks |
+| `js/finale/supernova.js` | Act 1: the explosion, Earth breaking up, the giants stripped, the nebula | |
+| `js/finale/blackhole.js` | Act 2: light traced around a spinning ring of fire, and the fall in | |
+| `js/finale/inside.js` | Act 3: a tunnel made of the planets' own maps, then worlds within worlds | |
+| `js/finale/zoomout.js` | Act 4: from the Sun to the galaxy, the cosmic web and your hand | |
+| `js/finale/genesis.js` | Act 5, and the app's opening: the planets are born | |
+| `js/finale/score.js` | The film's music and sound | how loud it is, the tune |
+| `js/finale/kit.js` | What the acts share: easing, noise, the sky as a cube map, and pictures worked out for every pixel | |
 | `js/hand.js` | Draws your hand as dust and finds it in 3D | how the hand looks |
 | `js/gestures.js` | Hand tracking: `read()` works out pointing, pinch, fist, back tap and flick | how a pose is recognised, or its sensitivity (the "Sensitivity knobs" block at the top) |
 | `js/interaction.js` | One control layer for hand, mouse, touch and keys | turn speed, throw, tap distance, keys |
