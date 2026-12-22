@@ -168,10 +168,13 @@ onUI('skip', () => {
 // How long the current act lasts, and what follows. zoomout waits for you to close your hand
 function lengthOf(name) { return name === 'zoomout' ? Infinity : CUES[name].end; }
 function waitForHand(dt) {
-    const { live, wait, grasp } = CUES.zoomout;
-    if (film.name !== 'zoomout' || film.t < live) return false;
-    film.held = ctx.hand.grip > .6 && film.t > live + .8 ? (film.held ?? 0) + dt : 0;
-    if (film.held > .12 || film.t > live + wait) film.closing = true;
+    const { hand, live, wait, grasp } = CUES.zoomout;
+    if (film.name !== 'zoomout') return false;
+    film.open ||= film.t > hand && ctx.hand.grip < .4;   // a hand that has been closed since the Sun has to open first, or you'd never see it
+    if (film.t < live) return false;
+    const ready = film.open && film.t > live + .8, clicked = pointer.pressed && !ctx.hand.live;
+    film.held = ready && ctx.hand.grip > .6 ? (film.held ?? 0) + dt : 0;
+    if (film.held > .12 || ready && clicked || film.t > live + wait) film.closing = true;
     if (film.closing) ctx.grasp = Math.min(1, ctx.grasp + dt / grasp);
     return ctx.grasp >= 1;
 }
