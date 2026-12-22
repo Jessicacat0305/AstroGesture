@@ -132,7 +132,7 @@ function handOver(t, dt) {
     }
     jolt.y += dt; setPull(t < bang ? 1 + .6 * smooth(0, silence, t) : 0);   // everything still on its way in goes in, and by the bang it's gone
 }
-export const filming = () => !!film;
+export const playing = () => film?.name ?? null;
 function enter(name, extra = {}) {
     film?.act.leave();
     const next = act(name);

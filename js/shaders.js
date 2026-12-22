@@ -86,7 +86,7 @@ void main(){ float k=clamp(crush,0.,1.); vec3 p=vON*(3.2+k*1.9); float t=boil*.0
  if(crush>0.){ float h=smoothstep(.1,.95,k);
   vec3 dark=mix(vec3(.5,.06,.006),vec3(.10,.24,.95),h), hot=mix(vec3(3.8,2.,.6),vec3(3.6,4.6,6.6),h);
   vec3 s=mix(dark,hot,smoothstep(.12,1.05,v))*mix(.4,1.2,pow(mu,.7))+mix(vec3(1.6,.42,.07),vec3(.9,1.6,3.6),h)*pow(1.-mu,2.4);
-  c=mix(c,s,smoothstep(0.,.2,k))*(1.+jolt.x*1.6*exp(-jolt.y*6.)); }
+  c=mix(c,s,smoothstep(0.,.2,k))*(1.+jolt.x*.8*exp(-jolt.y*7.)); }
  gl_FragColor=vec4(c,1.); }`;
 
 // The Sun's streaming corona, drawn on a plane that always faces the camera.
