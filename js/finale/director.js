@@ -241,13 +241,17 @@ export function squeezeSun(dt) {
     if (back > 0) { back = Math.max(0, back - dt / RETURN_SECONDS); look.black = smooth(0, 1, back); }
     apply(camera);
     listen().crush(squeeze, pushing);
-    if (squeeze >= 1) begin(); else if (!opening) rehearse(dt);
+    if (squeeze >= 1) begin(); else if (!opening?.going) rehearse(dt);
 }
 
-// Behind the title the planets don't exist yet. When you begin, they are born while the camera pulls back
-export function prepareOpening() {
+// Behind the title the planets don't exist yet. When you begin, they are born while the camera pulls back.
+// `loaded` resolves once the textures are in; what this returns resolves once the opening can play without a hitch
+export async function prepareOpening(loaded) {
     if (reducedMotion) return;
     ctx.opening = true; opening = { t: CUES.genesis.bang, going: false }; act('genesis').enter(ctx);
+    waiting.splice(waiting.indexOf('genesis'), 1);
+    await Promise.all([loaded, shaders(acts.genesis)]);
+    if (!state.started) for (const t of [.6, 1.4, 2.6, 4, 5.6, 7, 8.6]) stamp(acts.genesis, t, true);
 }
 function playOpening(dt) {
     if (state.started) opening.going = true;
@@ -263,32 +267,44 @@ const silent = { crush() {}, play() {}, stop() {} };
 function listen() { const to = score ? null : soundOutput(); if (to) score = createScore(to); return score ?? silent; }
 
 // --- Getting ready ----------------------------------------------------------------------
-// Building the acts and preparing their shaders takes a moment, so it is done one at a time while
-// nothing is moving. If you're quicker than that, an act is built when its turn comes.
+// Building the acts and preparing their shaders takes a moment, so it is done a piece at a time behind the
+// title, and after that while nothing is moving. If you're quicker than that, an act is built when its turn comes.
 const tiny = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 }), waiting = [...ORDER];
+const TITLE_SECONDS = 2.2;   // how long the title has to itself first
+const breath = () => new Promise(done => setTimeout(done, 90));
 let resting = 0, busy = false;
+const still = () => !isFlying() && !surfaceMode() && !state.isSelectionMode && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_SECONDS * 1000;
 function rehearse(dt) {
-    resting = state.started && !isFlying() && !surfaceMode() && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_SECONDS * 1000 ? resting + dt : 0;
-    if (busy || !waiting.length || resting < .4 && !(squeeze > 0 && squeeze < .3)) return;
-    const name = waiting.shift(); busy = true; resting = 0;
+    resting = !state.started || still() ? resting + dt : 0;
+    if (busy || !waiting.length || resting < (state.started ? .4 : TITLE_SECONDS) && !(squeeze > 0 && squeeze < .3)) return;
+    const name = waiting.shift(); busy = true;
     prepare(name).catch(err => console.warn('Could not prepare', name, err)).finally(() => { busy = false; });
 }
-async function prepare(name) {
-    const a = act(name), was = renderer.getRenderTarget();
-    renderer.setRenderTarget(composer.renderTarget1);
+// The browser prepares these on other threads if it is asked ahead of time
+function shaders(a) {
+    const was = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget1);   // the same kind of buffer the film is drawn into
     const ready = [[a.scene, a.camera], ...stages.splice(0)].map(([s, c]) => renderer.compileAsync(s, c));
-    renderer.setRenderTarget(was); await Promise.all(ready);
-    if (film || state.isSelectionMode || opening) return;
-    // A few postage-stamp frames, so the graphics card has met everything before it matters
-    const seat = camera.position.clone(), turn = camera.quaternion.clone(), fov = camera.fov;
-    ctx.opening = false; neutral(); a.enter(ctx);
+    renderer.setRenderTarget(was); return Promise.all(ready);
+}
+async function prepare(name) {
+    const a = act(name), long = name === 'zoomout' ? CUES.zoomout.live + 2 : CUES[name].end;
+    await breath(); await shaders(a);
     for (const at of [.06, .2, .35, .5, .65, .8, .95]) {
-        a.camera.aspect = innerWidth / innerHeight; a.update(at * (name === 'zoomout' ? CUES.zoomout.live + 2 : CUES[name].end), 1 / 60, ctx);
-        a.camera.updateProjectionMatrix(); a.camera.updateMatrixWorld();
-        renderer.setRenderTarget(tiny); renderer.render(a.scene, a.camera);
+        do await breath(); while (state.started && !film && !still());
+        if (film || squeeze > 0) return;
+        stamp(a, at * long);
     }
-    renderer.setRenderTarget(was); a.leave(); neutral();
+}
+// A frame the size of a postage stamp, between two real ones, so the graphics card has met everything before it matters
+function stamp(a, t, asOpening = false) {
+    const seat = camera.position.clone(), turn = camera.quaternion.clone(), fov = camera.fov, was = renderer.getRenderTarget();
+    ctx.opening = asOpening; neutral(); a.enter(ctx);
+    a.camera.aspect = innerWidth / innerHeight; a.update(t, 1 / 60, ctx);
+    a.camera.updateProjectionMatrix(); a.camera.updateMatrixWorld();
+    renderer.setRenderTarget(tiny); renderer.render(a.scene, a.camera); renderer.setRenderTarget(was);
+    a.leave(); neutral();
     camera.position.copy(seat); camera.quaternion.copy(turn); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    if (opening) { ctx.opening = true; acts.genesis.enter(ctx); }   // the title goes on as it was
 }
 
 // Jump to a moment in the film. Used for testing

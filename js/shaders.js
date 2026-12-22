@@ -132,7 +132,7 @@ float cloud(vec2 p,float period){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
  return mix(mix(h(a),h(b),f.x),mix(h(a+y),h(b+y),f.x),f.y); }
 void main(){ vec2 c=vUv-.5; float r2=dot(c,c), ring=0.; vec3 col=vec3(0.);
  if(pinch.z>0.){ vec2 d=(vUv-pinch.xy)*vec2(aspect,1.); float r=length(d); c-=(vUv-pinch.xy)*pinch.z*smoothstep(0.,.16,r)/(r*r*22.+.35); }   // light bent towards a heavy point
- if(shock.w>0.){ vec2 d=(vUv-shock.xy)*vec2(aspect,1.); float r=length(d)+1e-4, x=(r-shock.z)/(.03+shock.z*.10); ring=exp(-x*x)*shock.w; c+=d/r/vec2(aspect,1.)*ring*x*-.09*smoothstep(0.,.06,r); }
+ if(shock.w>0.){ vec2 d=(vUv-shock.xy)*vec2(aspect,1.); float r=length(d)+1e-4, x=(r-shock.z)/(.03+shock.z*.10); vec2 e=min(vUv,1.-vUv); ring=exp(-x*x)*shock.w; c+=d/r/vec2(aspect,1.)*ring*x*-.09*smoothstep(0.,.06,r)*smoothstep(0.,.08,min(e.x,e.y)); }   // still at the edges, where there is nothing further out to bend in
  float ca=.0016*r2*4.+warp*.006+ring*.02;
  if(warp>.004){ float j=h(vUv+time)*.06; for(int i=0;i<12;i++){ float k=1.-warp*.2*(float(i)/12.+j)*smoothstep(.0,.35,r2+.05); vec2 u=.5+c*k;
    col+=vec3(texture2D(tDiffuse,.5+(u-.5)*(1.+ca)).r,texture2D(tDiffuse,u).g,texture2D(tDiffuse,.5+(u-.5)*(1.-ca)).b); } col/=12.; }
@@ -141,7 +141,7 @@ void main(){ vec2 c=vUv-.5; float r2=dot(c,c), ring=0.; vec3 col=vec3(0.);
  col*=exposure;
  vec2 s=(vUv-sun.xy)*vec2(aspect,1.);   // anamorphic streak + one soft ghost
  col+=sun.z*((exp(-abs(s.y)*420.)*.4+exp(-abs(s.y)*90.)*.1)*exp(-abs(s.x)*3.6)*vec3(.2,.4,1.)+exp(-dot(s,s)*22.)*vec3(1.,.45,.16)*.05);
- vec2 g=(vUv-(1.-sun.xy))*vec2(aspect,1.); col+=sun.z*smoothstep(.10,.04,length(g))*vec3(.08,.16,.22)*.12;
+ vec2 g=(vUv-(1.-sun.xy))*vec2(aspect,1.); col+=sun.z*smoothstep(.10,.04,length(g))*vec3(.08,.16,.22)*.04;
  if(passage.x>.001){
    vec2 ray=c*vec2(aspect,1.);
    float radius=length(ray), angle=atan(ray.y,ray.x)*.15915494+.5;

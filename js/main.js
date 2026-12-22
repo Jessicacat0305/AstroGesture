@@ -9,7 +9,7 @@ import { state } from './state.js';
 import { shared, updateBodies } from './bodies.js';
 import { INTRO_SECONDS, updateCamera } from './camera.js';
 import { updateSurface } from './surface.js';
-import { startSound, toggleSound, updateSound } from './sound.js';
+import { prepareSound, startSound, toggleSound, updateSound } from './sound.js';
 import { updateHand, palm, handAlpha } from './hand.js';
 import { initInteraction, updateInteraction, pointer, on } from './interaction.js';
 import { updateUI, updateCard, updateStatus, begin, onUI, say } from './ui.js';
@@ -84,10 +84,9 @@ onUI('camera', s => {
 
 updateUI(); say('');
 initInteraction(renderer.domElement);
-prepareOpening();
 // Hold the first shot until the textures are in, so nothing pops. After LONGEST_WAIT_MS the show starts anyway.
 const textures = new Promise(done => { THREE.DefaultLoadingManager.onLoad = done; });
-Promise.race([textures, new Promise(done => setTimeout(done, LONGEST_WAIT_MS))]).then(() => {
+Promise.race([prepareOpening(textures), new Promise(done => setTimeout(done, LONGEST_WAIT_MS))]).then(() => {
     document.body.classList.add('ready'); clock.start(); animate();
-    setTimeout(preloadModel, 1500);   // after the title has faded in, so loading it can't stutter that
+    setTimeout(() => { preloadModel(); prepareSound(); }, 1500);   // after the title has faded in, so loading can't stutter that
 });
