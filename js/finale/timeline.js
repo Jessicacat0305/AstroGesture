@@ -61,7 +61,7 @@ export const CUES = {
 export const ORDER = ['supernova', 'blackhole', 'inside', 'zoomout', 'genesis'];
 
 // How each act begins: seconds the last frame of the one before takes to dissolve away. 0 is a straight cut
-export const DISSOLVE = { supernova: 0, blackhole: 1.1, inside: 0, zoomout: 0, genesis: .35 };
+export const DISSOLVE = { supernova: 0, blackhole: .5, inside: 0, zoomout: 0, genesis: .35 };
 
 // Words, low in the frame. `mouse` replaces `text` when there's no hand on camera
 export const CAPTIONS = [
