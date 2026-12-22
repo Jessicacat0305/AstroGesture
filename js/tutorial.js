@@ -166,8 +166,8 @@ $('t_end').addEventListener('click', () => stopTutorial());
 // --- The controls sheet: everything on one page ----------------------------------------
 const controls = $('controls');
 const ROWS = {
-    hand: [['point', 'Point', 'Move your open hand'], ['pinch', 'Choose', 'Pinch, then let go'], ['turn', 'Look around', 'Pinch, hold and move'], ['zoom', 'Zoom', 'Hold, then push or pull'], ['flick', 'Next planet', 'Flick sideways and back'], ['land', 'Land', 'Pinch the planet again'], ['back', 'Go back', 'Tap thumb to middle finger']],
-    mouse: [['mclick', 'Choose', 'Click'], ['mdrag', 'Look around', 'Drag'], ['mscroll', 'Zoom', 'Scroll'], ['mdock', 'Next planet', 'Click the row, or ← →'], ['mland', 'Land', 'Click the planet again'], ['msun', 'Go back', 'Click the Sun, or Esc']],
+    hand: [['point', 'Point', 'Move your open hand'], ['pinch', 'Choose', 'Pinch, then let go'], ['turn', 'Look around', 'Pinch, hold and move'], ['zoom', 'Zoom', 'Hold, then push or pull'], ['flick', 'Next planet', 'Flick sideways and back'], ['land', 'Land', 'Pinch the planet again'], ['back', 'Go back', 'Tap thumb to middle finger'], ['crush', 'Crush the Sun', 'Pinch it and keep holding']],
+    mouse: [['mclick', 'Choose', 'Click'], ['mdrag', 'Look around', 'Drag'], ['mscroll', 'Zoom', 'Scroll'], ['mdock', 'Next planet', 'Click the row, or ← →'], ['mland', 'Land', 'Click the planet again'], ['msun', 'Go back', 'Click the Sun, or Esc'], ['mcrush', 'Crush the Sun', 'Hold the button down on it']],
 };
 export const controlsOpen = () => controls.open;
 export function openControls(justLearned = false) {

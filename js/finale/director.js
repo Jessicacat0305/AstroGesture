@@ -8,16 +8,16 @@
 import * as THREE from 'three';
 import { BASE_FOV, BLOOM, bloom, camera, composer, grade, holdPass, renderer, renderPass, scene } from '../scene.js';
 import { state, HOME } from '../state.js';
-import { sky, updateBodies } from '../bodies.js';
+import { shared, sky, updateBodies } from '../bodies.js';
 import { homeShot, isFlying } from '../camera.js';
 import { holdingSun, pointer, release } from '../interaction.js';
 import { onUI, updateUI } from '../ui.js';
 import { surfaceMode } from '../surface.js';
 import { soundOutput } from '../sound.js';
 import { clamp, damp, mix, reducedMotion } from '../helpers.js';
-import { setCrush } from './crush.js';
+import { setCrush, setPull, shiver } from './crush.js';
 import { bump, quality, random, smooth } from './kit.js';
-import { CAPTIONS, CUES, DISSOLVE, HOLD_DELAY, HOLD_SECONDS, LET_GO_SECONDS, ORDER } from './timeline.js';
+import { CAPTIONS, CUES, DISSOLVE, GIVES, HOLD_DELAY, HOLD_SECONDS, LET_GO_SECONDS, ORDER } from './timeline.js';
 import { createSupernova } from './supernova.js';
 import { createBlackhole } from './blackhole.js';
 import { createInside } from './inside.js';
@@ -35,6 +35,7 @@ const act = name => acts[name] ??= MAKE[name]();
 let film = null;      // what's playing: { name, act, t, last }, or null
 let opening = null;   // the planets being born behind the title and the opening shot: { t, going }
 let squeeze = 0, back = 0, score = null, frame = 0.016;
+let sprung = 9;       // seconds since you let the Sun go
 
 // --- What an act is given every frame ---------------------------------------------------
 // ctx.look starts from these values each frame, so an act only sets what it wants to change.
@@ -118,6 +119,19 @@ function words(t) {
 }
 
 // --- Playing it -------------------------------------------------------------------------
+// The first act takes over from your hand in mid-squeeze, so the lens eases from where that left it
+const CARRY_SECONDS = 0.45, EASED = ['exposure', 'drain', 'shake', 'bloom', 'glow'];
+const carried = { pinch: new THREE.Vector3(), shock: new THREE.Vector4() };
+function carry() { carried.pinch.copy(look.pinch); carried.shock.copy(look.shock); EASED.forEach(k => { carried[k] = look[k]; }); }
+function handOver(t, dt) {
+    const k = smooth(0, CARRY_SECONDS, t), { silence, bang } = CUES.supernova, jolt = shared.jolt.value;
+    if (k < 1) {
+        EASED.forEach(name => { look[name] = mix(carried[name], look[name], k); });
+        look.pinch.lerpVectors(carried.pinch, look.pinch, k);
+        if (!look.shock.w) look.shock.copy(carried.shock).setZ(jolt.y * 1.5).setW(carried.shock.w * (1 - k));
+    }
+    jolt.y += dt; setPull(t < bang ? 1 + .6 * smooth(0, silence, t) : 0);   // everything still on its way in goes in, and by the bang it's gone
+}
 export const filming = () => !!film;
 function enter(name, extra = {}) {
     film?.act.leave();
@@ -128,16 +142,16 @@ function enter(name, extra = {}) {
     next.enter(ctx);
 }
 function begin() {
-    release(true); endOpening();
+    release(true); endOpening(); carry(); sprung = 9;
     state.film = true; state.isSelectionMode = false; squeeze = 0; pointer.crush = 0;
-    document.body.classList.add('filming'); updateUI();
+    document.body.classList.add('filming'); document.body.classList.remove('crushing'); updateUI();
     if (reducedMotion) { setCrush(0); enter(QUIET[0].act, { t: QUIET[0].from, shot: 0 }); }
     else enter(ORDER[0]);
 }
 function finish() {
     film?.act.leave(); film = null; ctx.grasp = 0;
     renderPass.scene = scene; renderPass.camera = camera; grade.hold.value = 0; holdPass.enabled = false;
-    setCrush(0); caption.style.opacity = skipHint.style.opacity = 0; shown = null;
+    setCrush(0); setPull(0); shared.jolt.value.set(0, 9); caption.style.opacity = skipHint.style.opacity = 0; shown = null;
     Object.assign(state, HOME, { film: false, follow: 14 });
     homeShot(ctx.time, camera.position, new THREE.Vector3()); camera.fov = BASE_FOV; camera.updateProjectionMatrix();
     document.body.classList.remove('filming'); updateUI();
@@ -166,7 +180,7 @@ export function playFinale(dt, time) {
     if (!film) return null;
     if (film.last) {   // the act before has drawn its final frame
         const next = film.next, from = film.from ?? 0;
-        if (!next) { finish(); back = film?.leaving ? 1 : 0; return null; }
+        if (!next) { finish(); return null; }
         enter(next, { t: from, shot: film.shot }); grade.hold.value = DISSOLVE[next] && !reducedMotion ? 1 : 0;
     }
     neutral(); readHand(dt); keepPace(dt);
@@ -179,6 +193,7 @@ export function playFinale(dt, time) {
         neutral(); look.black = 1 - smooth(shot.from, shot.from + 1, t) * (1 - smooth(end - 1, end, t)) * (1 - ctx.grasp);
     }
     if (film.act.scene === scene) { updateBodies(dt, time, null, false, -1, true); sky.position.copy(camera.position); }
+    if (film.name === 'supernova') handOver(t, dt);
     if (film.leaving) { film.leaving += dt / SKIP_SECONDS; look.black = Math.max(look.black, clamp(film.leaving)); }
     apply(own); own.updateProjectionMatrix(); own.updateMatrixWorld();
     grade.hold.value = Math.max(0, grade.hold.value - dt / (DISSOLVE[film.name] || 1));
@@ -194,31 +209,40 @@ export function playFinale(dt, time) {
 }
 
 // --- Squeezing the Sun, the opening, and coming back ------------------------------------
-const middle = new THREE.Vector3();
+const middle = new THREE.Vector3(), JOLT_FADE = 5, WIDE_FOV = 78, SPRING_BACK = .14;
+let given = 0, tightest = 0;   // how many times it has given way, and how far you got
 export function squeezeSun(dt) {
-    const pushing = !opening?.going && holdingSun() > HOLD_DELAY;
+    const pushing = !opening?.going && holdingSun() > HOLD_DELAY, was = squeeze, jolt = shared.jolt.value;
     squeeze = clamp(squeeze + (pushing ? dt / HOLD_SECONDS : -dt / LET_GO_SECONDS));
-    pointer.crush = squeeze;
+    pointer.crush = squeeze; jolt.y += dt; sprung += dt;
     neutral();
     if (opening) playOpening(dt);
     if (squeeze > 0) {
-        const k = squeeze * squeeze;
+        const k = squeeze * squeeze, steps = GIVES.filter(g => squeeze >= g).length;
+        if (steps > given && pushing && !reducedMotion) jolt.set(mix(.45, 1, squeeze), 0);
+        given = steps; tightest = pushing ? squeeze : tightest; sprung = 0;
         setCrush(squeeze);
+        middle.set(0, 0, 0).project(camera); const x = middle.x / 2 + .5, y = middle.y / 2 + .5;
         if (!reducedMotion) {
+            const kick = jolt.x * Math.exp(-jolt.y * JOLT_FADE);
+            setPull(squeeze); shiver(squeeze, ctx.time);
             // The camera rushes in as the lens widens, so the Sun holds its place while everything behind it falls away
-            const wide = mix(camera.fov, 78, k), closer = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(wide / 2));
-            camera.position.multiplyScalar(closer); camera.fov = wide; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+            const wide = mix(camera.fov, WIDE_FOV, k), closer = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(wide / 2));
+            camera.position.multiplyScalar(closer * (1 - .025 * kick)); camera.fov = wide; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+            look.shock.set(x, y, jolt.y * 1.5, .8 * jolt.x * Math.exp(-jolt.y * 3.6)); look.shake = .55 * k + .9 * kick; grade.warp.value = Math.max(grade.warp.value, .35 * kick);
+            look.pinch.set(x, y, .26 * k + .14 * kick);
         }
-        middle.set(0, 0, 0).project(camera);
-        look.pinch.set(middle.x / 2 + .5, middle.y / 2 + .5, .55 * k); look.shake = k; look.drain = .35 * k; look.bloom = mix(BLOOM.strength, .8, k);
-    } else if (sunWasCrushed) setCrush(0);
-    sunWasCrushed = squeeze > 0;
+        // The lens stops down as it burns brighter, so the rest of the world sinks into the dark
+        look.exposure = mix(1, .55, k); look.drain = .2 * k; look.bloom = mix(BLOOM.strength, .42, k); look.glow = mix(BLOOM.radius, .7, k);
+    } else if (was > 0) { given = 0; setPull(0); setCrush(0); }
+    // Let go, and it springs back a little too big before it settles
+    if (squeeze === 0 && sprung < 1.6 && !reducedMotion) setCrush(0, sprung > 1.5 ? 0 : tightest * SPRING_BACK * Math.exp(-sprung * 4.5) * Math.sin(sprung * 15));
+    document.body.classList.toggle('crushing', squeeze > .06);
     if (back > 0) { back = Math.max(0, back - dt / RETURN_SECONDS); look.black = smooth(0, 1, back); }
     apply(camera);
     listen().crush(squeeze, pushing);
     if (squeeze >= 1) begin(); else if (!opening) rehearse(dt);
 }
-let sunWasCrushed = false;
 
 // Behind the title the planets don't exist yet. When you begin, they are born while the camera pulls back
 export function prepareOpening() {
@@ -268,7 +292,7 @@ async function prepare(name) {
 
 // Jump to a moment in the film. Used for testing
 export function seek(name, t = 0) {
-    if (!film) { squeeze = 0; setCrush(1); begin(); }
+    if (!film) { squeeze = 0; setCrush(1); neutral(); begin(); }
     if (film.name !== name) enter(name);
     film.t = t; film.last = false; film.closing = false; ctx.grasp = 0; grade.hold.value = 0;
 }

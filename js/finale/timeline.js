@@ -9,6 +9,7 @@
 export const HOLD_DELAY = 0.45;      // a hold this short is still a tap
 export const HOLD_SECONDS = 2.6;     // how long the Sun takes to give way after that
 export const LET_GO_SECONDS = 0.9;   // how long it takes to recover if you let go
+export const GIVES = [.12, .34, .53, .69, .82, .92];   // how far through the squeeze (0..1) it gives way with a jolt
 
 export const CUES = {
     supernova: {

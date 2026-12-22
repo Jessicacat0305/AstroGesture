@@ -40,6 +40,7 @@ const LOOPS = {
     back: k => { const t = bump(k, .3, .4, .48, .58), m = seg(k, .4, .56); return { x: .72, y: .02, mid: t, glow: t, leave: m * (1 - seg(k, .9, 1)) }; },
     land: k => { const p = bump(k, .22, .32, .4, .5), g = seg(k, .48, .86); return { x: .05, y: .02, pinch: p, squeeze: p, ring: 1 - seg(k, .42, .48), px: 0, py: .1, big: 1, rust: 1, scale: mix(1, 4.4, g), dust: g * (1 - seg(k, .9, 1)), blur: g * .6 }; },
     sun: k => { const m = seg(k, .05, .38); return { x: mix(-.4, 0, m), y: mix(.15, -.3, m), pinch: bump(k, .46, .56, .64, .74), px: 0, py: -.3, sun: 1, ring: bump(k, .34, .4, .7, .78), squeeze: bump(k, .46, .56, .64, .74) }; },
+    crush: k => { const c = seg(k, .2, .8), gone = seg(k, .82, .88); return { x: .02, y: .04, pinch: bump(k, .08, .18, .92, 1), px: 0, py: .1, sun: 1, big: 1, scale: mix(1.2, .24, c) * (1 - gone), hot: c, rays: c * (1 - gone), burst: seg(k, .84, 1) }; },
     // the mouse versions move an arrow instead of a hand
     mclick: k => ({ mouse: 1, ...LOOPS.pinch(k), x: .02, y: .1 }),
     mdrag: k => ({ mouse: 1, ...LOOPS.turn(k), y: .16 }),
@@ -47,8 +48,9 @@ const LOOPS = {
     mdock: k => ({ mouse: 1, ...LOOPS.sun(k), sun: 0 }),
     msun: k => ({ mouse: 1, ...LOOPS.sun(k) }),
     mland: k => ({ mouse: 1, ...LOOPS.land(k) }),
+    mcrush: k => ({ mouse: 1, ...LOOPS.crush(k), x: .03, y: .07 }),
 };
-const SECONDS = { land: 3.4, mland: 3.4, visit: 3.4, turn: 3.6, zoom: 3.8, mdrag: 3.6, mscroll: 3.8, back: 3.2 }, STILL = { land: .36, mland: .36, back: .44, visit: .46, show: .6, point: .6, pinch: .46, turn: .5, zoom: .5, flick: .42, sun: .6, mclick: .46, mdrag: .5, mscroll: .5, mdock: .5, msun: .5 };
+const SECONDS = { land: 3.4, mland: 3.4, visit: 3.4, turn: 3.6, zoom: 3.8, mdrag: 3.6, mscroll: 3.8, back: 3.2, crush: 4.4, mcrush: 4.4 }, STILL = { crush: .66, mcrush: .66, land: .36, mland: .36, back: .44, visit: .46, show: .6, point: .6, pinch: .46, turn: .5, zoom: .5, flick: .42, sun: .6, mclick: .46, mdrag: .5, mscroll: .5, mdock: .5, msun: .5 };
 
 const off = document.createElement('canvas');
 export function drawDemo(canvas, name, time) {
@@ -64,11 +66,13 @@ export function drawDemo(canvas, name, time) {
     f.mouse ? arrow(ctx, f, X, Y) : hand(ctx, f, X, Y, u, dpr, w, h);
 }
 
-function ball(ctx, x, y, r, sun, spin = 0, rust = false) {
+function ball(ctx, x, y, r, sun, spin = 0, rust = false, hot = 0) {
+    if (r < .5) return;
     ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip();
     const g = ctx.createRadialGradient(x - r * .4, y - r * .45, r * .1, x, y, r * 1.1);
     (sun ? [[0, '#fff3d2'], [.55, '#ffc76b'], [1, '#e8832a']] : rust ? [[0, '#f2b48a'], [.5, '#c2643a'], [1, '#4a1c0e']] : [[0, '#b9d6f5'], [.5, '#5b8fca'], [1, '#172c4d']]).forEach(([o, c]) => g.addColorStop(o, c));
     ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    if (hot > 0) { ctx.globalAlpha = hot; ctx.fillStyle = '#eaf2ff'; ctx.fillRect(x - r, y - r, r * 2, r * 2); }   // squeezed: from gold to blue-white
     if (!sun && !rust) {   // a few continents, so turning it shows
         ctx.globalAlpha = .4; ctx.fillStyle = '#e9f1df';
         for (const [a, b, s] of [[0, .3, .34], [.9, -.25, .42], [2, .15, .36], [3.1, -.4, .3], [4, .35, .4], [5.1, -.1, .38]]) {
@@ -85,8 +89,14 @@ function planet(ctx, f, X, Y, u) {
         const q = f.leave; ctx.globalAlpha = q; ball(ctx, X(-.4), Y(.12), u * .17, true); ctx.strokeStyle = 'rgba(245,239,230,.3)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(X(-.4), Y(.12), u * .62, u * .24, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
         return ball(ctx, X(mix(-.4, .2, q)), Y(mix(.12, .06, q)), u * mix(.42, .07, q), false);
     }
-    const x = X(f.px || 0), y = Y(f.py || 0), r = u * (f.big ? .3 : .17) * (f.scale || 1) * (1 + (f.grow || 0) * 1.1);
-    ball(ctx, x, y, r, f.sun, f.spin || 0, f.rust);
+    const x = X(f.px || 0), y = Y(f.py || 0), r = u * (f.big ? .3 : .17) * (f.scale ?? 1) * (1 + (f.grow || 0) * 1.1);
+    if (f.rays > .01) for (let i = 0; i < 9; i++) {   // light bursting out between your fingers
+        const a = i * .698 + .3 * Math.sin(i * 5), long = u * (.5 + .3 * Math.sin(i * 7)) * (.4 + .6 * f.rays), g = ctx.createLinearGradient(x, y, x + Math.cos(a) * long, y + Math.sin(a) * long);
+        g.addColorStop(0, `rgba(226,236,255,${(.75 * f.rays).toFixed(3)})`); g.addColorStop(1, 'rgba(255,150,60,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a - .07) * long, y + Math.sin(a - .07) * long); ctx.lineTo(x + Math.cos(a + .07) * long, y + Math.sin(a + .07) * long); ctx.fill();
+    }
+    if (f.burst > 0 && f.burst < 1) { ctx.globalAlpha = 1 - f.burst; ctx.strokeStyle = '#fff3d2'; ctx.lineWidth = 6 * (1 - f.burst); ctx.beginPath(); ctx.arc(x, y, u * 1.1 * f.burst, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+    ball(ctx, x, y, r, f.sun, f.spin || 0, f.rust, f.hot);
     if (f.dust > .01) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = f.dust * .75; ctx.fillStyle = '#b5704a'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); ctx.restore(); }   // the dust you land through
     if (f.ring) {
         const q = f.squeeze || 0; ctx.globalAlpha = f.ring; ctx.strokeStyle = '#f5efe6'; ctx.lineWidth = 1.5;

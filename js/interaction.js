@@ -9,10 +9,11 @@
 // the same. What's under the pointer is kept in `pointer.over`.
 
 import { state, resetView, ZOOM_MIN, ZOOM_MAX } from './state.js';
+import { grade } from './scene.js';
 import { planets, SUN_INDEX } from './bodies.js';
 import { planetAt, behindSun, isFlying } from './camera.js';
 import { selectPlanet, exitSelection, cyclePlanet, goBack } from './ui.js';
-import { clamp, damp } from './helpers.js';
+import { clamp, damp, mix } from './helpers.js';
 import { FOCUS_NEAR, clearDive, pushDive, beginDive, canLand, surfaceMode, turnSurface, recentreSurface } from './surface.js';
 
 const TURN_X = 3.2, TURN_Y = 1.4;          // radians per screen half
@@ -254,21 +255,24 @@ export function updateInteraction(dt) {
 // A relaxed open hand, in hand-widths, in MediaPipe's landmark order
 const REST = [[0, -.95], [.28, -.75], [.5, -.5], [.68, -.28], [.84, -.08], [.3, 0], [.36, .38], [.39, .62], [.41, .82], [.04, .06], [.05, .48], [.06, .75], [.06, .98], [-.2, 0], [-.24, .38], [-.27, .63], [-.28, .84], [-.42, -.1], [-.5, .18], [-.55, .38], [-.58, .56]];
 const SIZE = 0.15, IDLE_MS = 2500;
-let sx = 0, sy = 0, fist = 0;
+const AROUND_SUN = { size: .36, closed: .24, x: .02, y: -.2, curl: .22 };   // holding the Sun it is bigger, with the Sun in its palm, and closes only as fast as the Sun gives way
+let sx = 0, sy = 0, fist = 0, around = 0;
 function standIn(dt) {
-    const hand = state.hand;
-    fist = damp(fist, pointer.pressed ? 1 : 0, 9, dt);
+    const hand = state.hand, holding = pointer.crush > 0 || holdingSun() > 0;
+    fist = damp(fist, !pointer.pressed ? 0 : holding ? mix(AROUND_SUN.curl, 1, pointer.crush) : 1, 9, dt);
+    around = damp(around, holding ? 1 : 0, holding ? 7 : 10, dt);
     if (hand.tracked) return;
     hand.present = state.started && pointer.visible && !overUI && (pointer.pressed || performance.now() - pointer.lastInput < IDLE_MS);
-    hand.size = SIZE; hand.grip = pointer.pressed ? 1 : 0;
+    const size = hand.size = mix(SIZE, mix(AROUND_SUN.size, AROUND_SUN.closed, pointer.crush), around); hand.grip = pointer.pressed ? 1 : 0;
     sx = hand.present ? damp(sx, pointer.x, 18, dt) : pointer.x; sy = hand.present ? damp(sy, pointer.y, 18, dt) : pointer.y;
+    // The arrow sits at the index fingertip, so the hand points instead of covering what you're looking at
+    const x = mix(sx, grade.sun.value.x * 2 - 1, around), y = mix(sy, grade.sun.value.y * 2 - 1, around), ox = mix(.41, AROUND_SUN.x, around), oy = mix(.86, AROUND_SUN.y, around);
     REST.forEach(([rx, ry], i) => {
         const finger = i > 4 ? Math.floor((i - 5) / 4) : -1, knuckle = finger >= 0 ? REST[5 + finger * 4] : null;
         const curl = fist * (knuckle ? [0, .35, .85, 1][(i - 5) % 4] : (i > 2 ? .45 : 0));
         const ax = knuckle ? knuckle[0] * .9 : .1, ay = knuckle ? knuckle[1] - .18 : -.15;
-        // The arrow sits at the index fingertip, so the hand points instead of covering what you're looking at
-        hand.points[i][0] = sx + (rx + (ax - rx) * curl - .41) * SIZE / (innerWidth / innerHeight);
-        hand.points[i][1] = sy + (ry + (ay - ry) * curl - .86) * SIZE;
+        hand.points[i][0] = x + (rx + (ax - rx) * curl - ox) * size / (innerWidth / innerHeight);
+        hand.points[i][1] = y + (ry + (ay - ry) * curl - oy) * size;
         hand.points[i][2] = knuckle ? -curl * .05 : 0;
     });
 }

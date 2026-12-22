@@ -7,7 +7,7 @@ import { scene, camera } from './scene.js';
 import { loadColor, makeGlowTexture, makeDotTexture, damp, clamp } from './helpers.js';
 import { buildSky } from './sky.js';
 import { state, ZOOM_MAX } from './state.js';
-import { VERT, PLANET, HALO, SUN, CORONA, ROCK_V, ROCK_F, RING } from './shaders.js';
+import { VERT, PLANET, HALO, SUN_V, SUN, CORONA, ROCK_V, ROCK_F, RING, RIPPLE } from './shaders.js';
 
 // How fast things move. Planet speeds below are relative; ORBIT_SPEED scales them all.
 const ORBIT_SPEED = 2.6, SPIN_SPEED = 0.045, GAS_SPIN_SPEED = 0.07, MOON_SPEED = 0.1, BELT_SPEED = 0.012, COMET_SPEED = 0.12;
@@ -18,7 +18,10 @@ export const shared = {
     hand: { value: new THREE.Vector3(0, 1e6, 0) },   // the hand's position in space
     handI: { value: 0 },                              // how bright its light is
     rockDim: { value: 1 },                            // the belt steps back while a planet is selected, so it doesn't fight the text
-    crush: { value: 0 },                              // how hard the Sun is being squeezed: 0 = not at all, 1 = as far as a hold can, 2 = gone (js/finale/crush.js)
+    // The Sun being crushed (js/finale/crush.js). All of these are 0 the rest of the time
+    crush: { value: 0 },                              // how hard it is being squeezed: 1 = as far as a hold can, 2 = gone
+    pull: { value: 0 },                               // how far everything round it is being dragged in
+    jolt: { value: new THREE.Vector2(0, 9) },         // the last time it gave way: how hard, and how many seconds ago
     boil: { value: 0 },                               // the Sun's own clock, which runs faster while it's squeezed
     handR: { value: 200 },                            // how far that light reaches
 };
@@ -32,7 +35,7 @@ solarSystem.add(sky);
 
 // --- The Sun ---
 // You can visit it like a planet, so it carries the same facts. Its "distance" is Earth's, and its "year" is one trip round the galaxy.
-const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(100, 96, 64), new THREE.ShaderMaterial({ uniforms: shared, vertexShader: VERT, fragmentShader: SUN }));
+const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(100, 96, 64), new THREE.ShaderMaterial({ uniforms: shared, vertexShader: SUN_V, fragmentShader: SUN }));
 sunMesh.name = 'Sun';
 sunMesh.userData = { name: 'Sun', the: 'the Sun', size: 100, star: true, type: 'Star', realDist: 149.6, km: 1392700, day: '25 days', year: '230 million years', temp: 5500,
     desc: 'A star. It holds 99.8% of everything in the solar system.',
@@ -62,7 +65,8 @@ function onOrbit(o, M, out = new THREE.Vector3()) {
     let E = M; for (let k = 0; k < 5; k++) E -= (E - o.e * Math.sin(E) - M) / (1 - o.e * Math.cos(E));
     return out.set(o.a * (Math.cos(E) - o.e), 0, -o.b * Math.sin(E)).applyQuaternion(o.q);
 }
-const TRAIL_V = `attribute float m; varying float vM; void main(){ vM = m; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const TRAIL_V = `attribute float m; varying float vM; ${RIPPLE}
+void main(){ vM = m; vec3 p = position; p.y += ripple(p); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }`;
 // Brightest just behind the planet, fading to nothing; 'full' adds the whole orbit faintly
 const TRAIL_F = `uniform float head, trail, full; uniform vec3 color; varying float vM;
 void main(){ float d = fract(head - vM); float t = pow(max(0.0, 1.0 - d / ${TRAIL.toFixed(2)}), 2.4);
@@ -111,7 +115,7 @@ export const planets = planetData.map((data, i) => {
     const N = 512, pts = [], m = new Float32Array(N);
     for (let s = 0; s < N; s++) { m[s] = s / N; pts.push(onOrbit(orbit, m[s] * Math.PI * 2)); }
     const geo = new THREE.BufferGeometry().setFromPoints(pts); geo.setAttribute('m', new THREE.BufferAttribute(m, 1));
-    const look = { head: { value: 0 }, trail: { value: 0 }, full: { value: 0 }, color: { value: new THREE.Color(data.glow || 0xcfd8e6).lerp(new THREE.Color(0xdbe6f5), 0.55) } };
+    const look = { jolt: shared.jolt, head: { value: 0 }, trail: { value: 0 }, full: { value: 0 }, color: { value: new THREE.Color(data.glow || 0xcfd8e6).lerp(new THREE.Color(0xdbe6f5), 0.55) } };
     const path = new THREE.LineLoop(geo, new THREE.ShaderMaterial({ ...additive, uniforms: look, vertexShader: TRAIL_V, fragmentShader: TRAIL_F }));
     path.frustumCulled = false; solarSystem.add(path);
     const M = i * 2.4 + 0.6;   // spread the planets around the Sun instead of starting in a line
