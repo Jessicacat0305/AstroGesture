@@ -19,12 +19,12 @@ const hitHow = { value: Array.from({ length: HITS }, () => new THREE.Vector4(.04
 
 // Which way the stones of a hit fly, and the way it came in. dir: where it struck; both in the world's own frame
 const SPARK_V = `uniform vec4 hitAt[${HITS}], hitHow[${HITS}]; uniform mat3 globe; uniform vec3 center; uniform float size; attribute vec4 seed; attribute float which; varying vec3 vWP; varying vec3 vGlow; varying vec2 vAt;
-void main(){ int i=int(which+.5); vec4 a=hitAt[i], h=hitHow[i]; vec3 up=a.xyz, e=normalize(cross(up,vec3(.31,.90,.17))), n=cross(up,e), from, to; float t=a.w, wide=.0040, glow=0.;
+void main(){ int i=int(which+.5); vec4 a=hitAt[i], h=hitHow[i]; vec3 up=a.xyz, e=normalize(cross(up,vec3(.31,.90,.17))+1e-5), n=cross(up,e), from, to; float t=a.w, wide=.0040, glow=0.;
   if(seed.w<0.){ // the meteor itself: a streak of light, gone soon after it strikes
     float s=h.y*6.2832, far=max(-t,0.)*mix(3.2,5.,step(2.,h.z)), late=max(t,0.); vec3 way=normalize(up*1.1+e*cos(s)+n*sin(s)); to=up+way*far; from=to+way*(.10+.22*h.z)*(1.-smoothstep(0.,.16,late)); glow=step(${(-FALL * 3).toFixed(2)},t)*smoothstep(.18,.0,late)*(3.+3.*h.z)*step(.001,h.z); wide=.0045+.0035*h.z; }
-  else { float turn=seed.x*6.2832, rise=.55+.75*seed.y, v=sqrt(h.x)*(.75+1.9*seed.z*seed.z), g=1.5, b=max(t,0.), end=2.*v*sin(rise)/g; vec3 go=(e*cos(turn)+n*sin(turn))*cos(rise)*v; float up1=sin(rise)*v, b0=max(b-.035-.03*seed.y,0.);
+  else { float turn=seed.x*6.2832, rise=.55+.75*seed.y, v=sqrt(max(h.x,0.))*(.75+1.9*seed.z*seed.z), g=1.5, b=max(t,0.), end=2.*v*sin(rise)/g; vec3 go=(e*cos(turn)+n*sin(turn))*cos(rise)*v; float up1=sin(rise)*v, b0=max(b-.035-.03*seed.y,0.);
     to=up*(1.+up1*b-.5*g*b*b)+go*b; from=up*(1.+up1*b0-.5*g*b0*b0)+go*b0; glow=step(0.,t)*step(b,end)*exp(-b*(1.6+2.*seed.y))*(1.6+3.*seed.w)*h.w*step(.001,h.z); wide=.0022+.0022*seed.w; }
-  vec3 A=center+globe*from*size, B=center+globe*to*size, line=B-A, eye=normalize(cameraPosition-B), side=normalize(cross(line+eye*1e-5+vec3(1e-6),eye)); vAt=position.xy;
+  vec3 A=center+globe*from*size, B=center+globe*to*size, line=B-A, eye=normalize(cameraPosition-B), side=cross(line,eye); side/=max(length(side),1e-6); vAt=position.xy;
   vWP=mix(A,B,position.y)+side*position.x*wide*size*mix(seed.w<0.?.25:.6,1.,position.y); float hot=exp(-max(t,0.)*2.2); vGlow=mix(vec3(1.,.20,.03),vec3(1.,.82,.58),hot)*glow;
   gl_Position=glow<=.004?vec4(2.,2.,2.,1.):projectionMatrix*viewMatrix*vec4(vWP,1.); }`;
 const SPARK_F = `varying vec3 vWP; varying vec3 vGlow; varying vec2 vAt; void main(){ float s=1.-abs(vAt.x); gl_FragColor=vec4(vGlow*s*s*vAt.y*vAt.y,1.); }`;
@@ -32,7 +32,7 @@ const SPARK_F = `varying vec3 vWP; varying vec3 vGlow; varying vec2 vAt; void ma
 // Sunlight pushes sodium off the ground and out into a tail millions of kilometres long, shining the yellow of a street lamp
 const TAIL_LONG = 16;
 const TAIL_V = `uniform vec3 center; uniform float size; varying vec3 vWP; varying vec2 vAt;
-void main(){ vAt=vec2(position.x*2.,position.y+.5); vec3 away=normalize(center), side=normalize(cross(away,cameraPosition-center)); vWP=center+away*size*vAt.y*${TAIL_LONG.toFixed(1)}+side*size*vAt.x*(1.15+1.35*vAt.y); gl_Position=projectionMatrix*viewMatrix*vec4(vWP,1.); }`;
+void main(){ vAt=vec2(position.x*2.,position.y+.5); vec3 away=center/max(length(center),1e-4), side=cross(away,cameraPosition-center); side/=max(length(side),1e-4); vWP=center+away*size*vAt.y*${TAIL_LONG.toFixed(1)}+side*size*vAt.x*(1.15+1.35*vAt.y); gl_Position=projectionMatrix*viewMatrix*vec4(vWP,1.); }`;
 const TAIL_F = `uniform float time, near, molten; varying vec3 vWP; varying vec2 vAt;
 float h(float n){ return fract(sin(n*127.1)*43758.5453); } float n1(float x){ float i=floor(x), f=fract(x); f=f*f*(3.-2.*f); return mix(h(i),h(i+1.),f); }
 void main(){ float x=vAt.x, y=vAt.y, body=exp(-x*x*5.5)*smoothstep(1.,.6,abs(x)), fall=smoothstep(.0,.10,y)*exp(-y*4.2)*smoothstep(1.,.5,y);
@@ -46,7 +46,7 @@ ${ground(GROUND)}
 vec3 heat(float t){ return vec3(1.,.09,.008)*smoothstep(0.,.35,t)*1.1+vec3(.9,.42,.05)*smoothstep(.25,.8,t)*1.6+vec3(.7,.8,.65)*smoothstep(.7,1.,t)*3.; }   // red, orange, white
 
 vec3 world(vec3 p, vec3 N, vec3 L, vec3 V){
-  float d=dot(N,L), px=length(fwidth(p)), h=highAt(p,0.); vec3 l=transpose(globe)*L, up=climb(p)*mix(.6,1.,near), shine=vec3(0.); albedo=mapAt(colour,p).rgb; albedo.g=min(albedo.g,(albedo.r+albedo.b)*.505); albedo=pow(albedo,vec3(1.34))*vec3(1.74,1.52,1.33);
+  float d=dot(N,L), px=length(fwidth(p)), h=highAt(p,0.); vec3 l=transpose(globe)*L, up=climb(p)*mix(.6,1.,near), shine=vec3(0.); albedo=mapAt(colour,p).rgb; albedo.g=min(albedo.g,(albedo.r+albedo.b)*.505); albedo=pow(max(albedo,0.),vec3(1.34))*vec3(1.74,1.52,1.33);
   // Closer than the maps go: craters on craters
   float a=fine(46.,px)*near, b=fine(110.,px)*near, e=fine(260.,px)*near;
   if(a>0.){ vec4 s=pits(p,46.,.55)*a; if(b>0.) s+=pits(p,110.,.6)*b*.9; if(e>0.) s+=pits(p,260.,.65)*e*.8; if(e>0.){ vec4 r=rough(p*420.); s.xyz+=(r.xyz-p*dot(r.xyz,p))*e*.16; s.w+=(r.w-.5)*e*.5; }
@@ -58,7 +58,7 @@ vec3 world(vec3 p, vec3 N, vec3 L, vec3 V){
     float light=H.z*exp(-t*7.)*5./(1.+u*u*.10); shine+=albedo*vec3(1.,.93,.82)*light;
     float at=s*(1.+11.*(1.-exp(-t*1.9))), k=(r-at)/(s*(.13+.38*t)), front=1.+12.*(1.-exp(-t*2.6)); bool dusty=t<2.2&&abs(k)<2.6;
     if(u>front*1.25&&!dusty) continue;
-    vec3 x=normalize(cross(A.xyz,vec3(.31,.90,.17))), y=cross(A.xyz,x), q=vec3(dot(o,x),dot(o,y),0.)/max(r,1e-5);   // which way round it
+    vec3 x=normalize(cross(A.xyz,vec3(.31,.90,.17))+1e-5), y=cross(A.xyz,x), q=vec3(dot(o,x),dot(o,y),0.)/max(r,1e-5);   // which way round it
     float w=u, ray_=0.;
     if(u<front*1.25){
       float made=1.-exp(-t*11.); if(u<3.) w=u/(.93+.10*vn(q*3.1+H.y*37.)+.05*vn(q*9.+H.y*11.)); float in_=w*(1.-smoothstep(.84,1.06,w)), out_=smoothstep(.92,1.08,w)*exp((1.-w)*2.6);

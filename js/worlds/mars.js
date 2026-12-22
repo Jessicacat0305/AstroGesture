@@ -25,8 +25,8 @@ ${moonShade(2)}
 const vec3 PEAKS[5]=vec3[5](vec3(-.656,.320,.684),vec3(-.245,.206,.947),vec3(-.391,.026,.920),vec3(-.508,-.146,.849),vec3(-.762,.423,-.491));   // Olympus, Ascraeus, Pavonis, Arsia, Elysium
 
 // The storm's arms, wound up as far as it has turned, round a clear eye
-float arms(vec3 o, float r){ vec3 a=wakeAt[0].xyz, x=normalize(cross(a,vec3(.31,.90,.17))), y=cross(a,x); float far=length(o)/r, w=wakeAt[0].w;
-  return mix(1.,(.62+.55*cos(2.*atan(dot(o,y),dot(o,x))-sign(w)*far*5.2-w*1.6))*smoothstep(.03,.16,far),smoothstep(1.6,4.5,abs(w))*smoothstep(1.9,.7,far)); }
+float arms(vec3 o, float r){ vec3 a=wakeAt[0].xyz, x=normalize(cross(a,vec3(.31,.90,.17))+1e-5), y=cross(a,x); float far=length(o)/r, w=wakeAt[0].w;
+  return mix(1.,(.62+.55*cos(2.*atan(dot(o,y),dot(o,x)+1e-6)-sign(w)*far*5.2-w*1.6))*smoothstep(.03,.16,far),smoothstep(1.6,4.5,abs(w))*smoothstep(1.9,.7,far)); }
 // --- Dust. How much hangs here, and in xyz which way it thickens
 vec4 dustAt(vec3 p){ vec4 s=vec4(0.); if(dusty<=0.) return s;
   for(int i=0;i<${PUFFS};i++){ float a=puffHow[i].y; if(a<=0.) continue; vec3 o=p-puffAt[i].xyz; float k=1./(puffHow[i].x*puffHow[i].x), m=a*exp(-dot(o,o)*k); s+=vec4(-2.*k*o*m,m); }
@@ -34,7 +34,7 @@ vec4 dustAt(vec3 p){ vec4 s=vec4(0.); if(dusty<=0.) return s;
 // The storm turns its dust round with it
 vec3 wound(vec3 p){ vec3 a=wakeAt[0].xyz, o=p-a; float r=wakeHow[0].x, w=wakeAt[0].w; w=w/(1.+abs(w)*.28)*visited*exp(-dot(o,o)/(r*r)*.8); if(abs(w)<.003) return p; float c=cos(w), s=sin(w); return p*c+cross(a,p)*s+a*dot(a,p)*(1.-c); }
 // Heads like a cauliflower: round domes that melt together where they meet. xyz: which way they rise; w: how high
-vec4 domes(vec3 x){ vec3 i=floor(x-.5); vec4 s=vec4(0.,0.,0.,1e-4); for(int k=0;k<8;k++){ vec3 c=i+vec3(k&1,(k>>1)&1,k>>2), a=any3(c+3.), o=x-c-.5-(a-.5)*.7; float r=.46+.36*a.y, m=1.-dot(o,o)/(r*r); if(m<-.8) continue; m=exp(m*5.); s+=vec4(-2.*o/(r*r)*m,m); } return vec4(s.xyz/s.w,clamp(log(s.w)*.2,0.,1.)); }
+vec4 domes(vec3 x){ vec3 i=floor(x-.5); vec4 s=vec4(0.,0.,0.,1e-4); for(int k=0;k<8;k++){ vec3 c=i+vec3(k&1,(k>>1)&1,k>>2), a=any3(c+3.), o=x-c-.5-(a-.5)*.7; float r=.46+.36*a.y, m=1.-dot(o,o)/(r*r); if(m<-.8) continue; m=exp(m*5.); s+=vec4(-2.*o/(r*r)*m,m); } return vec4(s.xyz/s.w,clamp(log(max(s.w,1e-4))*.2,0.,1.)); }
 
 vec3 world(vec3 p, vec3 N, vec3 L, vec3 V){
   float d=dot(N,L), px=length(fwidth(p)), h=highAt(p,0.); vec3 l=transpose(globe)*L, sun=sunlight(d)*moonShadow(L);
