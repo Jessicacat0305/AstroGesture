@@ -1,6 +1,7 @@
-// demohand.js — the demonstration hand. Draws a hand acting out each control in a loop, next
+// demohand.js — the demonstration hand. Draws your hand, as it looks in the app, acting out each control in a loop, next
 // to a small planet that reacts, so you can see both what to do and what it will do.
 
+import { planets, sky } from './bodies.js';
 import { clamp, mix, reducedMotion } from './helpers.js';
 
 // A relaxed open hand, in hand-widths, in MediaPipe's landmark order
@@ -33,7 +34,7 @@ const LOOPS = {
     show: k => ({ x: 0, y: mix(-.9, 0, seg(k, 0, .3)) - .9 * seg(k, .85, 1), s: 1.15, planet: 0 }),
     point: k => { const m = seg(k, .08, .45); return { x: mix(-.75, .28, m) - .95 * seg(k, .8, 1), y: mix(-.35, .18, m) - .5 * seg(k, .8, 1), px: .28, py: .18, ring: bump(k, .38, .46, .8, .86) }; },
     pinch: k => ({ x: .0, y: .12, pinch: bump(k, .25, .42, .5, .62), ring: 1 - bump(k, .46, .52, .88, 1), squeeze: bump(k, .25, .42, .5, .62), px: 0, py: .12, grow: bump(k, .5, .68, .88, 1) }),
-    visit: k => { const m = seg(k, .04, .24), on = bump(k, .16, .24, .88, .96); return { x: mix(-.85, -.42, m), y: mix(-.3, -.12, m), pinch: bump(k, .34, .46, .54, .64), ring: on * (1 - seg(k, .54, .6)), tether: on * (1 - seg(k, .5, .56)), squeeze: bump(k, .34, .46, .54, .64), px: .38, py: .2, grow: bump(k, .54, .72, .88, 1) }; },
+    visit: k => { const m = seg(k, .04, .24), on = bump(k, .16, .24, .88, .96); return { x: mix(-.85, -.42, m), y: mix(-.3, -.12, m), pinch: bump(k, .34, .46, .54, .64), ring: on * (1 - seg(k, .54, .6)), tether: on * (1 - seg(k, .5, .56)), shot: clamp((k - .47) / .08), squeeze: bump(k, .34, .46, .54, .64), px: .38, py: .2, grow: bump(k, .54, .72, .88, 1) }; },
     turn: k => { const h = bump(k, .12, .24, .78, .88), m = seg(k, .28, .72); return { x: mix(-.5, .5, m) * (1 - seg(k, .88, 1)) - .5 * seg(k, .88, 1), y: -.1, pinch: h, px: 0, py: .22, spin: m * 2.4, big: 1 }; },
     zoom: k => { const h = bump(k, .1, .2, .84, .92), m = bump(k, .26, .48, .56, .78); return { x: 0, y: -.12, pinch: h, s: mix(.8, 1.35, m), px: 0, py: .22, scale: mix(.75, 1.7, m), big: 1 }; },
     flick: k => { const m = seg(k, .34, .48); return { x: mix(.6, -.6, m) + 1.2 * seg(k, .55, .72), y: -.12, slide: m, blur: bump(k, .34, .4, .44, .5) }; },
@@ -52,7 +53,23 @@ const LOOPS = {
 };
 const SECONDS = { land: 3.4, mland: 3.4, visit: 3.4, turn: 3.6, zoom: 3.8, mdrag: 3.6, mscroll: 3.8, back: 3.2, crush: 4.4, mcrush: 4.4 }, STILL = { crush: .66, mcrush: .66, land: .36, mland: .36, back: .44, visit: .46, show: .6, point: .6, pinch: .46, turn: .5, zoom: .5, flick: .42, sun: .6, mclick: .46, mdrag: .5, mscroll: .5, mdock: .5, msun: .5 };
 
-const off = document.createElement('canvas');
+const STAR = '#f5efe6', EMBER = '#ffb066', EARTH = 2, MARS = 3, TURN = Math.PI * 2;
+const canvasOf = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
+const inside = canvasOf(1, 1), rim = canvasOf(1, 1);
+
+// The graphics card has the pictures the worlds and the sky wear, and nothing here can read them there. So this asks for its own copy, and gives nothing until it's in
+const pictures = {}, pictureOf = ({ name }) => { if (!(name in pictures)) { const p = new Image(); pictures[name] = null; p.src = name; p.decode().then(() => { pictures[name] = p; }, () => {}); } return pictures[name]; };
+// The sky your hand is a window onto: the heart of the Milky Way. It's the same for every picture, so it stays where it is while the hand moves over it
+let night;
+function drawNight() {
+    const picture = pictureOf(sky.children[0].material.map); if (!picture) return;
+    night = canvasOf(840, 500); const c = night.getContext('2d'), { width: w, height: h } = picture; let seed = 7; const any = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+    c.drawImage(picture, w * .665, h * .53, w * .17, w * .17 * 500 / 840, 0, 0, 840, 500);
+    c.globalCompositeOperation = 'multiply'; c.drawImage(night, 0, 0); c.fillStyle = '#a8a4e8'; c.fillRect(0, 0, 840, 500);   // deeper, and a little bluer
+    c.globalCompositeOperation = 'lighter'; c.fillStyle = '#04061a'; c.fillRect(0, 0, 840, 500);
+    for (let i = 0; i < 1300; i++) { const bright = any() ** 6; c.globalAlpha = .35 + .65 * bright; c.fillStyle = ['#ffffff', '#cfdcff', '#ffe2bd'][i % 3]; c.beginPath(); c.arc(any() * 840, any() * 500, .6 + bright * 1.7, 0, TURN); c.fill(); }
+}
+
 export function drawDemo(canvas, name, time) {
     const dpr = Math.min(devicePixelRatio, 2), w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -60,79 +77,167 @@ export function drawDemo(canvas, name, time) {
     const ctx = canvas.getContext('2d'), u = Math.min(w, h * 1.5) / 2 * .78, cx = w / 2, cy = h * .4;   // u = one unit of the loops above, in px
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
     const f = LOOPS[name](reducedMotion ? STILL[name] : (time / (SECONDS[name] || 2.8)) % 1);
-    const X = x => cx + x * u, Y = y => cy - y * u * .8;
-    if (f.planet !== 0) planet(ctx, f, X, Y, u);
+    const X = x => cx + x * u, Y = y => cy - y * u * .8, t = reducedMotion ? 0 : time;
+    if (f.planet !== 0) planet(ctx, f, X, Y, u, t);
     if (f.scroll !== undefined) return wheel(ctx, f, X, Y, time);
-    f.mouse ? arrow(ctx, f, X, Y) : hand(ctx, f, X, Y, u, dpr, w, h);
+    f.mouse ? arrow(ctx, f, X, Y) : hand(ctx, f, X, Y, u, dpr, w, h, t);
 }
 
-function ball(ctx, x, y, r, sun, spin = 0, rust = false, hot = 0) {
+// --- The planet ------------------------------------------------------------------------
+// A world that really turns: the picture it wears in space, wrapped round a ball and lit, pixel by pixel
+const SIZE = 200, WIDE = 1024, worlds = {}; let where, looks;
+function measure() {   // for every pixel: its place in the map; and how much light, how much air, and how much of it is the ball
+    where = new Int32Array(SIZE * SIZE * 2); looks = new Float32Array(SIZE * SIZE * 3);
+    for (let i = 0; i < SIZE * SIZE; i++) {
+        const x = (i % SIZE + .5) / SIZE * 2 - 1, y = 1 - (Math.floor(i / SIZE) + .5) / SIZE * 2, r = Math.hypot(x, y), z = Math.sqrt(Math.max(0, 1 - r * r)), lean = .38;
+        const px = x * Math.cos(lean) + y * Math.sin(lean), py = y * Math.cos(lean) - x * Math.sin(lean), light = -.62 * x + .42 * y + .66 * z;
+        where.set([Math.floor(Math.acos(clamp(py, -1, 1)) / Math.PI * (WIDE / 2 - .01)) * WIDE, Math.floor((Math.atan2(px, z) / TURN + .5) * WIDE)], i * 2);
+        looks.set([(clamp(light * 1.25 + .06) + .003) ** .5 * 1.18, (1 - z) ** 3 * clamp(light * 1.6 + .35), clamp((1 - r) * SIZE / 2) * 255], i * 3);
+    }
+}
+function globe(which, spin) {
+    const w = worlds[which] ??= { canvas: canvasOf(SIZE, SIZE) };
+    if (!w.map) {
+        const picture = pictureOf(planets[which].uniforms.map.value); if (!picture) return null;
+        const c = canvasOf(WIDE, WIDE / 2).getContext('2d', { willReadFrequently: true }); c.drawImage(picture, 0, 0, WIDE, WIDE / 2);
+        w.map = c.getImageData(0, 0, WIDE, WIDE / 2).data; w.out = new ImageData(SIZE, SIZE);
+    }
+    if (!where) measure();
+    const map = w.map, d = w.out.data, shift = Math.floor((spin / TURN % 1 + 1) * WIDE), [r, g, b] = which === EARTH ? [70, 135, 235] : [150, 90, 60];
+    for (let i = 0, n = 0, m = 0; i < d.length; i += 4, n += 2, m += 3) {
+        const at = (where[n] + (where[n + 1] + shift) % WIDE) * 4, light = looks[m], air = looks[m + 1];
+        d[i] = map[at] * light + r * air; d[i + 1] = map[at + 1] * light + g * air; d[i + 2] = map[at + 2] * light + b * air; d[i + 3] = looks[m + 2];
+    }
+    w.canvas.getContext('2d').putImageData(w.out, 0, 0); return w.canvas;
+}
+function ball(ctx, x, y, r, f, spin = 0) {
     if (r < .5) return;
-    ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip();
-    const g = ctx.createRadialGradient(x - r * .4, y - r * .45, r * .1, x, y, r * 1.1);
-    (sun ? [[0, '#fff3d2'], [.55, '#ffc76b'], [1, '#e8832a']] : rust ? [[0, '#f2b48a'], [.5, '#c2643a'], [1, '#4a1c0e']] : [[0, '#b9d6f5'], [.5, '#5b8fca'], [1, '#172c4d']]).forEach(([o, c]) => g.addColorStop(o, c));
-    ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
-    if (hot > 0) { ctx.globalAlpha = hot; ctx.fillStyle = '#eaf2ff'; ctx.fillRect(x - r, y - r, r * 2, r * 2); }   // squeezed: from gold to blue-white
-    if (!sun && !rust) {   // a few continents, so turning it shows
-        ctx.globalAlpha = .4; ctx.fillStyle = '#e9f1df';
-        for (const [a, b, s] of [[0, .3, .34], [.9, -.25, .42], [2, .15, .36], [3.1, -.4, .3], [4, .35, .4], [5.1, -.1, .38]]) {
-            const t = a + spin; if (Math.cos(t) < 0) continue;
-            ctx.beginPath(); ctx.ellipse(x + Math.sin(t) * r, y - b * r, s * r * Math.cos(t), s * r * .62, 0, 0, 7); ctx.fill();
-        }
+    const glow = (reach, stops) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r * reach); stops.forEach(([o, c]) => g.addColorStop(o, c)); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * reach, 0, TURN); ctx.fill(); };
+    if (f.sun) {   // white-gold in the middle, deep orange at the edge, and a breath of corona. Squeezed, it goes white and then blue
+        const hot = f.hot || 0; glow(2.6, [[0, 'rgba(255, 190, 110, .5)'], [.38, `rgba(255, ${150 + 60 * hot}, ${70 + 170 * hot}, .32)`], [1, 'rgba(255, 120, 40, 0)']]);
+        glow(1, [[0, '#fffaf0'], [.55, '#ffd993'], [.86, '#ff9f3f'], [1, '#e8641c']]); if (hot) { ctx.save(); ctx.globalAlpha *= hot; glow(1.02, [[0, '#ffffff'], [1, '#dfe9ff']]); ctx.restore(); }
+        return;
+    }
+    const picture = globe(f.rust ? MARS : EARTH, spin); if (picture) ctx.drawImage(picture, x - r, y - r, r * 2, r * 2); else glow(1, [[0, '#8fb4dc'], [1, '#172c4d']]);
+}
+// Three rings turning round it like an armillary sphere, which close into one circle as you pinch. Half of each passes behind
+function rings(ctx, x, y, r, f, t, behind) {
+    if (!(f.ring > .01)) return;
+    const q = f.squeeze || 0, R = r + 12 - q * 5; ctx.save(); ctx.translate(x, y); ctx.lineWidth = 1.1 + q * .5; ctx.strokeStyle = STAR;
+    for (let i = 0; i < 3; i++) {
+        const facing = mix(Math.abs(Math.cos(1.2 + i * 1.9 + t * (.5 + i * .13))), 1, q), lean = i * 1.05 + t * (.22 - i * .17), size = R * mix(1 + i * .1, 1, q);
+        ctx.save(); ctx.rotate(lean); ctx.globalAlpha = f.ring * (behind ? .4 : .95);
+        ctx.beginPath(); ctx.ellipse(0, 0, size, size * facing, 0, behind ? Math.PI : 0, behind ? TURN : Math.PI); ctx.stroke();
+        ctx.globalAlpha *= .6 * (1 - q); ctx.setLineDash([1, 4]); ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(0, 0, size + 2.5, size * facing + 2.5 * facing, 0, behind ? Math.PI : 0, behind ? TURN : Math.PI); ctx.stroke(); ctx.setLineDash([]); ctx.lineWidth = 1.1 + q * .5;
+        const a = t * (1.1 + i * .3) + i * 2, back = Math.sin(a) < 0;   // a bead that runs round it
+        if (back === behind) { ctx.globalAlpha = f.ring * (1 - q); ctx.fillStyle = EMBER; ctx.beginPath(); ctx.arc(Math.cos(a) * size, Math.sin(a) * size * facing, 1.7, 0, TURN); ctx.fill(); }
+        ctx.restore();
     }
     ctx.restore();
 }
-function planet(ctx, f, X, Y, u) {
-    if (f.slide !== undefined) { for (let i = -1; i < 3; i++) { const p = (i - f.slide) * 1.5, r = u * .26 * (1 - Math.min(Math.abs(p), 1) * .35); ctx.globalAlpha = Math.max(0, 1 - Math.abs(p) * .5); ball(ctx, X(p), Y(.28), r, false, i * 1.9); } ctx.globalAlpha = 1; return; }
-    if (f.tether > .02) { ctx.globalAlpha = f.tether * .7; ctx.strokeStyle = '#f5efe6'; ctx.lineWidth = 1.25; ctx.beginPath(); ctx.moveTo(X(f.x), Y(f.y)); ctx.lineTo(X(f.px), Y(f.py)); ctx.stroke(); ctx.globalAlpha = 1; }
+function planet(ctx, f, X, Y, u, t) {
+    if (f.slide !== undefined) { for (let i = -1; i < 3; i++) { const p = (i - f.slide) * 1.5, r = u * .26 * (1 - Math.min(Math.abs(p), 1) * .35); ctx.globalAlpha = Math.max(0, 1 - Math.abs(p) * .5); ball(ctx, X(p), Y(.28), r, { rust: i & 1 }, i * 1.9 + t * .2); } ctx.globalAlpha = 1; return; }
     if (f.leave !== undefined) {   // the planet shrinks into its place around the Sun
-        const q = f.leave; ctx.globalAlpha = q; ball(ctx, X(-.4), Y(.12), u * .17, true); ctx.strokeStyle = 'rgba(245,239,230,.3)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(X(-.4), Y(.12), u * .62, u * .24, 0, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
-        return ball(ctx, X(mix(-.4, .2, q)), Y(mix(.12, .06, q)), u * mix(.42, .07, q), false);
+        const q = f.leave; ctx.globalAlpha = q; ball(ctx, X(-.4), Y(.12), u * .13, { sun: 1 }); ctx.strokeStyle = 'rgba(245, 239, 230, .35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(X(-.4), Y(.12), u * .62, u * .24, 0, 0, TURN); ctx.stroke(); ctx.globalAlpha = 1;
+        return ball(ctx, X(mix(-.4, .2, q)), Y(mix(.12, .06, q)), u * mix(.42, .07, q), {}, t * .2);
     }
     const x = X(f.px || 0), y = Y(f.py || 0), r = u * (f.big ? .3 : .17) * (f.scale ?? 1) * (1 + (f.grow || 0) * 1.1);
-    if (f.rays > .01) for (let i = 0; i < 9; i++) {   // light bursting out between your fingers
-        const a = i * .698 + .3 * Math.sin(i * 5), long = u * (.5 + .3 * Math.sin(i * 7)) * (.4 + .6 * f.rays), g = ctx.createLinearGradient(x, y, x + Math.cos(a) * long, y + Math.sin(a) * long);
-        g.addColorStop(0, `rgba(226,236,255,${(.75 * f.rays).toFixed(3)})`); g.addColorStop(1, 'rgba(255,150,60,0)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a - .07) * long, y + Math.sin(a - .07) * long); ctx.lineTo(x + Math.cos(a + .07) * long, y + Math.sin(a + .07) * long); ctx.fill();
+    if (f.rays > .01) {   // light bursting out between your fingers
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 40; i++) {
+            const a = i * 2.4 + t * .05 * (i % 3 - 1), long = u * (.3 + .62 * Math.abs(Math.sin(i * 7.3)) ** 2) * (.4 + .6 * f.rays), wide = .005 + .018 * Math.abs(Math.sin(i * 3.1)) ** 3, g = ctx.createRadialGradient(x, y, 0, x, y, long);
+            g.addColorStop(0, `rgba(238, 243, 255, ${(.95 * f.rays).toFixed(3)})`); g.addColorStop(.3, `rgba(255, 216, 168, ${(.42 * f.rays).toFixed(3)})`); g.addColorStop(1, 'rgba(255, 150, 80, 0)');
+            ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a - wide) * long, y + Math.sin(a - wide) * long); ctx.lineTo(x + Math.cos(a + wide) * long, y + Math.sin(a + wide) * long); ctx.fill();
+        }
+        ctx.restore();
     }
-    if (f.burst > 0 && f.burst < 1) { ctx.globalAlpha = 1 - f.burst; ctx.strokeStyle = '#fff3d2'; ctx.lineWidth = 6 * (1 - f.burst); ctx.beginPath(); ctx.arc(x, y, u * 1.1 * f.burst, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
-    ball(ctx, x, y, r, f.sun, f.spin || 0, f.rust, f.hot);
+    if (f.burst > 0 && f.burst < 1) for (const late of [0, .16]) { const b = clamp((f.burst - late) / (1 - late)); ctx.globalAlpha = (1 - b) * (late ? .5 : 1); ctx.strokeStyle = STAR; ctx.lineWidth = .6 + 2.4 * (1 - b); ctx.beginPath(); ctx.arc(x, y, u * 1.2 * b, 0, TURN); ctx.stroke(); ctx.globalAlpha = 1; }
+    rings(ctx, x, y, r, f, t, true); ball(ctx, x, y, r, f, (f.spin || 0) + t * .2); rings(ctx, x, y, r, f, t, false);
     if (f.dust > .01) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = f.dust * .75; ctx.fillStyle = '#b5704a'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); ctx.restore(); }   // the dust you land through
-    if (f.ring) {
-        const q = f.squeeze || 0; ctx.globalAlpha = f.ring; ctx.strokeStyle = '#f5efe6'; ctx.lineWidth = 1.5;
-        for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .66, l = mix(.82, 1.56, q); ctx.beginPath(); ctx.arc(x, y, r + 11 - q * 4, a, a + l); ctx.stroke(); }
-        ctx.globalAlpha = 1;
+}
+
+// --- The hand: a window cut out of the night, with a thin bright rim and its bones drawn as a constellation ----------
+const WIDTH = [[.17, .13], [.135, .1], [.14, .102], [.132, .098], [.118, .085]];   // each finger's radius at its root and at its tip
+function bend(points) {   // rounded knuckles
+    const out = [points[0]], half = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    for (let n = 1; n < points.length - 1; n++) { const from = n === 1 ? points[0] : half(points[n - 1], points[n]), to = n === points.length - 2 ? points[n + 1] : half(points[n], points[n + 1]); for (let i = 1; i <= 8; i++) { const t = i / 8, a = (1 - t) ** 2, b = 2 * t * (1 - t), c = t * t; out.push([a * from[0] + b * points[n][0] + c * to[0], a * from[1] + b * points[n][1] + c * to[1]]); } }
+    return out;
+}
+// The outline of a finger: up one side, round the tip, down the other and round the root. Everything goes round clockwise, for paths that wind both ways cut holes in each other
+function limb(path, line, from, to) {
+    const last = line.length - 1, side = line.map((p, i) => { const a = line[Math.max(i - 1, 0)], b = line[Math.min(i + 1, last)], x = b[0] - a[0], y = b[1] - a[1], r = mix(from, to, i / last) / (Math.hypot(x, y) || 1); return [y * r, -x * r]; });
+    const turn = Math.atan2(side[last][1], side[last][0]), back = Math.atan2(-side[0][1], -side[0][0]);
+    line.forEach((p, i) => path[i ? 'lineTo' : 'moveTo'](p[0] + side[i][0], p[1] + side[i][1])); path.arc(...line[last], to, turn, turn + Math.PI);
+    for (let i = last; i >= 0; i--) path.lineTo(line[i][0] - side[i][0], line[i][1] - side[i][1]); path.arc(...line[0], from, back, back + Math.PI); path.closePath();
+}
+function shape(P, s, grow, only = null) {   // the whole hand, or one finger; `grow` makes it a little bigger all round
+    const path = new Path2D();
+    if (only === null) {
+        const palm = [17, 13, 9, 5, 1, 0].map(i => P[i]), facing = (a, b) => Math.atan2(a[0] - b[0], b[1] - a[1]);
+        palm.forEach((p, i) => { const a = palm.at(i - 1), b = palm[(i + 1) % 6], from = facing(a, p), to = facing(p, b), x = p[0] + Math.cos(from) * (s * .15 + grow), y = p[1] + Math.sin(from) * (s * .15 + grow); i ? path.lineTo(x, y) : path.moveTo(x, y); path.arc(...p, s * .15 + grow, from, to); }); path.closePath();
+        limb(path, [[P[0][0] + s * .02, P[0][1] - s * .1], [P[0][0] + s * .05, P[0][1] + s * .95]], s * .25 + grow, s * .29 + grow);
     }
+    FINGERS.forEach((ids, n) => { if (only === null || only === n) limb(path, bend(ids.map(i => P[i])), s * WIDTH[n][0] + grow, s * WIDTH[n][1] + grow); });
+    return path;
 }
-function hand(ctx, f, X, Y, u, dpr, w, h) {
+const BONES = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 10, 11, 12], [9, 13, 14, 15, 16], [0, 17, 18, 19, 20], [13, 17]];
+function hand(ctx, f, X, Y, u, dpr, w, h, t) {
+    if (!night) drawNight();
     const s = u * .42 * (f.s || 1), P = joints(f).map(([x, y]) => [X(f.x) + (x - TIP[0]) * s, Y(f.y) - (y - TIP[1]) * s]);
-    // Drawn solid on its own canvas first, so overlapping fingers don't show through each other
-    off.width = w * dpr; off.height = h * dpr; const o = off.getContext('2d'); o.setTransform(dpr, 0, 0, dpr, 0, 0);
-    o.lineCap = o.lineJoin = 'round';
-    const skin = o.createLinearGradient(0, P[12][1], 0, P[0][1] + s * .4); skin.addColorStop(0, '#fff0da'); skin.addColorStop(1, '#d9ae7c');
-    const path = (pts, width, color) => { o.strokeStyle = color; o.lineWidth = width; o.beginPath(); pts.forEach((p, n) => (n ? o.lineTo(...p) : o.moveTo(...p))); o.stroke(); };
-    const bend = ids => { const pts = ids.map(i => P[i]), out = [pts[0]]; for (let n = 1; n < pts.length - 1; n++) for (let t = 0; t < 1; t += .25) { const a = n === 1 && t < .5 ? pts[0] : pts[n - 1], m = [(pts[n - 1][0] + pts[n][0]) / 2, (pts[n - 1][1] + pts[n][1]) / 2], e = [(pts[n][0] + pts[n + 1][0]) / 2, (pts[n][1] + pts[n + 1][1]) / 2], q = n === 1 ? a : m; out.push([(1 - t) ** 2 * q[0] + 2 * t * (1 - t) * pts[n][0] + t * t * e[0], (1 - t) ** 2 * q[1] + 2 * t * (1 - t) * pts[n][1] + t * t * e[1]]); } out.push(pts[pts.length - 1]); return out; };   // rounded knuckles
-    // wrist and palm
-    path([[P[0][0] + s * .02, P[0][1] - s * .1], [P[0][0] + s * .05, P[0][1] + s * .9]], s * .52, skin);
-    o.fillStyle = o.strokeStyle = skin; o.lineWidth = s * .3; o.beginPath(); [0, 1, 5, 9, 13, 17].forEach((i, n) => (n ? o.lineTo(...P[i]) : o.moveTo(...P[i]))); o.closePath(); o.fill(); o.stroke();
-    // fingers; a soft edge only where one folds over the palm
-    const W = [.27, .235, .245, .23, .2];
-    (f.mid ? [4, 3, 0, 2, 1] : [4, 3, 2, 1, 0]).forEach(n => {   // for the back tap the thumb goes behind, so the bent middle finger shows
-         const line = bend(FINGERS[n]), folded = n === 0 ? f.pinch : n === 2 ? f.mid : n === 1 ? f.pinch : 0; if (folded > .05) path(line.slice(3), s * (W[n] + .05), `rgba(96, 58, 22, ${(.42 * folded).toFixed(2)})`); path(line, s * W[n], skin); });
-    ctx.globalAlpha = 1 - (f.blur || 0) * .4; ctx.drawImage(off, 0, 0, w, h); ctx.globalAlpha = 1;
-    // Thumb and fingertip light up as they close
-    if (f.pinch > .02 || f.glow > .02) for (const i of f.glow ? [4, 12] : [4, 8]) { ctx.globalAlpha = f.glow || f.pinch; ctx.fillStyle = '#ff9a3d'; ctx.beginPath(); ctx.arc(...P[i], s * .12, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+    for (const c of [inside, rim]) if (c.width !== ctx.canvas.width || c.height !== ctx.canvas.height) { c.width = ctx.canvas.width; c.height = ctx.canvas.height; }
+    const o = inside.getContext('2d'), e = rim.getContext('2d'), px = X(f.px || 0), py = Y(f.py || 0), body = shape(P, s, 0), aimed = f.ring || 0;
+    for (const c of [o, e]) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); c.setTransform(dpr, 0, 0, dpr, 0, 0); }
+
+    // The window
+    o.save(); o.clip(body); o.globalAlpha = .92; if (night) o.drawImage(night, 0, 0, 420, 250); else { o.fillStyle = '#0b0e20'; o.fillRect(0, 0, w, h); } o.globalAlpha = 1;
+    if (f.hot > .01) { const g = o.createRadialGradient(px, py, 0, px, py, u * .95); g.addColorStop(0, `rgba(255, 214, 160, ${f.hot * .9})`); g.addColorStop(.25, `rgba(255, 92, 30, ${f.hot * .75})`); g.addColorStop(1, 'rgba(120, 10, 0, 0)'); o.fillStyle = g; o.fillRect(0, 0, w, h); }   // the light shines through it, as through a hand held over a torch
+    o.restore();
+    if (aimed > .01) { const r = u * .17 * 2.1, g = o.createRadialGradient(px, py, r * .45, px, py, r); g.addColorStop(0, `rgba(0, 0, 0, ${aimed * .96})`); g.addColorStop(1, 'rgba(0, 0, 0, 0)'); o.globalCompositeOperation = 'destination-out'; o.fillStyle = g; o.beginPath(); o.arc(px, py, r, 0, TURN); o.fill(); o.globalCompositeOperation = 'source-over'; }   // and turns clear round what you point at
+
+    // The rim, brighter on the side the light comes from, and the edges of the fingers that fold over the palm
+    const light = e.createLinearGradient(P[20][0] - s * .3, P[12][1], P[4][0] + s * .3, P[0][1] + s * .4); light.addColorStop(0, '#ffffff'); light.addColorStop(.55, STAR); light.addColorStop(1, 'rgba(245, 239, 230, .5)'); e.fillStyle = light;
+    for (const [grow, a] of [[4, .06], [2, .16], [.85, 1]]) { e.globalAlpha = a; e.fill(shape(P, s, grow)); }
+    e.globalAlpha = 1; e.globalCompositeOperation = 'destination-out'; e.fill(body); e.globalCompositeOperation = 'source-over';
+    for (const [n, q] of f.mid ? [[0, f.mid], [2, f.mid]] : [[1, f.pinch], [0, f.pinch]]) if (q > .05) {
+        const root = P[FINGERS[n][n ? 0 : 1]], end = P[FINGERS[n][3]], fade = e.createLinearGradient(...root, ...end); fade.addColorStop(0, 'rgba(245, 239, 230, 0)'); fade.addColorStop(.6, STAR);
+        e.globalAlpha = 1; e.globalCompositeOperation = 'destination-out'; e.fill(shape(P, s, 0, n)); e.globalCompositeOperation = 'destination-over'; e.fillStyle = fade; e.globalAlpha = .8 * q; e.fill(shape(P, s, .7, n));
+        e.globalCompositeOperation = 'destination-out'; e.globalAlpha = 1; e.fill(shape(P, s, 0, n)); e.globalCompositeOperation = 'source-over';
+    }
+    // The bones
+    e.strokeStyle = e.fillStyle = STAR; e.lineWidth = .6; e.globalAlpha = .38; e.beginPath(); for (const line of BONES) line.forEach((i, n) => (n ? e.lineTo(...P[i]) : e.moveTo(...P[i]))); e.stroke();
+    e.globalAlpha = .95; for (let i = 0; i < 21; i++) { e.beginPath(); e.arc(...P[i], i % 4 || !i ? .9 : 1.5, 0, TURN); e.fill(); }
+
+    // It comes out of the dark at the wrist
+    for (const c of [o, e]) { const g = c.createLinearGradient(0, P[0][1] + s * .1, 0, P[0][1] + s * 1.15); g.addColorStop(0, 'rgba(0, 0, 0, 0)'); g.addColorStop(1, '#000'); c.globalCompositeOperation = 'destination-out'; c.globalAlpha = 1; c.fillStyle = g; c.fillRect(0, P[0][1], w, h); c.globalCompositeOperation = 'source-over'; }
+    ctx.globalAlpha = 1 - (f.blur || 0) * .4; ctx.drawImage(inside, 0, 0, w, h); ctx.drawImage(rim, 0, 0, w, h); ctx.globalAlpha = 1;
+
+    // Threads from the fingertips to the planet they hold. As you pinch they gather into one, and a star leaves along it
+    const close = f.pinch || f.mid || 0, [a, b] = f.mid ? [4, 12] : [4, 8], mx = (P[a][0] + P[b][0]) / 2, my = (P[a][1] + P[b][1]) / 2;
+    const thread = i => { const x = mix(P[i][0], mx, close), y = mix(P[i][1], my, close), away = Math.hypot(px - x, py - y), edge = 1 - u * .24 / away; return [x, y, (x + px) / 2, (y + py) / 2 + away * .1, mix(x, px, edge), mix(y, py, edge)]; };
+    if (f.tether > .02) for (const i of [4, 8, 12, 16, 20]) { const [x0, y0, x1, y1, x2, y2] = thread(i); ctx.globalAlpha = f.tether * .5; ctx.strokeStyle = STAR; ctx.lineWidth = .8; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(x1, y1, x2, y2); ctx.stroke(); const q = (t * .9 + i * .13) % 1; ctx.globalAlpha = f.tether * Math.sin(q * Math.PI); ctx.fillStyle = EMBER; ctx.beginPath(); ctx.arc((1 - q) ** 2 * x0 + 2 * q * (1 - q) * x1 + q * q * x2, (1 - q) ** 2 * y0 + 2 * q * (1 - q) * y1 + q * q * y2, 1.2, 0, TURN); ctx.fill(); ctx.globalAlpha = 1; }
+    if (f.shot > 0 && f.shot < 1) star(ctx, mix(mx, px, f.shot), mix(my, py, f.shot), s * .3, 1);
+    else if (!(f.shot >= 1)) star(ctx, mx, my, s * .42, close ** 2 * (1 - (f.hot || 0) * .8));
 }
+// The spark between your fingers
+function star(ctx, x, y, r, a) {
+    if (a < .02) return;
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a; ctx.translate(x, y);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, '#fff'); g.addColorStop(.1, '#ffe9c4'); g.addColorStop(.28, 'rgba(255, 176, 102, .45)'); g.addColorStop(1, 'rgba(255, 140, 60, 0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, TURN); ctx.fill();
+    ctx.fillStyle = '#fff'; for (let i = 0; i < 4; i++) { ctx.rotate(Math.PI / 4); const long = r * (i & 1 ? 1.7 : .9); ctx.beginPath(); ctx.moveTo(-long, 0); ctx.lineTo(0, -.7); ctx.lineTo(long, 0); ctx.lineTo(0, .7); ctx.fill(); }
+    ctx.restore();
+}
+
+// --- With a mouse ----------------------------------------------------------------------
 // A little mouse with its wheel turning, beside the arrow
 function wheel(ctx, f, X, Y, time) {
     arrow(ctx, f, X, Y);
     const x = X(.95), y = Y(0), up = f.scale > (wheel.was ?? f.scale) ? -1 : 1; wheel.was = f.scale;
-    ctx.strokeStyle = 'rgba(245,239,230,.75)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x - 13, y - 20, 26, 40, 13); ctx.stroke();
-    ctx.fillStyle = '#ffb066'; const s = f.scroll * ((time * 2.2) % 1) * up; ctx.beginPath(); ctx.roundRect(x - 2.5, y - 12 + s * 6, 5, 10, 2.5); ctx.fill();
+    ctx.strokeStyle = 'rgba(245, 239, 230, .75)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.roundRect(x - 13, y - 20, 26, 40, 13); ctx.stroke();
+    ctx.fillStyle = EMBER; const s = f.scroll * ((time * 2.2) % 1) * up; ctx.beginPath(); ctx.roundRect(x - 2.5, y - 12 + s * 6, 5, 10, 2.5); ctx.fill();
 }
 function arrow(ctx, f, X, Y) {
-    const x = X(f.x), y = Y(f.y), k = 1 - (f.pinch || 0) * .14;
-    if (f.pinch > .02) { ctx.globalAlpha = f.pinch * .5; ctx.fillStyle = '#ffb066'; ctx.beginPath(); ctx.arc(x, y, 18, 0, 7); ctx.fill(); ctx.globalAlpha = 1; }
+    const x = X(f.x), y = Y(f.y), q = f.pinch || 0, k = 1 - q * .14;
+    ctx.lineWidth = 1.2 + q * .6; ctx.strokeStyle = q > .5 ? EMBER : STAR; ctx.globalAlpha = .4 + q * .6; ctx.beginPath(); ctx.arc(x, y, mix(17, 9, q), 0, TURN); ctx.stroke(); ctx.globalAlpha = 1; star(ctx, x, y, 16, q);
     ctx.save(); ctx.translate(x, y); ctx.scale(1.7 * k, 1.7 * k); ctx.beginPath(); [[0, 0], [0, 15], [3.6, 11.8], [6.2, 17.6], [8.6, 16.5], [6, 10.9], [10.8, 10.6]].forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); ctx.closePath();
-    ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.lineWidth = 1.1; ctx.fill(); ctx.stroke(); ctx.restore();
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0, 0, 0, .6)'; ctx.lineWidth = 1.1; ctx.fill(); ctx.stroke(); ctx.restore();
 }

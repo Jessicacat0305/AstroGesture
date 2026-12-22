@@ -1,4 +1,4 @@
-// sky.js — the Milky Way and the catalog stars share the same celestial coordinates.
+// sky.js — the Milky Way, the catalog stars and the countless fainter ones share the same celestial coordinates.
 
 import * as THREE from 'three';
 import { loadColor, clamp } from './helpers.js';
@@ -33,6 +33,26 @@ function starColor(bv, out) {
     return out.copy(cool).lerp(warm, (bv - a) / (b - a));
 }
 
+// How the picture of the Milky Way is shown: black where nothing is, deep and rich where it glows. The black hole's sky uses it too
+export const SKY_LOOK = `
+vec3 skyLook(vec3 c){
+  float l=dot(c,vec3(.3,.55,.15)); c=max(mix(vec3(l),c,1.4),0.);
+  return c*pow(l,.42)*2.1*mix(vec3(.74,.88,1.28),vec3(1.06,1.,.92),smoothstep(.02,.35,l));
+}
+// The stars too faint for the catalog, thicker where the picture is brighter, so that its glow breaks up into points and its
+// dust lanes get sharp edges. The sky is cut into small patches of the same size, each with one star in it at most. As in the
+// real sky, for every bright one there are a great many faint ones.
+vec3 faint(vec3 d,float rows,float light,float pixel){
+  float v=acos(clamp(d.y,-1.,1.))/3.14159265*rows, wide=sin((floor(v)+.5)/rows*3.14159265), cols=max(3.,floor(2.*rows*wide)); vec2 at=vec2(fract(atan(d.z,-d.x)/6.2831853)*cols,v), id=floor(at)+rows;
+  vec4 h=fract(id.xyxy*vec4(.1031,.1030,.0973,.1099)); h+=dot(h,h.wzxy+33.33); h=fract((h.xxyz+h.yzzw)*h.zywx);
+  vec2 off=(fract(at)-.22-.56*h.xy)*vec2(6.2831853*wide/cols,3.14159265/rows)/pixel;
+  return step(fract(h.z*7.),light)*.062*pow(1.02-h.z,-.8)*exp(-dot(off,off)*.9)*mix(vec3(1.2,.86,.58),vec3(.68,.86,1.32),h.w);
+}
+// The sky in the direction d, as wide as one pixel. fine and soft: the picture there, and a blurred copy of it. Its darkest parts are full of blocks from being compressed, so there the copy is used
+vec3 skyAt(vec3 fine,vec3 soft,vec3 d,float pixel){ float light=dot(soft,vec3(.33));
+  return skyLook(mix(soft,fine,smoothstep(.015,.09,light)))+(1.+3.*light)*min(1.3,2.2e-7/(pixel*pixel))   // a star is one pixel, so where pixels are big it has to be dimmer
+    *(faint(d,1700.,.02+1.8*light,pixel)*.6+faint(d,800.,.04+1.4*light,pixel)*1.2+faint(d,280.,.2+light,pixel)*2.); }`;
+
 export function buildSky() {
     const sky = new THREE.Group();
     const sphere = new THREE.SphereGeometry(MAP_RADIUS, 192, 96);
@@ -43,6 +63,10 @@ export function buildSky() {
         map: loadColor('./textures/milky_way_celestial.jpg', true),
         side: THREE.BackSide, color: new THREE.Color().setScalar(MAP_LIGHT), depthWrite: false,
     }));
+    milkyWay.material.onBeforeCompile = shader => {
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSky;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSky = position;');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSky;${SKY_LOOK}`).replace('#include <map_fragment>', 'vec3 d = normalize(vSky); diffuseColor.rgb *= skyAt(texture2D(map, vMapUv).rgb, texture2D(map, vMapUv, 2.2).rgb, d, length(fwidth(d)) * .75);');
+    };
     milkyWay.quaternion.copy(toEcliptic);
     milkyWay.renderOrder = -10;
     sky.add(milkyWay);

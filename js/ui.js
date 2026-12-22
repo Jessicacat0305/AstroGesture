@@ -57,8 +57,8 @@ export function updateCard(dt, portraits) {
     if (!comparison) return;
     const a = cmpA.to(cmp.a, 0.3, dt), b = cmpB.to(cmp.b, 0.3, dt);
     $('cmp_a').style.transform = `scale(${a.toFixed(4)})`; $('cmp_b').style.transform = `scale(${Math.max(b, 0.02).toFixed(4)})`;
-    for (const [id, name] of [['cmp_a', comparison.name], ['cmp_b', 'Earth']]) if (portraits[name] && $(id).dataset.of !== name) {
-        $(id).dataset.of = name; $(id).style.backgroundImage = `url(${portraits[name]})`;
+    for (const [id, name] of [['cmp_a', comparison.name], ['cmp_b', 'Earth']]) if ($(id).dataset.of !== name && (portraits[name] || $(id).dataset.of)) {
+        $(id).dataset.of = portraits[name] ? name : ''; $(id).style.backgroundImage = portraits[name] ? `url(${portraits[name]})` : 'none';   // no picture of it yet: rather none than the last world's
         $(id).classList.toggle('ringed', name === 'Saturn');   // its portrait includes the rings, so the disc is smaller in the picture
         $(id).classList.toggle('glowing', name === 'Sun');     // the same for the Sun's glow
     }

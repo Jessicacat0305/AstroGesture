@@ -1,60 +1,160 @@
-// dock.js — the row of worlds along the bottom: where you are, and everywhere you can go.
-// The Sun is home. Items swell towards the pointer on springs, like a real dock.
+// dock.js — the row of worlds along the bottom: where you are, and everywhere you can go. The Sun is home.
+//
+// The worlds are the real ones (js/studio.js), threaded on one hairline of light like an orbit seen nearly edge on. Run your
+// hand along it and the line rises under you in a wave, the worlds on it swell, and you light them from where you are. A small
+// ember star circles the world you're at, and flies along the line when you go somewhere else.
+// The buttons themselves are ordinary page elements, and see-through: they are what you press, what has a name, and what the
+// keyboard reaches.
 
+import * as THREE from 'three';
 import { state } from './state.js';
 import { planets, SUN_INDEX } from './bodies.js';
 import { pointer } from './interaction.js';
-import { selectPlanet, exitSelection } from './ui.js';
-import { paintPlanet, paintSun } from './thumbs.js';
-import { spring, reducedMotion } from './helpers.js';
+import { isFlying } from './camera.js';
+import { selectPlanet, exitSelection, onUI } from './ui.js';
+import { canPose, cast, drawRow, hang, lay, light, portrait, round, view, warmUp } from './studio.js';
+import { updateGlass } from './glass.js';
+import { clamp, damp, mix, spring, reducedMotion } from './helpers.js';
 
-const SWELL = 0.42, REACH_PX = 105, LIFT_PX = 9;
-const dock = document.getElementById('dock'), dot = document.getElementById('dock_dot');
-const DISC = { Mercury: 17, Venus: 24, Earth: 25, Mars: 20, Jupiter: 40, Saturn: 54, Uranus: 31, Neptune: 31 };   // drawn size in px: ranked like the real thing, but all visible
-const items = [];
-export const portraits = {};   // name -> picture, shared with the size comparison
+const ACROSS = { Sun: 33, Mercury: 18, Venus: 28, Earth: 30, Mars: 23, Jupiter: 48, Saturn: 27, Uranus: 35, Neptune: 34 };   // in px: ranked like the real thing, but all visible
+const SWELL = .62, REACH = 92, LIFT = 15, ABOVE = 70;   // how much a world grows under your hand, how far along that is felt, how high the line rises, and from how far above it starts
+const SAG = 9, ENDS = 74;                               // how much higher the ends of the line are than its middle, and how far it runs on past the last world
+const TALL = 168, SIDE = 96;                            // the part of the window that is drawn: how high, and how far past the row on each side
+const SPIN = .16, FAST = 2.6;                           // radians a second, at rest and under your hand
+const TAIL = 30, TAIL_S = .42, TRAIL = 96;              // the star's tail: points, seconds, and how many places it remembers
+const ROUND = 1.15, WAVE = 760;                         // how fast the star goes round, in radians a second, and how fast a pluck runs along the line, in px a second
 
-function add(name, size, go) {
-    const el = document.createElement('button');
+const dock = document.getElementById('dock'), look = getComputedStyle(dock), { smoothstep } = THREE.MathUtils;
+export const portraits = {};   // name -> picture, for "Beside Earth, to scale" on the card
+
+const items = cast.map((body, i) => {
+    const el = document.createElement('button'), name = i ? body.name : 'Solar system';
     el.className = 'world'; el.dataset.hit = ''; el.setAttribute('aria-label', name);
-    el.innerHTML = `<span class="world-disc" style="width:${size}px;height:${size}px"></span><span class="tip" aria-hidden="true">${name}</span>`;
-    el.addEventListener('click', go); dock.append(el);
-    const item = { el, disc: el.firstChild, s: spring(1), w: 0, cx: 0 };
-    items.push(item); return item;
-}
-const sun = add('Solar system', 42, () => { if (state.allow.back) exitSelection(); });
-portraits.Sun = paintSun(); sun.disc.style.backgroundImage = `url(${portraits.Sun})`;
-planets.forEach((p, i) => {
-    const d = p.mesh.userData, item = add(d.name, DISC[d.name], () => selectPlanet(i));
-    paintPlanet(d).then(url => { portraits[d.name] = url; item.disc.style.backgroundImage = `url(${url})`; item.disc.classList.add('in'); }).catch(() => {});
+    el.innerHTML = `<span class="world-reach"></span><span class="world-disc"></span><span class="tip" aria-hidden="true">${name}</span>`;
+    el.addEventListener('click', e => { if (e.detail) el.blur(); if (i) selectPlanet(i - 1); else if (state.allow.back) exitSelection(); }); dock.append(el);   // clicked with the mouse it lets go of the keyboard, or the arrow keys would light it up again
+    return { el, body, reach: el.firstChild, disc: el.children[1], tip: el.lastChild, size: ACROSS[body.name] / 2, grow: spring(1), born: spring(0), dip: spring(0), spin: SPIN, now: '', cx: 0, w: 0, x: 0, y: 0, r: 0 };
 });
 
-let left = 0;
+let left = 0, wide = 0, fit = 1;   // the row's left edge and width, and how much smaller everything is on a phone
+const history = [];
 function measure() {
-    items.forEach(i => { i.el.style.transform = ''; });
-    left = dock.getBoundingClientRect().left;
     items.forEach(i => { i.w = i.el.offsetWidth; i.cx = i.el.offsetLeft + i.w / 2; });
+    wide = dock.offsetWidth; fit = clamp(items[0].w / 56, .5, 1);
+    history.length = 0; items.forEach(i => { i.now = ''; });
+}
+
+// --- The line and the star ---
+const line = { size: view, thread: lay.thread, wave: { value: new THREE.Vector2() }, pluck: { value: new THREE.Vector3(0, 9, 0) }, here: lay.here, hand: { value: new THREE.Vector2() }, drawn: { value: 0 } };
+// How high the line is at x. The same sum twice: here for the worlds, and below for the line itself
+function height(x) {
+    const t = lay.thread.value, u = (x - t.x) / t.z, w = (x - line.wave.value.x) / REACH, p = line.pluck.value, d = (Math.abs(x - p.x) - p.y * WAVE) / 30;
+    return t.y + t.w * u * u + line.wave.value.y * Math.exp(-w * w) + p.z * Math.exp(-d * d - p.y * 2.6);
+}
+// A ribbon of n pairs of points: x is how far along it, y which side
+function strip(n) {
+    const at = new Float32Array(n * 6), index = [], geo = new THREE.BufferGeometry();
+    for (let i = 0; i < n; i++) { const x = i / (n - 1), o = i * 2; at.set([x, -1, 0, x, 1, 0], i * 6); if (i) index.push(o - 2, o - 1, o, o, o - 1, o + 1); }
+    geo.setAttribute('position', new THREE.BufferAttribute(at, 3)); geo.setIndex(index); return geo;
+}
+const glow = { transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };   // only adds light, and leaves no mark in the picture's alpha
+hang(new THREE.Mesh(strip(220), new THREE.ShaderMaterial({ ...glow, uniforms: line,
+    vertexShader: `uniform vec3 size; uniform vec2 wave; uniform vec4 thread; uniform vec3 pluck; varying float x, off;
+void main(){ x=thread.x+(position.x*2.-1.)*thread.z; off=position.y*2.; float u=(x-thread.x)/thread.z, w=(x-wave.x)/${REACH.toFixed(1)}, d=(abs(x-pluck.x)-pluck.y*${WAVE.toFixed(1)})/30.;
+ float y=thread.y+thread.w*u*u+wave.y*exp(-w*w)+pluck.z*exp(-d*d-pluck.y*2.6); gl_Position=vec4(vec2(x+size.z,y+off)/size.xy*2.-1.,.9999,1.); }`,
+    fragmentShader: `uniform vec4 thread; uniform vec2 hand; uniform vec3 pluck; uniform float here, drawn; varying float x, off;
+void main(){ float u=(x-thread.x)/thread.z, a=(x-here)/64., b=(x-hand.x)/70., d=(abs(x-pluck.x)-pluck.y*${WAVE.toFixed(1)})/34.; a=exp(-a*a); b=exp(-b*b)*hand.y; d=exp(-d*d-pluck.y*2.6)*step(.01,pluck.z);
+ vec3 c=vec3(1.,.93,.84)*.075+vec3(1.,.56,.22)*a*.6+vec3(1.,.72,.42)*b*.9+vec3(1.,.6,.28)*d*2.;
+ gl_FragColor=vec4(c*exp(-off*off*4.5)*smoothstep(1.,.7,abs(u))*smoothstep(0.,.08,drawn-u*.5-.5),1.); }` })), false);
+
+const tail = strip(TAIL), tailAt = tail.attributes.position; tailAt.setUsage(THREE.DynamicDrawUsage);
+tail.setAttribute('way', new THREE.BufferAttribute(tailAt.array.slice(), 3));   // how old, and which side
+const starLook = { size: view, at: { value: new THREE.Vector3() }, bright: { value: 0 } }, glows = { ...glow, uniforms: starLook };
+hang(new THREE.Mesh(tail, new THREE.ShaderMaterial({ ...glows, vertexShader: 'uniform vec3 size; attribute vec3 way; varying vec2 v; void main(){ v=way.xy; gl_Position=vec4((position.xy+vec2(size.z,0.))/size.xy*2.-1.,position.z,1.); }',
+    fragmentShader: 'uniform float bright; varying vec2 v; void main(){ float k=1.-v.x; gl_FragColor=vec4(vec3(1.,.5,.16)*k*k*exp(-v.y*v.y*5.)*1.5*bright,1.); }' })), true);
+hang(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ ...glows, vertexShader: 'uniform vec3 size, at; varying vec2 p; void main(){ p=position.xy*15.; gl_Position=vec4((at.xy+vec2(size.z,0.)+p)/size.xy*2.-1.,at.z,1.); }',
+    fragmentShader: 'uniform float bright; varying vec2 p; void main(){ float r=length(p); gl_FragColor=vec4((vec3(5.,3.1,1.5)*exp(-r*r*.42)+vec3(1.,.42,.12)*(.42*exp(-r*.62)))*smoothstep(15.,9.,r)*bright,1.); }' })), true);
+
+const along = spring(null), circling = spring(1), far = spring(null), offset = new THREE.Vector3(); let turn = 1.2, clock = 0, pace = .5;
+function moveStar(dt, active) {
+    const it = items[active], flying = isFlying(); clock += dt;
+    pace = damp(pace, flying ? 2.1 : .5, flying ? 30 : 5, dt);   // it takes as long as you do
+    const x = along.to(it.x, reducedMotion ? .01 : pace, dt), there = Math.abs(x - it.x) < 22 * fit;
+    const k = circling.to(there ? 1 : 0, reducedMotion ? .01 : .55, dt), reach = far.to(it.r * (it.body.name === 'Saturn' ? 2.55 : 1) + 8 * fit, .4, dt);
+    if (reducedMotion) turn = 1.2; else turn = (turn + ROUND * dt) % (Math.PI * 2);
+    round(it.body, turn, offset).multiplyScalar(reach * k);
+    const place = history.length >= TRAIL ? history.pop() : {}; place.x = x + offset.x; place.y = height(x) + offset.y; place.z = offset.z < -.5 ? .999 : -.999; place.t = clock;
+    history.unshift(place); lay.here.value = x;
+    starLook.at.value.set(place.x, place.y, place.z); starLook.bright.value = clamp(line.drawn.value * 2 - 1);
+    // The tail is where it was, up to TAIL_S ago
+    let n = 0, sx = 0, sy = 1;
+    for (let i = 0; i < TAIL; i++) {
+        const t = clock - (i / (TAIL - 1)) * (reducedMotion ? 0 : TAIL_S);
+        while (n < history.length - 2 && history[n + 1].t > t) n++;
+        const a = history[n], b = history[Math.min(n + 1, history.length - 1)], f = a.t > b.t ? clamp((a.t - t) / (a.t - b.t)) : 0, px = a.x + (b.x - a.x) * f, py = a.y + (b.y - a.y) * f;
+        const dx = a.x - b.x, dy = a.y - b.y, l = Math.hypot(dx, dy); if (l > 1e-3) { sx = -dy / l; sy = dx / l; }
+        const thick = 2.6 * (1 - i / TAIL * .6), z = f < .5 ? a.z : b.z;
+        tailAt.setXYZ(i * 2, px - sx * thick, py - sy * thick, z); tailAt.setXYZ(i * 2 + 1, px + sx * thick, py + sy * thick, z);
+    }
+    tailAt.needsUpdate = true;
 }
 addEventListener('resize', measure); document.fonts.ready.then(measure); measure();
 
-const dotX = spring(null), hot = spring(0);
+// Going somewhere plucks the line there, and it runs out both ways
+const pluck = i => { if (!reducedMotion) line.pluck.value.set(items[i].x, 0, 6); };
+onUI('select', () => pluck(state.currentIdx === SUN_INDEX ? 0 : state.currentIdx + 1)); onUI('leave', () => pluck(0));
+
+// --- Portraits, one at a time while nothing is moving, and at once if the card is waiting for one ---
+let posing = false, rest = 0;
+function takePortraits(dt) {
+    rest = posing || isFlying() && state.started ? 0 : rest + dt; if (posing || !ready) return;
+    const visited = state.targetPlanet?.mesh.name, wanted = visited && ['Earth', visited].find(n => !portraits[n]);
+    const c = cast.find(c => c.name === wanted) ?? (rest > .12 && cast.find(c => !portraits[c.name] && canPose(c))); if (!c || !canPose(c)) return;
+    posing = true; portrait(c).then(url => { portraits[c.name] = url; }, () => {}).finally(() => { posing = false; });
+}
+
+// --- Every frame ---
+let ready = false, warming = false, shown = 0, at = 0, px = 0, warm = 0, breath = 0;
+const heat = spring(0), hand = spring(0);
 export function updateDock(dt) {
-    const active = state.isSelectionMode && state.currentIdx !== SUN_INDEX ? state.currentIdx + 1 : 0;   // visiting the Sun lights the Sun
-    items.forEach((it, i) => it.el.toggleAttribute('aria-current', i === active));
-    // How near the pointer is to the dock, and where along it
-    const px = (pointer.x + 1) / 2 * innerWidth - left, py = (1 - pointer.y) / 2 * innerHeight, top = innerHeight - dock.offsetHeight - 40;
-    const near = !dock.inert && pointer.visible && !pointer.dragging && !reducedMotion && py > top && px > -60 && px < dock.offsetWidth + 60;
-    const heat = hot.to(near ? 1 : 0, 0.22, dt);
-    let shift = 0, total = 0;
-    items.forEach(it => {
-        const d = (px - it.cx) / REACH_PX, want = 1 + SWELL * Math.exp(-d * d * 1.6) * heat;
-        it.v = it.s.to(want, 0.16, dt); it.extra = it.w * (it.v - 1) * 0.8; total += it.extra;
+    // Read where the page has it first: it slides and fades with the rest of the controls, and this has to do the same
+    const box = dock.getBoundingClientRect(); shown = look.visibility === 'hidden' ? 0 : +look.opacity; left = box.left;
+    const low = innerHeight - box.bottom + box.height / 2 - 4 * fit, active = state.isSelectionMode && state.currentIdx !== SUN_INDEX ? state.currentIdx + 1 : 0;   // visiting the Sun lights the Sun
+    updateGlass(); if (!warming) { warming = true; warmUp().then(() => { ready = true; }); }
+
+    // Where your hand is along the row, and how near. The keyboard counts as a hand on the one it has reached
+    const open = shown > .1 && !dock.inert, focus = open && dock.contains(document.activeElement) && document.activeElement.matches(':focus-visible') ? items.findIndex(i => i.el === document.activeElement) : -1;
+    const x = (pointer.x + 1) / 2 * innerWidth - left; let near = open && pointer.visible && !pointer.dragging && x > -60 && x < wide + 60 ? smoothstep((1 - pointer.y) / 2 * innerHeight, box.top - ABOVE, box.top) : 0;
+    if (near > .01) px = x; else if (focus >= 0) { px = items[focus].cx; near = 1; }
+    if (warm < .01) hand.set(px);   // it starts where you come in, not where you last left
+    const h = warm = heat.to(near, .24, dt); at = hand.to(px, .08, dt);
+    const over = near > .6 ? items.reduce((best, it, i) => Math.abs(px + SIDE - it.x) < Math.abs(px + SIDE - items[best].x) ? i : best, 0) : -1;
+
+    // They swell, and neighbours make room: outwards from your hand, so what you point at stays under it
+    let shift = 0, before = 0; const room = clamp(left / 50, .3, 1);   // less so on a phone, where the ends would be pushed off the screen
+    for (const it of items) { const d = (at - it.cx) / REACH; it.v = it.grow.to(reducedMotion ? 1 : 1 + SWELL * Math.exp(-d * d * 1.5) * h, .15, dt); it.extra = it.w * (it.v - 1) * .72 * room; before += it.extra * clamp((at - it.cx) / it.w + .5); }
+    line.thread.value.set(SIDE + wide / 2, low, wide / 2 + ENDS * fit, SAG * fit); line.wave.value.set(SIDE + at, reducedMotion ? 0 : LIFT * h * fit); line.hand.value.set(SIDE + at, h); line.pluck.value.y += dt;
+    line.drawn.value = ready && shown > 0 ? damp(line.drawn.value, 1.1, reducedMotion ? 60 : 3.4, dt) : line.drawn.value;
+    // "This one": the Sun breathes while the tutorial asks you to choose it (.point-sun)
+    if (document.body.classList.contains('point-sun')) breath += dt; else breath = 0;
+    const call = !breath ? 0 : reducedMotion ? .6 : .5 - .5 * Math.cos(breath * 2.86); lay.light.value.set(SIDE + at, h * .45, items[0].x, call * 1.1);
+    items.forEach((it, i) => {
+        it.x = SIDE + it.cx + shift + it.extra / 2 - before; shift += it.extra;
+        // Pressed, it dips
+        const dip = it.dip.to(i === over && it.el.matches('.is-pressed, :active') ? 1 : 0, .12, dt), wake = i === over && !reducedMotion;
+        it.y = height(it.x) - dip * 5 * fit; it.r = it.size * fit * it.v * (1 - dip * .12) * (i || reducedMotion ? 1 : 1 + call * .22) * it.born.to(line.drawn.value > .2 + i * .08 ? 1 : 0, .4, dt);
+        it.spin = damp(it.spin, wake ? FAST : reducedMotion ? 0 : SPIN, wake ? 6 : 2, dt); it.body.ball.rotation.y += it.spin * dt;
+        // At rest the lamp hangs low on their right, just bright enough to show where the night side ends
+        light(it.body, mix(26, SIDE + at - it.x, h), mix(-20, low + 26 - it.y, h), mix(12, 40, h), it.r, mix(.2, 1.1, h)); if (it.body.uniforms) it.body.uniforms.awake.value = damp(it.body.uniforms.awake.value, i === over ? 1 : 0, 8, dt);
+        // The button goes where its world goes. At rest nothing changes, so the page is left alone
+        const up = it.y - low, move = (it.x - SIDE - it.cx).toFixed(1), now = `${move} ${up.toFixed(1)} ${it.r.toFixed(1)} ${i === focus}`; if (now === it.now) return; it.now = now;
+        it.el.style.transform = `translateX(${move}px)`; it.reach.style.transform = `translateY(${-up.toFixed(1)}px) scale(${it.v.toFixed(3)})`; it.disc.style.transform = `translateY(${-up.toFixed(1)}px) scale(${(it.r / 10).toFixed(3)})`; it.tip.style.transform = `translateY(${-(up + it.r).toFixed(1)}px)`;
+        if (i === focus) { it.el.style.setProperty('--r', `${(it.r + 7).toFixed(1)}px`); it.el.style.setProperty('--up', `${up.toFixed(1)}px`); }
     });
-    items.forEach(it => {
-        it.x = shift + it.extra / 2 - total / 2; shift += it.extra;
-        it.el.style.transform = `translateX(${it.x.toFixed(2)}px)`;   // neighbours make room
-        it.disc.style.transform = `translateY(${(-(it.v - 1) * LIFT_PX / SWELL * 1).toFixed(2)}px) scale(${it.v.toFixed(3)})`;
-    });
-    const a = items[active];
-    dot.style.transform = `translateX(${dotX.to(a.cx + a.x, reducedMotion ? 0.01 : 0.28, dt).toFixed(2)}px)`;
+    moveStar(dt, active); takePortraits(dt);
+}
+
+// Called after the picture is finished, to draw on top of it
+export function drawDock() {
+    if (!ready || shown < .004) return;
+    lay.shown.value = shown; drawRow(left - SIDE, wide + SIDE * 2, TALL, items);
 }

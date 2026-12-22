@@ -10,6 +10,7 @@ import { clamp, reducedMotion } from './helpers.js';
 import { figures } from './sky-data.js';
 import { facts } from './constellation-facts.js';
 import { STAR_RADIUS, starDirections } from './sky.js';
+import { offGlobe } from './worlds/kit.js';
 
 const DWELL = 0.25, DRAW = 0.6, FADE = 0.8, QUICK_FADE = 0.15;
 const HIT_ANGLE = 3.5, REST_ANGLE = { mouse: 1.1, hand: 1.7 };
@@ -100,7 +101,7 @@ function draw(shape, entry) {
 function behindBody(direction) {
     return worlds.some(body => {
         delta.subVectors(body.position, camera.position);
-        const along = direction.dot(delta), size = body.mesh.userData.size;
+        const along = direction.dot(delta), size = body.size;
         return along > 0 && delta.lengthSq() - along ** 2 < size ** 2;
     });
 }
@@ -116,7 +117,7 @@ function placeLabels(entry, shown) {
         if (depth <= 0) continue;
         projected.copy(body.position).project(camera);
         const x = (projected.x + 1) * innerWidth / 2, y = (1 - projected.y) * innerHeight / 2;
-        const radius = body.mesh.userData.size * pixelsPerUnit / depth;
+        const radius = body.size * pixelsPerUnit / depth;
         taken.push({ left: x - radius, right: x + radius, top: y - radius, bottom: y + radius });
     }
     for (const { el, direction } of entry.labels) {
@@ -141,6 +142,7 @@ function placeLabels(entry, shown) {
 
 export function updateConstellations(dt) {
     sky.position.copy(camera.position);   // distant stars have no visible parallax here
+    const taken = offGlobe.on; offGlobe.on = false;
     const blocked = !state.started || state.sheet || state.film || document.body.classList.contains('tutoring') ||
         document.body.dataset.surface || pointer.pressed || pointer.dragging || pointer.zooming || pointer.touchPinch ||
         (pointer.source === 'hand' && pointer.strength > 0.3) || isFlying();
@@ -152,7 +154,7 @@ export function updateConstellations(dt) {
 
     let next = null;
     const ray = raycaster.ray.direction;
-    if (pointerOnSky()) {
+    if (!taken && pointerOnSky()) {
         raycaster.setFromCamera(pointer, camera);
         if (!behindBody(ray)) next = nearestFigure(ray);
     }

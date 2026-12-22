@@ -2,6 +2,7 @@
 import { grade } from './scene.js';
 import { readSurfaceSound } from './surface.js';
 import { state } from './state.js';
+import { flight } from './camera.js';
 import { gradual } from './helpers.js';
 
 const SETTINGS_KEY = 'astrogesture-sound';
@@ -214,7 +215,7 @@ export function updateSound(dt) {
     const settled = smooth(.51, 1, progress);
     const passage = grade.passage.value;
     const rush = mode && kind !== MERCURY ? Math.max(passage.x, .57 * passage.y) : 0;
-    const warp = mode ? 0 : grade.warp.value;
+    const warp = mode ? 0 : Math.max(grade.warp.value, flight.rush);
     const slow = Math.sin(now * .61) * .65 + Math.sin(now * 1.37) * .35;
     const space = 1 - smooth(0, .68, progress);
     const quiet = state.film ? 0 : 1;   // the film has its own score

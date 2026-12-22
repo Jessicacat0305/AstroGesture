@@ -4,34 +4,58 @@
 // sets everything up. Then animate() runs once per frame to draw and move things.
 
 import * as THREE from 'three';
-import { camera, composer, grade, renderer } from './scene.js';
+import { camera, composer, grade, renderer, setSharpness } from './scene.js';
 import { state } from './state.js';
 import { shared, updateBodies } from './bodies.js';
 import { INTRO_SECONDS, updateCamera } from './camera.js';
 import { updateSurface } from './surface.js';
 import { startSound, toggleSound, updateSound } from './sound.js';
+import { updateMusic } from './music.js';
 import { updateHand, palm, handAlpha } from './hand.js';
+import { updateLock } from './lock.js';
+import { updateFabric } from './fabric.js';
+import { updateFlight } from './flight.js';
 import { initInteraction, updateInteraction, pointer, on } from './interaction.js';
+import { updateTouch } from './worlds/touch.js';
 import { updateUI, updateCard, updateStatus, begin, onUI, say } from './ui.js';
-import { updateDock, portraits } from './dock.js';
+import { drawDock, updateDock, portraits } from './dock.js';
 import { updateConstellations } from './constellations.js';
 import { updateOverlay } from './overlay.js';
 import { startTutorial, stopTutorial, tutoring, updateTutorial, openControls, closeControls, controlsOpen } from './tutorial.js';
 import { preloadModel, startHand, stopHand } from './gestures.js';
-import { playFinale, prepareOpening, squeezeSun } from './finale/director.js';
-import { clamp, damp, easeOut, mix, reducedMotion } from './helpers.js';
+import { ctx, playFinale, prepareOpening, squeezeSun } from './finale/director.js';
+import { clamp, damp, easeOut, loadRest, mix, reducedMotion } from './helpers.js';
 
 const FADE_SECONDS = 1.6, LONGEST_WAIT_MS = 6000, IDLE_MS = 8000, TUTORIAL_DELAY_MS = INTRO_SECONDS * 900;
 let time = 0, grip = 0, drawn = 0;
 
-// A screen that refreshes 120 times a second is more than the film can always keep up with, and sixty even frames a second
-// look smoother than ninety uneven ones. So once the film has fallen behind, it sits out refreshes until it is over.
-let seen = 0, refresh = 1 / 60, late = 0, every = 1, turn = 0;
+// A screen that refreshes 120 times a second is more than some computers can keep up with, and sixty even frames a second look
+// smoother than ninety uneven ones. So once the app has fallen behind it sits out refreshes: for good, or until the film is over
+// if it was only the film that was too much.
+let seen = 0, refresh = 1 / 60, late = 0, every = 1, turn = 0, forFilm = false;
 function sitOut(now) {
-    const gap = Math.min((now - seen) / 1000, 0.02); seen = now;
-    if (!state.film) { refresh += gap < refresh ? (Math.max(gap, 1 / 250) - refresh) * 0.1 : refresh * 0.002; late = 0; every = 1; }   // how often this screen refreshes: near the shortest wait there has been lately
-    else if (every === 1) { late = damp(late, gap > refresh * 1.5 ? 1 : 0, 1.5, gap); if (late > 0.2) every = Math.max(1, Math.round(1 / 60 / refresh)); }
+    const gap = Math.min((now - seen) / 1000, 0.02), { film } = state; seen = now;
+    if (!film) refresh += gap < refresh ? (Math.max(gap, 1 / 250) - refresh) * 0.1 : refresh * 0.002;   // how often this screen refreshes: near the shortest wait there has been lately
+    if (forFilm && !film) { every = 1; late = 0; forFilm = false; }
+    if (every === 1) {
+        late = damp(late, gap > refresh * 1.5 ? 1 : 0, film ? 1.5 : 0.3, gap);   // the share of refreshes missed lately
+        if (late > 0.2) { every = Math.max(1, Math.round(1 / 60 / refresh)); forFilm = film; }
+    }
     return ++turn % every > 0;
+}
+
+// Not every computer can draw this many pixels fifty times a second, and smooth matters more than sharp. So when the app has
+// fallen behind for a few seconds it draws about half as many. If that doesn't help, the pixels weren't to blame, and they come back.
+const LOOK_SECONDS = 3, SLOW = 1 / 48, AWAY = 0.6;
+let span = 0, frames = 0, slow = 0, before = null, fixed = false, last = 0;
+function keepUp(gap) {
+    const away = gap > AWAY && last < AWAY; last = gap;   // one long gap on its own isn't a slow frame: the tab was hidden, or the computer asleep
+    if (fixed || !state.started || state.film || away) { span = frames = slow = 0; return; }
+    span += gap; frames++; if (span < LOOK_SECONDS) return;
+    const each = span / frames, ratio = renderer.getPixelRatio(); span = frames = 0;
+    if (before) { if (each > before.each * 0.9) { fixed = true; setSharpness(before.ratio); } before = null; slow = 0; return; }
+    slow = each > SLOW ? slow + 1 : 0; if (slow < 2) return;
+    if (ratio <= 0.8) fixed = true; else { before = { each, ratio }; setSharpness(Math.max(ratio * 0.72, 0.8)); }
 }
 
 function animate(now) {
@@ -40,18 +64,20 @@ function animate(now) {
     // Seconds since the last frame, so motion is the same at 60Hz and 120Hz. By the screen's clock, not by when this code
     // gets its turn: hand tracking can hold that up, and uneven steps look like stutter even when every frame is on time.
     // Capped so nothing jumps after the tab has been in the background.
-    const dt = clamp((now - drawn) / 1000, 0, 0.05); drawn = now; time += dt;
+    const gap = (now - drawn) / 1000, dt = clamp(gap, 0, 0.05); drawn = now; time += dt;
+    keepUp(gap);
     grade.time.value = time; grade.fade.value = reducedMotion ? 1 : easeOut(clamp(time / FADE_SECONDS));
 
     updateInteraction(dt);
     // The film that starts when you crush the Sun runs instead of the app until it's over
     const film = playFinale(dt, time);
     if (!film) {
-        updateBodies(dt, time, state.targetPlanet, pointer.source === 'hand' && pointer.over?.type === 'planet', pointer.over?.type === 'planet' ? pointer.over.index : -1);
-        updateCamera(dt, time); squeezeSun(dt);
+        const aimed = pointer.over?.type === 'planet' && !ctx.opening ? pointer.over.index : -1;   // while they are being born, how big each is isn't up to your hand
+        updateBodies(dt, time, state.targetPlanet, pointer.source === 'hand' && pointer.over?.type === 'planet', aimed);
+        updateCamera(dt, time); squeezeSun(dt); updateTouch(dt);
     }
     const view = film ?? updateSurface(dt, time);
-    updateSound(dt);
+    updateSound(dt); updateMusic(dt);
 
     // Your hand floats between the camera and whatever you're looking at, and lights what's near it
     const focus = state.targetPlanet; if (film) state.hand.present = false;   // the film draws it itself
@@ -60,12 +86,13 @@ function animate(now) {
     grip = damp(grip, state.hand.grip, 9, dt);
     shared.hand.value.copy(palm); shared.handI.value = handAlpha * mix(1, 2.2, grip); shared.handR.value = depth * 0.22;
 
-    if (!film) updateDock(dt);
+    const free = !film; updateLock(dt, time, free); updateFabric(dt, time, free); updateFlight(dt, time, free);
+    if (free) updateDock(dt);
     updateCard(dt, portraits); updateStatus(dt, pointer.source); updateOverlay(dt, view); updateTutorial(dt);
     updateConstellations(dt);
     // Controls step back when nobody is using them, and return on any movement
     document.body.classList.toggle('idle', state.started && !film && !tutoring() && !controlsOpen() && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_MS);
-    composer.render(dt);
+    composer.render(dt); if (free) drawDock(dt);
 }
 
 const $ = id => document.getElementById(id);
@@ -99,6 +126,6 @@ initInteraction(renderer.domElement);
 // Hold the first shot until the textures are in, so nothing pops. After LONGEST_WAIT_MS the show starts anyway.
 const textures = new Promise(done => { THREE.DefaultLoadingManager.onLoad = done; });
 Promise.race([prepareOpening(textures), new Promise(done => setTimeout(done, LONGEST_WAIT_MS))]).then(() => {
-    document.body.classList.add('ready'); drawn = performance.now(); animate(drawn);
+    document.body.classList.add('ready'); drawn = performance.now(); animate(drawn); loadRest();
     setTimeout(preloadModel, 1500);   // after the title has faded in, so loading can't stutter that
 });

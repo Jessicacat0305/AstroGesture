@@ -2,13 +2,28 @@
 
 import * as THREE from 'three';
 
-// One shared loader for every texture in the app.
-const textureLoader = new THREE.TextureLoader();
+// Every picture in the app is loaded here. It is unpacked on another thread, handed to the graphics card when it arrives, and then let go
+// of: unpacking all of them on this thread keeps the title waiting for a second, and the big ones take thirty megabytes each.
+// Safari's createImageBitmap has a history of faults, so there (and wherever it fails) it goes the plain way.
+const turned = { imageOrientation: 'flipY', premultiplyAlpha: 'none' }, plain = new THREE.TextureLoader(), rest = [];
+const canUnpack = typeof createImageBitmap === 'function' && !/^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+export const card = { take: () => {} };   // scene.js puts in what sends a picture to the graphics card
+
+// `later` is for pictures only the film needs: the title doesn't wait for those, and they come when loadRest() is called
+export function loadPicture(url, later = false) {
+    const tex = new THREE.Texture(), manager = later ? new THREE.LoadingManager() : THREE.DefaultLoadingManager; tex.name = url; tex.userData.later = later;
+    const arrive = picture => { tex.image = picture; tex.needsUpdate = true; card.take(tex); };
+    const simply = () => plain.load(url, t => { tex.flipY = true; arrive(t.image); });
+    const go = () => canUnpack ? new THREE.ImageBitmapLoader(manager).setOptions(turned).load(url, picture => { tex.flipY = false; tex.onUpdate = () => { tex.onUpdate = null; picture.close(); }; arrive(picture); }, undefined, simply) : simply();
+    if (later) rest.push(go); else go();
+    return tex;
+}
+export const loadRest = () => rest.splice(0).forEach(go => go());
 
 // Load a colour texture. Photos are stored in sRGB, so Three.js must be told that,
 // otherwise it treats them as linear light and everything comes out pale and washed out.
-export function loadColor(url, repeat = false) {
-    const tex = textureLoader.load(url);
+export function loadColor(url, repeat = false, later = false) {
+    const tex = loadPicture(url, later);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;   // keeps textures sharp at grazing angles
     if (repeat) tex.wrapS = THREE.RepeatWrapping;

@@ -9,7 +9,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { CopyShader } from 'three/addons/shaders/CopyShader.js';
 import { GRADE } from './shaders.js';
-import { reducedMotion } from './helpers.js';
+import { card, reducedMotion } from './helpers.js';
 
 export const BASE_FOV = 42;
 export const scene = new THREE.Scene();
@@ -19,6 +19,7 @@ export const renderer = new THREE.WebGLRenderer({ powerPreference: 'high-perform
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));   // full Retina costs a lot for little gain
 renderer.toneMapping = THREE.NoToneMapping;                        // the grade pass does this instead
 document.body.prepend(renderer.domElement);
+card.take = picture => renderer.initTexture(picture);
 // When the graphics card is reset, everything painted on it is gone and the page would stay half empty. So it starts again
 renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
 
@@ -27,8 +28,28 @@ renderer.domElement.addEventListener('webglcontextrestored', () => location.relo
 export const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 export const renderPass = new RenderPass(scene, camera);
 composer.addPass(renderPass);
+// The glow round everything brighter than 1. It stays in a picture of its own, and the last pass adds it to the scene. Three.js would lay it
+// over the scene right here, but that has four samples to a pixel, and fetching and storing all of those once more takes longer than the glow itself
+class GlowPass extends UnrealBloomPass {
+    get texture() { return this.renderTargetsHorizontal[0].texture; }
+    render(renderer, write, read) {
+        const draw = (target, material, values) => {
+            for (const name in values) material.uniforms[name].value = values[name];
+            this.fsQuad.material = material; renderer.setRenderTarget(target); this.fsQuad.render(renderer);
+        };
+        draw(this.renderTargetBright, this.materialHighPassFilter, { tDiffuse: read.texture, luminosityThreshold: this.threshold });
+        let from = this.renderTargetBright;
+        this.separableBlurMaterials.forEach((blur, i) => {   // each half the size of the last
+            const across = this.renderTargetsHorizontal[i], down = this.renderTargetsVertical[i];
+            draw(across, blur, { colorTexture: from.texture, direction: UnrealBloomPass.BlurDirectionX });
+            draw(down, blur, { colorTexture: across.texture, direction: UnrealBloomPass.BlurDirectionY }); from = down;
+        });
+        draw(this.renderTargetsHorizontal[0], this.compositeMaterial, { bloomStrength: this.strength, bloomRadius: this.radius });
+    }
+}
 export const BLOOM = { strength: 0.3, radius: 0.55 };
-export const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), BLOOM.strength, BLOOM.radius, 1.05);   // the last number is the threshold
+export const bloom = new GlowPass(new THREE.Vector2(1, 1), BLOOM.strength, BLOOM.radius, 1.05);   // the last number is the threshold
+bloom.compositeMaterial.fragmentShader = bloom.compositeMaterial.fragmentShader.replace(/\}\s*$/, ' gl_FragColor.rgb *= gl_FragColor.a; }');   // as three.js does when it lays it over
 composer.addPass(bloom);
 // Three.js cuts each of its five blurs off while they're still bright, so the glow around a small, fierce point comes
 // out square. These reach just as far, but fade to nothing first. Each is how far it spreads, in pixels of its own size.
@@ -38,6 +59,10 @@ composer.addPass(bloom);
     blur.uniforms.gaussianCoefficients.value = Array.from({ length: reach }, (_, x) => Math.exp(-.5 * (x / spread) ** 2));
 });
 
+// One broken pixel, which any shader can make by dividing by nothing, would be spread by those blurs until the whole picture is black. So none gets in
+bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace('vec3 luma',
+    'if (any(equal(floatBitsToUint(texel.rgb) & 0x7f800000u, uvec3(0x7f800000u)))) texel = vec4(0.);\n vec3 luma');
+
 // Keeps a copy of one frame, so the next shot can dissolve in over it. Off except on the frame it copies.
 // It copies the very first frame as well, so that its shader is ready long before it's needed.
 class HoldPass extends Pass {
@@ -45,7 +70,8 @@ class HoldPass extends Pass {
         super();
         this.needsSwap = false;
         this.target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
-        this.quad = new FullScreenQuad(new THREE.ShaderMaterial({ ...CopyShader, uniforms: THREE.UniformsUtils.clone(CopyShader.uniforms) }));
+        this.quad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { tDiffuse: { value: null }, glow: { value: bloom.texture } }, vertexShader: CopyShader.vertexShader,
+            fragmentShader: 'uniform sampler2D tDiffuse, glow; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(tDiffuse, vUv).rgb + texture2D(glow, vUv).rgb, 1.); }' }));
     }
     render(renderer, write, read) {
         this.target.setSize(read.width, read.height);
@@ -58,7 +84,8 @@ export const holdPass = new HoldPass();
 composer.addPass(holdPass);
 const gradePass = new ShaderPass({
     uniforms: {
-        tDiffuse: { value: null }, time: { value: 0 }, aspect: { value: 1 },
+        tDiffuse: { value: null }, glow: { value: null },   // the scene, and the light that spills from it
+        time: { value: 0 }, aspect: { value: 1 },
         warp: { value: 0 }, bars: { value: 0 }, fade: { value: 0 },
         sun: { value: new THREE.Vector3() },   // x, y = where the Sun is on screen; z = how visible it is
         passage: { value: new THREE.Vector3() },   // cover, rushing haze, and how much atmosphere is present
@@ -71,13 +98,18 @@ const gradePass = new ShaderPass({
         shock: { value: new THREE.Vector4(.5, .5, 0, 0) },   // a ring of bent light: x, y, radius in screen heights, strength
         pinch: { value: new THREE.Vector3(.5, .5, 0) },      // the picture pulled in towards a point: x, y, strength
         held: { value: null }, hold: { value: 0 },   // the last frame of the shot before, and how much of it still shows
+        // Your hand (js/hand.js), painted on its own and laid over the picture here, so it can bend what is behind it
+        handLight: { value: null },                  // its light, and in alpha how much of the view it hides
+        handBend: { value: null },                   // how far it bends the view behind it: x and y, as a share of the picture
+        handBox: { value: new THREE.Vector4() },     // the part of the picture those two cover: left, bottom, 1 / width, 1 / height. All 0 = no hand
     },
     vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: GRADE,
 });
+gradePass.needsSwap = false;   // it draws to the page, so the next frame can go into the same buffer, and there is only ever one of those (hundreds of megabytes each)
 composer.addPass(gradePass);
 export const grade = gradePass.uniforms;
-grade.held.value = holdPass.target.texture;
+grade.held.value = holdPass.target.texture; grade.glow.value = bloom.texture;
 
 // Keep the render size in sync with the window.
 function resize() {
@@ -89,3 +121,5 @@ function resize() {
 }
 window.addEventListener('resize', resize);
 resize();
+// Draw more or fewer pixels for each point of the page (js/main.js decides). Whatever has a picture of its own resizes with the window
+export function setSharpness(ratio) { renderer.setPixelRatio(ratio); dispatchEvent(new Event('resize')); }

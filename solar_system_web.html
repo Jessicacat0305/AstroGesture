@@ -12,8 +12,6 @@
 <body data-mode="title" data-camera="off" data-hand="none">
     <div id="shade"></div>
     <div id="names" aria-hidden="true"></div>
-    <i id="tether" aria-hidden="true"></i>
-    <svg id="ring" viewBox="-60 -60 120 120" aria-hidden="true"><circle r="50" pathLength="100"/></svg>
 
     <section id="card" aria-live="polite">
         <p id="planet_type"></p>
@@ -74,7 +72,7 @@
         <div><button id="c_done" class="solid" data-hit></button><button id="c_learn" class="plain" data-hit></button></div>
     </dialog>
 
-    <nav id="dock" class="glass" aria-label="Worlds"><span id="dock_dot" aria-hidden="true"></span></nav>
+    <nav id="dock" aria-label="Worlds"></nav>
 
     <section id="title">
         <h2>AstroGesture</h2>
@@ -89,7 +87,7 @@
     <p id="film_caption" aria-live="polite"></p>
     <button id="film_skip" inert></button>
 
-    <div id="cursor" aria-hidden="true"><svg id="hold_ring" viewBox="-24 -24 48 48"><circle r="21" pathLength="100"/></svg></div>
+    <div id="cursor" aria-hidden="true"><i class="hoop"></i><svg class="spark" viewBox="-10 -10 20 20"><path d="M0-9Q.6-.6 9 0Q.6.6 0 9Q-.6.6-9 0Q-.6-.6 0-9Z"/></svg><svg id="hold_ring" viewBox="-24 -24 48 48"><circle r="21" pathLength="100"/></svg></div>
     <div id="loading">Loading the solar system</div>
 
     <script type="importmap">{ "imports": {

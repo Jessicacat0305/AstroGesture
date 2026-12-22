@@ -55,6 +55,7 @@ const CRUSH_SLOP = { mouse: 0.12, hand: 0.36 };
 const slop = (source, now) => pointer.crush > 0 ? CRUSH_SLOP[source] : (source === 'hand' && drag.over && drag.over.type !== 'ui' && (!isVisited(drag.over.index) || canLand()) ? (now - drag.t0 < GRAB_MS ? GRAB_SLOP : PLANET_SLOP) : TAP_SLOP[source]);
 
 export function wake() { pointer.lastInput = performance.now(); }
+export const onControls = () => pointer.source === 'mouse' ? overUI : pointer.over?.type === 'ui';   // it's on a button, not on what is behind it
 
 export function pointTo(x, y, source) {
     wake(); pointer.source = source; pointer.visible = true;

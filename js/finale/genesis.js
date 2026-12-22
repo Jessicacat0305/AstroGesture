@@ -291,8 +291,7 @@ export function createGenesis() {
     for (const m of [veil, gas.mesh, grains, glows]) { m.frustumCulled = false; stuff.add(m); }
 
     // --- The parts of the app this act moves
-    const parts = planets.map((p, i) => ({ ...p, size: p.mesh.userData.size, birth: births[i],
-        halo: p.tilt.children.find(c => c.material?.side === THREE.BackSide), ring: p.tilt.children.find(c => c.geometry?.type === 'RingGeometry') }));
+    const parts = planets.map((p, i) => ({ ...p, size: p.mesh.userData.size, birth: births[i] }));
     const saturn = parts.find(p => p.ring), rocks = belt.count;
 
     function put(t, opening) {
@@ -301,11 +300,9 @@ export function createGenesis() {
             // It overshoots a little as the last of its share lands
             const size = there ? Math.max(1e-3, grown * (1 + .10 * Math.sin(Math.PI * ramp(.35, 1.5, since)))) : 1e-3;
             p.tilt.visible = there; p.tilt.scale.setScalar(size); p.uniforms.molten.value = 1 - cool;
-            if (p.halo) p.halo.scale.setScalar(mix(.94, 1, smooth(.9, 2, since)));   // inside the planet until it has a sky
             if (p.moonOrbit) p.moonOrbit.scale.setScalar(Math.max(1e-3, smoother(.5, 1.9, since)));
             if (p.ring) {
-                const k = mix(.38, 1, smoother(.35, 1.7, since)); p.ring.scale.setScalar(k);
-                p.uniforms.ringIn.value = p.size * 1.4 * k; p.uniforms.ringOut.value = p.size * 2.5 * k;
+                const k = mix(.38, 1, smoother(.35, 1.7, since)); p.ring.scale.setScalar(k); p.uniforms.rings.value = k;
             }
             front.value[i] = since > .1 ? 1.35 * smooth(.1, RING_LIGHT + .25, since) : 0; wake.value[i] = smooth(-.8, .5, since);
             world.value[i].set(p.tilt.position.x, p.tilt.position.y, p.tilt.position.z, p.size); girth.value[i] = there ? p.size * size : 0;
@@ -405,8 +402,8 @@ export function createGenesis() {
         leave() {
             stuff.visible = false; setCrush(0); corona.renderOrder = 0; belt.count = rocks; belt.visible = cometOrbit.visible = sky.visible = true; cometOrbit.scale.setScalar(1);
             for (const p of parts) {
-                p.tilt.visible = p.path.visible = true; p.tilt.scale.setScalar(1); p.uniforms.molten.value = 0; p.halo?.scale.setScalar(1); p.moonOrbit?.scale.setScalar(1);
-                if (p.ring) { p.ring.scale.setScalar(1); p.uniforms.ringIn.value = p.size * 1.4; p.uniforms.ringOut.value = p.size * 2.5; }
+                p.tilt.visible = p.path.visible = true; p.tilt.scale.setScalar(1); p.uniforms.molten.value = 0; p.moonOrbit?.scale.setScalar(1);
+                if (p.ring) { p.ring.scale.setScalar(1); p.uniforms.rings.value = 1; }
             }
         },
     };

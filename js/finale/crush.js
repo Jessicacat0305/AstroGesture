@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { corona, planets, shared, solarSystem, sun } from '../bodies.js';
 import { camera } from '../scene.js';
-import { CORONA_SPREAD, NOISE } from '../shaders.js';
+import { CORONA_SPREAD } from '../sun.js';
+import { NOISE } from '../shaders.js';
 import { clamp, mix, reducedMotion } from '../helpers.js';
 import { GIVES } from './timeline.js';
 import { random } from './kit.js';

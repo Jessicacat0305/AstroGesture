@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { camera as appCamera, renderer } from '../scene.js';
 import { sky } from '../bodies.js';
+import { SKY_LOOK } from '../sky.js';
 import { clamp, mix } from '../helpers.js';
 import { BLACKBODY, NOISE, bump, path, quality, ramp, random, screen, smooth, smoother } from './kit.js';
 import { CUES } from './timeline.js';
@@ -103,11 +104,12 @@ vec4 falling(vec3 w,float r,float foot){
 }
 float sum(float y,float H){ return sign(y)*H*(1.-exp(-abs(y)/H)); }
 
-vec3 stars(vec3 d,vec3 dx,vec3 dy){   // the Milky Way, from the app's own map
+${SKY_LOOK}
+vec3 stars(vec3 d,vec3 dx,vec3 dy){   // the Milky Way, from the app's own map and shown the same way
   vec3 m=toMap*d, mx=toMap*dx, my=toMap*dy; float flat2=max(dot(m.xz,m.xz),1e-5);
   vec2 uv=vec2(1.-atan(m.z,-m.x)/TURN,.5+asin(clamp(m.y,-1.,1.))/3.14159265); float up=sqrt(flat2);
   vec2 ux=vec2((m.z*-mx.x+m.x*mx.z)/flat2/TURN,mx.y/up/3.14159265), uy=vec2((m.z*-my.x+m.x*my.z)/flat2/TURN,my.y/up/3.14159265);
-  return textureGrad(milky,uv,clamp(ux,-.3,.3),clamp(uy,-.3,.3)).rgb;
+  ux=clamp(ux,-.3,.3); uy=clamp(uy,-.3,.3); return skyAt(textureGrad(milky,uv,ux,uy).rgb,textureGrad(milky,uv,ux*4.6,uy*4.6).rgb,normalize(m),max(length(abs(mx)+abs(my))*.75,1e-5));
 }
 vec4 trace(vec3 ro,vec3 rd,out vec3 away){   // rgb = light met on the way; a = how much of the sky still shows
   Ray q=launch(ro,rd); vec3 c=vec3(0.); float T=1., gone=0., swing=q.h*cross(q.a,q.b).y; bool free=false; away=rd;

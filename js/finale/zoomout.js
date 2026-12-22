@@ -8,8 +8,7 @@
 
 import * as THREE from 'three';
 import { renderer } from '../scene.js';
-import { planets } from '../bodies.js';
-import { HALO, PLANET, RING, VERT } from '../shaders.js';
+import { dress, planets } from '../bodies.js';
 import { clamp, gradual, mix } from '../helpers.js';
 import { NOISE, bump, path, random, screen, smooth, smoother, stages } from './kit.js';
 import { CUES, later } from './timeline.js';
@@ -467,17 +466,11 @@ export function createZoomout() {
     const system = new THREE.Group(); scene.add(system);
     const PASSING = [.55, -.42, .17, -1.5, -.12, .35, -.5, .62];   // how far to the side of our path each one is, in radians
     const PLANET_SCALE = .01;                                     // the app's units to Suns
-    const from = WAY(CUE.planets + .4)[1], worlds = planets.map((planet, i) => {
-        const { size, dist, tilt, ringTex } = planet.mesh.userData, a = from + PASSING[i], group = new THREE.Group();
+    const from = WAY(CUE.planets + .4)[1];
+    planets.forEach(({ data }, i) => {
+        const { dist, tilt } = data, a = from + PASSING[i], group = new THREE.Group();
         group.position.set(Math.sin(a) * dist * PLANET_SCALE, 0, Math.cos(a) * dist * PLANET_SCALE); group.rotation.z = THREE.MathUtils.degToRad(tilt); system.add(group);
-        const uniforms = { ...planet.uniforms, time: clock, handI: { value: 0 }, molten: { value: 0 }, ringIn: { value: 1 }, ringOut: { value: 1 }, center: { value: new THREE.Vector3() }, ringN: { value: new THREE.Vector3(0, 1, 0) }, R: { value: 1 } };
-        const ball = new THREE.Mesh(planet.mesh.geometry, new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: PLANET })); ball.scale.setScalar(PLANET_SCALE); ball.rotation.y = i * 1.3 + 2; group.add(ball);
-        for (const part of planet.tilt.children) {   // its air and its rings, if it has them
-            const kind = part.material?.fragmentShader; if (kind !== HALO && kind !== RING) continue;
-            const same = new THREE.Mesh(part.geometry, part.material.clone()); same.material.uniforms = kind === RING ? { ...uniforms } : part.material.uniforms;
-            same.rotation.copy(part.rotation); same.scale.setScalar(PLANET_SCALE); group.add(same);
-        }
-        return { group, uniforms, size: size * PLANET_SCALE };
+        dress(data, group, { time: clock, handI: { value: 0 }, near: { value: 1 } }).mesh.rotation.y = i * 1.3 + 2; group.scale.setScalar(PLANET_SCALE);
     });
     const radii = planets.map(p => p.mesh.userData.dist * PLANET_SCALE), WIDEST = 27;
     const orbits = new THREE.Mesh(new THREE.PlaneGeometry(WIDEST * 2, WIDEST * 2), new THREE.ShaderMaterial({ ...ADD, side: THREE.DoubleSide, uniforms: { gain: { value: 1 }, radii: { value: radii }, heads: { value: PASSING.map(a => from + a) } },
@@ -652,10 +645,6 @@ export function createZoomout() {
             const there = 1 - smooth(CUE.stars, CUE.stars + .5, t); system.visible = there > 0 && t > CUE.sun * .3;
             if (system.visible) {
                 system.scale.setScalar(unit); system.updateMatrixWorld(true); orbits.material.uniforms.gain.value = .5 * there * smooth(CUE.sun * .5, CUE.planets, t);
-                for (const w of worlds) {
-                    const u = w.uniforms; w.group.getWorldPosition(worldAt); u.center.value.copy(worldAt); u.ringN.value.set(0, 1, 0).applyQuaternion(w.group.quaternion);
-                    u.R.value = w.size * unit; u.ringIn.value = w.size * unit * 1.4; u.ringOut.value = w.size * unit * 2.5;
-                }
             }
 
             // The stars. Their streaks are the way they have come in the last 1/40 s
