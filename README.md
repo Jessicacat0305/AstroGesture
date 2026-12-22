@@ -4,6 +4,10 @@ An immersive, high-fidelity 3D solar system visualisation powered by **Three.js*
 
 ![The AstroGesture title — the Sun rising under the name, with buttons to use your hand or a mouse](screenshots/hero.jpg)
 
+Crush the Sun in your hand and this film plays, drawn live:
+
+![Twelve moments from the film: the Sun giving way, its light reaching Earth, Earth in pieces, the glowing cloud left behind, a black hole, falling into it, the tunnel inside, the worlds at its end, the Milky Way, the web of galaxies, the universe as a hand, and new planets forming](screenshots/film.jpg)
+
 ## 🚀 Features
 
 *   **Crush the Sun**: Pinch the Sun and keep holding. It buckles and gives way in jolts, tearing streams of light off every planet, until it collapses in your hand and a 70-second film plays, drawn live by the graphics card. The Sun explodes and takes Earth, Jupiter and Saturn with it; what is left falls into a black hole, and you go in after it. Then you pull back from the Sun, past the Milky Way and past every galaxy, until the whole universe turns out to be a hand: yours, moving as you move. Close it, and everything begins again. Let go early and the Sun springs back.
