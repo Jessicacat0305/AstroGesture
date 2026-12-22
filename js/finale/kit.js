@@ -53,10 +53,12 @@ export function skyCube(size = 2048) {
 }
 
 // A picture worked out for every pixel, such as a ray-marched scene. It is drawn into its own buffer at
-// `scale` times the screen's resolution, then stretched over the frame, sharpened, behind anything else
-// in the scene. Put `mesh` in the act's scene and call draw(camera) once per update.
+// `scale` times the resolution of a 14-inch laptop's screen, then stretched over the frame, sharpened, behind
+// anything else in the scene. Put `mesh` in the act's scene and call draw(camera) once per update.
+// A bigger or smaller window gets the same number of pixels, so a picture costs the same everywhere.
 // The fragment shader must define   vec3 picture(vec3 ro, vec3 rd, vec2 uv)
 // where ro and rd are the camera's position and the direction of this pixel in world space, and uv is 0..1.
+const LAPTOP = 1512 * 982 * 1.75 ** 2;
 export const stages = [];   // every one made so far, so the director can have its shader prepared ahead of time
 const CORNERS = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, 3, 0, -1, -1, 0, 3, -1, 0], 3));
 const FLAT = `varying vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,1.,1.); }`;
@@ -92,7 +94,7 @@ export function screen({ fragment, uniforms = {}, scale = 1, defines = {} }) {
         gain: mesh.material.uniforms.gain,   // brightness of the finished picture, for fades
         draw(camera) {
             renderer.getDrawingBufferSize(buffer);
-            const k = Math.min(1, this.scale * quality.scale), w = Math.max(4, Math.round(buffer.x * k)), h = Math.max(4, Math.round(buffer.y * k));
+            const k = Math.min(1, this.scale * quality.scale * Math.sqrt(LAPTOP / (buffer.x * buffer.y))), w = Math.max(4, Math.round(buffer.x * k)), h = Math.max(4, Math.round(buffer.y * k));
             if (target.width !== w || target.height !== h) { target.setSize(w, h); own.resolution.value.set(w, h); }
             camera.updateMatrixWorld();
             const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); own.lens.value.set(half * camera.aspect, half);
