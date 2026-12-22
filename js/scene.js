@@ -28,6 +28,13 @@ composer.addPass(renderPass);
 export const BLOOM = { strength: 0.3, radius: 0.55 };
 export const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), BLOOM.strength, BLOOM.radius, 1.05);   // the last number is the threshold
 composer.addPass(bloom);
+// Three.js cuts each of its five blurs off while they're still bright, so the glow around a small, fierce point comes
+// out square. These reach just as far, but fade to nothing first. Each is how far it spreads, in pixels of its own size.
+[1.36, 2.45, 3.53, 4.6, 5.7].forEach((spread, i) => {
+    const blur = bloom.separableBlurMaterials[i], reach = Math.ceil(spread * 2.7) + 1;
+    blur.defines.KERNEL_RADIUS = reach;
+    blur.uniforms.gaussianCoefficients.value = Array.from({ length: reach }, (_, x) => Math.exp(-.5 * (x / spread) ** 2));
+});
 
 // Keeps a copy of one frame, so the next shot can dissolve in over it. Off except on the frame it copies.
 class HoldPass extends Pass {
