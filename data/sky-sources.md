@@ -4,6 +4,22 @@ The star catalog, star names, and constellation figures are adapted from Olaf Fr
 
 The orbital Milky Way is a 4096 × 2048 sRGB JPEG conversion of the linear, celestial-coordinate Milky Way layer from Ernie Wright’s *Deep Star Maps 2020*. That layer omits the bright Hipparcos and Tycho stars. Map credit to NASA Goddard Space Flight Center Scientific Visualization Studio and ESA/Gaia/DPAC (Gaia DR2). [NASA SVS source](https://svs.gsfc.nasa.gov/4851/) · [Public-domain usage](https://svs.gsfc.nasa.gov/help/)
 
+## Pictures of the worlds
+
+All of these are in the public domain. We cropped, resized and recoloured them, and turned heights into slopes.
+
+- **Earth by day**, `earth_day.webp`: NASA’s Blue Marble Next Generation, with the sea floor and hills from NOAA’s ETOPO5. [Blue Marble](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/) · [ETOPO5](https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO5/)
+- **Earth’s clouds**, `earth_sky.webp`: the real sky of 22 September 2023, seen by VIIRS on NOAA-20 and Suomi NPP, from [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/).
+- **City lights**, `earth_lights.webp`: NASA’s Black Marble (VIIRS), also from GIBS.
+- **Heights on Earth**, `earth_relief.webp`: ETOPO5, as above.
+- **Heights on the Moon**, `moon_relief.webp`: measured by LOLA on the Lunar Reconnaissance Orbiter, from NASA’s [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720/).
+- **Mars**, `mars_colour.webp`: the Viking colour mosaic, from [USGS Astrogeology](https://planetarymaps.usgs.gov/mosaic/Mars_Viking_ClrMosaic_global_925m.tif). Its heights, `mars_slopes.webp` and `mars_height.webp`, were measured by [MOLA on Mars Global Surveyor](https://pds-geosciences.wustl.edu/missions/mgs/megdr.html).
+- **Mercury**, `mercury_colour.webp`: MESSENGER’s [enhanced-colour mosaic](https://planetarymaps.usgs.gov/mosaic/Mercury_MESSENGER_MDIS_Basemap_EnhancedColor_Mosaic_Global_665m.tif), and its heights, `mercury_slopes.webp` and `mercury_height.webp`, from its [height map](https://planetarymaps.usgs.gov/mosaic/Mercury_Messenger_USGS_DEM_Global_665m_v2.tif), both by USGS Astrogeology.
+- **Jupiter**, `jupiter_clouds.webp`: painted from Cassini’s map [PIA07782](https://photojournal.jpl.nasa.gov/catalog/PIA07782) (NASA/JPL/Space Science Institute). The poles, which that map doesn’t show, are ours.
+- **Jupiter’s moons**, `jupiter_moons.jpg`: NASA’s family portrait [PIA01299](https://photojournal.jpl.nasa.gov/catalog/PIA01299).
+- **Saturn’s rings**, `saturn_ice.png` and `saturn_ice_through.png`: Cassini’s scans of the lit side, [PIA11142](https://photojournal.jpl.nasa.gov/catalog/PIA11142), and the dark side, [PIA08389](https://photojournal.jpl.nasa.gov/catalog/PIA08389) (NASA/JPL/Space Science Institute).
+- **The clouds of Venus, Uranus and Neptune**, `venus_clouds.jpg`, `ice_streaks.jpg` and `ice_deck.jpg`: our own, made for this project.
+
 ## Constellation notes
 
 - Constellation meanings and the Summer Triangle. [IAU constellation reference](https://www.iau.org/IAU/Astronomy-FAQs/Constellations.aspx)
