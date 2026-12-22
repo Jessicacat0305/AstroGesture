@@ -57,6 +57,7 @@ export function skyCube(size = 2048) {
 // in the scene. Put `mesh` in the act's scene and call draw(camera) once per update.
 // The fragment shader must define   vec3 picture(vec3 ro, vec3 rd, vec2 uv)
 // where ro and rd are the camera's position and the direction of this pixel in world space, and uv is 0..1.
+export const stages = [];   // every one made so far, so the director can have its shader prepared ahead of time
 const CORNERS = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, 3, 0, -1, -1, 0, 3, -1, 0], 3));
 const FLAT = `varying vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,1.,1.); }`;
 export function screen({ fragment, uniforms = {}, scale = 1, defines = {} }) {
@@ -71,7 +72,7 @@ export function screen({ fragment, uniforms = {}, scale = 1, defines = {} }) {
     });
     const quad = new THREE.Mesh(CORNERS, material); quad.frustumCulled = false;
     const stage = new THREE.Scene(); stage.add(quad);
-    const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); stages.push([stage, flat]);
     const mesh = new THREE.Mesh(CORNERS, new THREE.ShaderMaterial({
         uniforms: { map: { value: target.texture }, size: own.resolution, gain: { value: 1 } }, depthTest: false, depthWrite: false, vertexShader: FLAT,
         // Catmull-Rom in 9 taps: a stretched picture stays crisp

@@ -16,7 +16,7 @@ import { surfaceMode } from '../surface.js';
 import { soundOutput } from '../sound.js';
 import { clamp, damp, mix, reducedMotion } from '../helpers.js';
 import { setCrush, setPull, shiver } from './crush.js';
-import { bump, quality, random, smooth } from './kit.js';
+import { bump, quality, random, smooth, stages } from './kit.js';
 import { CAPTIONS, CUES, DISSOLVE, GIVES, HOLD_DELAY, HOLD_SECONDS, LET_GO_SECONDS, ORDER } from './timeline.js';
 import { createSupernova } from './supernova.js';
 import { createBlackhole } from './blackhole.js';
@@ -275,8 +275,9 @@ function rehearse(dt) {
 }
 async function prepare(name) {
     const a = act(name), was = renderer.getRenderTarget();
-    renderer.setRenderTarget(composer.renderTarget1); const ready = renderer.compileAsync(a.scene, a.camera); renderer.setRenderTarget(was);
-    await ready;
+    renderer.setRenderTarget(composer.renderTarget1);
+    const ready = [[a.scene, a.camera], ...stages.splice(0)].map(([s, c]) => renderer.compileAsync(s, c));
+    renderer.setRenderTarget(was); await Promise.all(ready);
     if (film || state.isSelectionMode || opening) return;
     // A few postage-stamp frames, so the graphics card has met everything before it matters
     const seat = camera.position.clone(), turn = camera.quaternion.clone(), fov = camera.fov;

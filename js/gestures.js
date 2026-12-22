@@ -23,7 +23,7 @@ const PINCH_STRAIGHT = 0.24;           // how close the thumb must be to count w
 const PINCH_STEP = 0.1;                // how far your fingers must part to end a tap, and close again to start another, if you only open them a little
 const PINCH_OPEN = 0.72;               // gap at which the cursor starts closing to show a pinch coming
 const SETTLE_MS = 180;                 // closing your fingers changes how big your hand looks, so zoom starts measuring after this
-const RELEASE_MS = 60;                 // how long your fingers must be open to end a hold; higher = fewer accidental drops
+const RELEASE_MS = 60, CRUSH_RELEASE_MS = 180;   // how long your fingers must be open to end a hold; higher = fewer accidental drops. The second is for squeezing the Sun, a long hold that one bad camera frame shouldn't spoil
 const ZOOM_GAIN = 2.7;                 // how much a push or pull zooms
 const ZOOM_START = 0.06, TURN_START = 0.09, ZOOM_SWITCH = 0.2;   // while holding: how far you push, or move sideways, before it decides which you mean; and how big a push changes its mind
 const TAP_ON = 0.3, TAP_OFF = 0.45;    // back tap: thumb-to-middle-finger gap that counts as touching, and that counts as apart again
@@ -140,11 +140,11 @@ function read(l, now) {
 
     // Pinch or fist = hold
     if (holding) low = Math.min(low, gap); else high = Math.max(high, gap);
-    const tapping = holding && !pointer.dragging && !pointer.zooming;   // once you're moving the view, only clearly open fingers let go
+    const tapping = holding && !pointer.dragging && !pointer.zooming && !pointer.crush;   // once you're moving the view or squeezing the Sun, only clearly open fingers let go
     const closed = fist || (holding ? gap < PINCH_OFF && !(tapping && gap > low + PINCH_STEP) : !toMiddle && gap < (straight ? PINCH_STRAIGHT : PINCH_ON) && gap < high - PINCH_STEP);
     openSince = closed ? null : openSince ?? now;
     if (closed && !holding) { holding = true; low = fist ? Infinity : gap; intent = { size: smooth, x, y, t: now, mode: null }; path = []; flick = null; held = { ax, ay }; press(); }
-    else if (holding && openSince !== null && now - openSince >= RELEASE_MS) { holding = false; high = gap; intent = null; pointer.zooming = false; path = []; releasedAt = now;
+    else if (holding && openSince !== null && now - openSince >= (pointer.crush > 0 ? CRUSH_RELEASE_MS : RELEASE_MS)) { holding = false; high = gap; intent = null; pointer.zooming = false; path = []; releasedAt = now;
         // remember which way the hold moved, so the stroke back to where you started doesn't count as a flick
         const mx = held ? (ax - held.ax) * aspect / size : 0, my = held ? (ay - held.ay) / size : 0;
         back = Math.hypot(mx, my) > 0.3 ? { x: Math.sign(mx), y: my > 0.3 ? 1 : 0, until: now + DRAG_RETURN_MS } : null; held = null;
