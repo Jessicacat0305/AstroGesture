@@ -363,7 +363,7 @@ const PATH = {
     far: curve([C.lens, 34], [C.ignite, 28], [C.hero, 24], [C.cross, 19.5], [C.cross + 1.5, 9.5], [C.plunge, 5.6], [C.plunge + TURNED, 1.5]),   // distance from the hole
     round: curve([C.lens, 62], [C.ignite, 78], [C.hero, 96], [C.cross, 104], [C.plunge, 165], [C.close, 190]),   // degrees round the ring
     above: curve([C.lens, 17], [C.ignite, 15], [C.hero, 5.2], [C.cross, 4.2], [C.cross + 1.6, 1.2], [C.cross + 2, 0], [C.plunge, -12], [C.plunge + 1.4, -40]),   // degrees above it
-    yaw: curve([C.lens, 3], [C.ignite, 1.5], [C.hero, -3], [C.cross, -5], [C.cross + 1.5, -24], [C.plunge, 0]),   // where we look, from the hole's middle
+    yaw: curve([C.lens, 3], [C.ignite, 1.5], [C.hero, -3], [C.cross, -5], [C.cross + 1.5, -24], [C.plunge, 0]),   // where we look, from the hole's middle. Less far to the side in a narrow window
     pitch: curve([C.lens, 0], [C.ignite, -1], [C.hero, -1.2], [C.cross, -1], [C.plunge, 0], [C.plunge + .75, 6], [C.plunge + 2, 180]),
     wreck: curve([C.hero - 1, 82], [C.hero, 88], [C.cross, 106], [C.cross + 1.2, 114], [C.cross + 2.2, 119]),   // degrees round the ring, for the wreck
     roll: curve([C.lens, 0], [C.ignite, 4], [C.hero, -5], [C.cross, -7], [C.cross + 1.6, 9], [C.plunge, 0]),
@@ -404,7 +404,7 @@ export function createBlackhole() {
         const az = rad(PATH.round(t) + steer.x * 3 * loose), el = rad(PATH.above(t) + steer.y * 1.2 * loose);
         camera.position.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)).multiplyScalar(r);
         camera.up.copy(UP); camera.lookAt(O);
-        camera.rotateY(rad(PATH.yaw(t))); camera.rotateX(rad(PATH.pitch(t))); camera.rotateZ(rad(PATH.roll(t)));
+        camera.rotateY(rad(PATH.yaw(t)) * Math.min(1, camera.aspect / 1.5)); camera.rotateX(rad(PATH.pitch(t))); camera.rotateZ(rad(PATH.roll(t)));
         const tall = Math.max(Math.tan(rad(PATH.fov(t) / 2)), NARROW / camera.aspect);
         camera.fov = mix(PATH.fov(t), THREE.MathUtils.radToDeg(Math.atan(tall)) * 2, smooth(.8, C.ignite, t));
         return r;
