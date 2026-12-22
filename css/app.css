@@ -208,6 +208,7 @@ body:not([data-surface=landed]) #sky_names { visibility: hidden; }
     #card dl { gap: 12px 18px; } dd { font-size: 22px; } #tutorial { width: auto; right: var(--edge); top: auto; bottom: 96px; translate: 0 0; } #t_demo, #t_dots, #t_read { display: none; } #t_say { min-height: 0; } .tutoring #shade { background: linear-gradient(0deg, rgba(0, 0, 0, .92) 30%, transparent 62%); } #tutorial nav { gap: 18px; } #c_rows, #c_rows.wide { grid-template-columns: repeat(2, 1fr); } #c_rows canvas { height: 100px; } #controls { padding: 24px 22px; } #video_container { width: 120px; }
     #title div { flex-direction: column; width: 100%; max-width: 320px; }
 }
+@media (max-height: 760px) and (max-width: 820px) { dl p { display: none; } #planet_desc { font-size: 17px; margin-top: 8px; } #card dl { gap: 8px 18px; margin-top: 12px; } dd { font-size: 20px; } }   /* a phone with the browser's own bars showing */
 @media (max-height: 700px) and (min-width: 821px) { #planet_desc { font-size: 17px; min-height: 0; } dd { font-size: 23px; } dl p { display: none; } #t_say { font-size: 17px; min-height: 2.9em; } #t_tip { min-height: 1.5em; font-size: 15px; margin-top: 8px; } #t_meter { margin-top: 10px; } #t_demo { height: 130px; } #tutorial { top: 45%; } #cmp p { display: none; } #card { top: 46%; } }
 @media (max-height: 560px) and (min-width: 821px) { #planet_type, #planet_desc, #cmp { display: none; } #card { top: 51%; } #planet_name { font-size: 52px; } #card dl { gap: 8px 28px; margin-top: 10px; } }   /* a phone on its side */
 @media (prefers-reduced-motion: reduce) {

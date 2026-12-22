@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { camera, grade, BASE_FOV } from './scene.js';
 import { state, HOME } from './state.js';
 import { planets, worlds } from './bodies.js';
-import { clamp, damp, mix, easeInOut, reducedMotion } from './helpers.js';
+import { clamp, damp, mix, easeInOut, narrow, reducedMotion } from './helpers.js';
 import { CUES, howLong } from './finale/timeline.js';
 
 // The opening shot. The planets are born while it plays (js/finale/genesis.js), and it lands just after they settle
@@ -47,9 +47,11 @@ function aim(time) {
         }
         end.applyAxisAngle(UP, fYaw + sway * Math.sin(time * 0.12) * 0.06);
         b.crossVectors(UP, end).normalize(); end.applyAxisAngle(b, -fPitch);
-        end.multiplyScalar(size * 4.1 * wide * fZoom).add(p);
-        // Look past the planet so it sits right of centre, leaving room for the title
-        b.subVectors(p, end).cross(UP).normalize(); endLook.copy(p).addScaledVector(b, -size * 0.85 * wide);
+        // Look past the planet, so there is room for the words: it sits right of them. On a tall narrow screen it sits above them, and far enough back to fit
+        const above = narrow() && camera.aspect < 1, back = wide * (above ? Math.max(0.76 / camera.aspect, 1.3) : 1);
+        end.multiplyScalar(size * 4.1 * back * fZoom).add(p);
+        a.subVectors(p, end).normalize(); b.crossVectors(a, UP).normalize(); if (above) b.cross(a);
+        endLook.copy(p).addScaledVector(b, -size * (above ? 0.7 : 0.85) * back);
     } else {
         const y = yaw + sway * Math.sin(time * 0.05) * 0.12;
         end.set(Math.sin(y) * Math.cos(pitch), Math.sin(pitch), Math.cos(y) * Math.cos(pitch)).multiplyScalar(dist); endLook.set(0, 0, 0);

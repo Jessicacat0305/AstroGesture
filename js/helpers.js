@@ -36,6 +36,7 @@ export const mix = (a, b, t) => a + (b - a) * t;
 export const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
 export const easeInOut = t => t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2;
 export const easeOut = t => 1 - (1 - t) ** 4;
+export const narrow = () => innerWidth <= 820;   // then the words about a world are at the bottom instead of on the left (css/app.css)
 export const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Long work done a little at a time, so nothing on screen has to wait for it. `steps` is a generator that yields often

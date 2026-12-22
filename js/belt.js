@@ -5,7 +5,7 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { camera } from './scene.js';
 import { state } from './state.js';
 import { additive, shared, solarSystem } from './space.js';
-import { damp } from './helpers.js';
+import { damp, narrow } from './helpers.js';
 import { NOISE, RIPPLE } from './shaders.js';
 import { onOrbit, orbitOf, PIXELS, pixels } from './orbits.js';
 import { openness, RINGS_REACH } from './worlds/saturn.js';
@@ -63,13 +63,13 @@ vec3 drift(vec3 w, float seed, inout float big, inout float heat){
 `;
 const LIGHT = `const vec3 EMBER=vec3(1.,.43,.13);`;
 
-const ROCK_V = `attribute vec4 place, spin; attribute vec3 squash; uniform float time; uniform vec4 eye; uniform vec3 words; varying vec3 vN, vP; varying float vS, vHeat, vPx, vKind; ${DRIFT}
+const ROCK_V = `attribute vec4 place, spin; attribute vec3 squash; uniform float time; uniform vec4 eye, words; varying vec3 vN, vP; varying float vS, vHeat, vPx, vKind; ${DRIFT}
 mat3 turned(vec3 a, float r){ float c=cos(r), s=sin(r), k=1.-c; return mat3(a.x*a.x*k+c,a.x*a.y*k+a.z*s,a.x*a.z*k-a.y*s,a.x*a.y*k-a.z*s,a.y*a.y*k+c,a.y*a.z*k+a.x*s,a.x*a.z*k+a.y*s,a.y*a.z*k-a.x*s,a.z*a.z*k+c); }
 void main(){ float big=1.; vHeat=0.; vS=spin.w; vKind=fract(spin.w*57.31);
   vec3 w=drift((modelMatrix*vec4(place.xyz,1.)).xyz,spin.w,big,vHeat); big*=clearOf(w);
   float far=length(w-cameraPosition), px=point(far);
-  // Nor is a big one seen behind the words of the card. words = which side of the picture they are on, and how much they are there
-  if(words.z>0.){ vec4 c=projectionMatrix*viewMatrix*vec4(w,1.); big*=1.-words.z*smoothstep(.12,.32,dot(c.xy,words.xy)/max(c.w,1.))*smoothstep(2.,5.,place.w/px); }
+  // Nor is a big one seen behind the words of the card. words = which side of the picture they are on, how much they are there, and how far from the middle they begin
+  if(words.z>0.){ vec4 c=projectionMatrix*viewMatrix*vec4(w,1.); big*=1.-words.z*smoothstep(words.w,words.w+.2,dot(c.xy,words.xy)/max(c.w,1.))*smoothstep(2.,5.,place.w/px); }
   float size=place.w*big, shown=max(size,px*.62*step(1e-3,big)); vPx=size/px;   // never smaller than a pixel or so: it gets fainter instead, or it would twinkle
   mat3 R=turned(spin.xyz,time*(.12+.5*fract(spin.w*13.7))/(.6+place.w*.35)+spin.w*50.+vFelt*(2.5+4.*vS));
   vP=position; vN=mat3(modelMatrix)*(R*normalize(normal/squash)); vWP=w+mat3(modelMatrix)*(R*(position*squash))*shown;
@@ -117,7 +117,7 @@ void main(){ float r=length(vP.xz), a=atan(vP.z,vP.x), x=(r-${MIDDLE}.)/${SPREAD
   vec3 h=vWP-cameraPosition; float z=dot(h,reach.xyz), R=clamp(z*.12,1.,150.), l=length(h-reach.xyz*z), f=reach.w*exp(-l*l/(R*R))*step(0.,z);
   gl_FragColor=vec4((vec3(.62,.44,.28)*(.022+.085*ahead)+EMBER*f*.05)*dens*depth*(1.-f*.75)*rockDim*max(1.-pull*1.6,0.)*born*born,1.); }`;
 
-const look = { ...shared, pixels, worlds: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 1, 1)) }, worldFar: { value: new Array(8).fill(0) }, rings: { value: new THREE.Vector4(1, 0, 0, 0) }, ringsOpen: { value: 1 }, words: { value: new THREE.Vector3() }, born: { value: 1 }, reach: { value: new THREE.Vector4(0, 0, -1, 0) }, late: { value: new THREE.Vector4(0, 0, -1, 0) }, eye: { value: new THREE.Vector4(0, 0, 0, CLOSE) } };
+const look = { ...shared, pixels, worlds: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 1, 1)) }, worldFar: { value: new Array(8).fill(0) }, rings: { value: new THREE.Vector4(1, 0, 0, 0) }, ringsOpen: { value: 1 }, words: { value: new THREE.Vector4() }, born: { value: 1 }, reach: { value: new THREE.Vector4(0, 0, -1, 0) }, late: { value: new THREE.Vector4(0, 0, -1, 0) }, eye: { value: new THREE.Vector4(0, 0, 0, CLOSE) } };
 // Everything in the belt turns with it. `count` is how many rocks there are: the film has them born one by one
 export const belt = new THREE.Group();
 const place = new Float32Array(ROCKS * 4), spin = new Float32Array(ROCKS * 4), squash = new Float32Array(ROCKS * 3), plain = [], fine = [];
@@ -220,7 +220,7 @@ const CLEAR = `mix(.35,1.,rockDim)`;   // quieter while you visit a world
 
 let round = START; const ahead = new THREE.Vector3(), aim = new THREE.Vector3();
 export function updateBelt(dt, planets, visited) {
-    innerWidth > 820 ? look.words.value.set(-1, 0, visited) : look.words.value.set(0, -1, visited);   // where css/app.css puts the card
+    narrow() ? look.words.value.set(0, -1, visited, -.35) : look.words.value.set(-1, 0, visited, .12);
     planets.forEach(({ position, size }, i) => { ahead.subVectors(position, camera.position); const far = look.worldFar.value[i] = ahead.length(); ahead.divideScalar(far); look.worlds.value[i].set(ahead.x, ahead.y, ahead.z, size / far); });
     const { size, visited: seen, uniforms: { ringN } } = planets[5], s = look.worlds.value[5]; ahead.set(s.x, s.y, s.z); look.ringsOpen.value = Math.max(openness(ahead.dot(ringN.value), seen), .03);
     ahead.cross(ringN.value).normalize(); look.rings.value.set(ahead.x, ahead.y, ahead.z, size * RINGS_REACH / look.worldFar.value[5]);
