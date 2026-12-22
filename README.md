@@ -83,7 +83,7 @@ There is one rule: **point, pinch to choose, hold to move.**
 
 On the surface, Go back lifts you off into orbit; do it again to return to the whole system. Look around there by holding a pinch (or dragging) and moving; the view turns gently, like turning your head.
 
-While the film plays, Go back leaves it at once. At the end it waits for you to close your hand (or click), and carries on by itself if you don't.
+While the film plays, Go back leaves it at once, and so does pressing the words that appear in the corner, with a mouse or a finger. At the end it waits for you to close your hand (or click), and carries on by itself if you don't.
 
 ![Standing on Earth's coast at golden hour, with surf on the beach and the sun glittering on the sea](screenshots/landed-earth.jpg)
 

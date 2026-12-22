@@ -69,7 +69,6 @@ function brush(fragment, uniforms) {
     const material = new THREE.ShaderMaterial({ uniforms, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: fragment });
     const stage = new THREE.Scene(), flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); stage.add(unseen(new THREE.Mesh(TRIANGLE, material))); stages.push([stage, flat]);
     return {
-        dispose() { material.dispose(); },
         paint(target) { const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.render(stage, flat); renderer.setRenderTarget(was); },
     };
 }
@@ -142,7 +141,6 @@ function galaxySheet() {
             target.texture.generateMipmaps = i === TILES * TILES - 1;
             one.paint(target); yield;
         }
-        one.dispose();
     } };
 }
 
@@ -529,7 +527,7 @@ export function createZoomout() {
     const painting = gradual(function* () {
         const strips = 16, tall = map.height / strips; map.scissorTest = true;
         for (let i = 0; i < strips; i++) { map.scissor.set(0, i * tall, map.width, tall); map.texture.generateMipmaps = i === strips - 1; ours.paint(map); yield; }
-        ours.dispose(); yield* sheet.paint();
+        yield* sheet.paint();
     });
     const turn = { value: [1, 0, 0, 1] }, galaxyUnit = { value: 1 };
     const galaxy = screen({ scale: .7, uniforms: { map: { value: map.texture }, into: { value: into }, middle: { value: middle }, unit: galaxyUnit, spin: turn, gain: { value: 1 } }, fragment: `

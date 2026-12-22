@@ -15,6 +15,7 @@ import { planetAt, behindSun, isFlying } from './camera.js';
 import { selectPlanet, exitSelection, cyclePlanet, goBack } from './ui.js';
 import { clamp, damp, mix } from './helpers.js';
 import { FOCUS_NEAR, clearDive, pushDive, beginDive, canLand, surfaceMode, turnSurface, recentreSurface } from './surface.js';
+import { GIVES } from './finale/timeline.js';
 
 const TURN_X = 3.2, TURN_Y = 1.4;          // radians per screen half
 const PITCH_MIN = -1.2, PITCH_MAX = 1.3, FOCUS_PITCH = 0.9;
@@ -29,7 +30,7 @@ const CHOICE_MS = 700;                           // how long closing fingers kee
 const MAGNET_PX = 30, DOCK_PX = 55;              // buttons pull the hand cursor in from this far; the row of worlds from further
 const PINCH_MEMORY_MS = 160, CLOSING_MEMORY_MS = 450;   // closing your fingers nudges the cursor, so a pinch counts for what you were just pointing at, and for longer if you'd already started closing
 
-export const pointer = { x: 0, y: 0, source: 'mouse', visible: false, pressed: false, dragging: false, zooming: false, touchPinch: false, strength: 0, over: null, crush: 0, lastInput: performance.now() };   // crush = how far you've squeezed the Sun, 0 to 1
+export const pointer = { x: 0, y: 0, source: 'mouse', touch: false, visible: false, pressed: false, dragging: false, zooming: false, touchPinch: false, strength: 0, over: null, crush: 0, lastInput: performance.now() };   // touch = the 'mouse' is a finger on the screen; crush = how far you've squeezed the Sun, 0 to 1
 const events = new EventTarget();
 export const on = (type, fn) => events.addEventListener(type, e => { if (fn(e.detail) === true) e.preventDefault(); });
 const emit = (type, detail) => !events.dispatchEvent(new CustomEvent(type, { detail, cancelable: true }));   // true if a listener claimed it
@@ -91,7 +92,7 @@ export function release(cancelled = false) {
     if (pointer.dragging) {
         pointer.dragging = false;
         if (!cancelled && !still && !surfaceMode()) { spin.x = clamp(d.vx, -THROW, THROW); spin.y = clamp(d.vy, -THROW, THROW) * 0.6; }   // let go while moving and it keeps turning
-    } else if (pointer.crush > 0) {   // you let the Sun go: that wasn't a tap
+    } else if (pointer.crush > GIVES[0] && d.over?.index === SUN_INDEX) {   // the Sun had begun to give way, and you let it go: that wasn't a tap
     } else if (!cancelled && held < TAP_MS[pointer.source] && d.zoomed < 0.15 && d.over) {
         if (d.over.type === 'ui') d.over.el.click();
         else if (isVisited(d.over.index) && beginDive()) spin.x = spin.y = 0;
@@ -195,7 +196,7 @@ export function initInteraction(element) {
     const handBusy = () => state.hand.tracked;
     window.addEventListener('pointermove', e => {
         if (handBusy()) { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) wake(); return; }
-        overUI = e.target !== canvas && !drag;
+        overUI = e.target !== canvas && !drag; pointer.touch = e.pointerType === 'touch';
         if (touches.has(e.pointerId)) touches.set(e.pointerId, e);
         if (touches.size === 2) {
             const [a, b] = [...touches.values()], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
@@ -205,12 +206,13 @@ export function initInteraction(element) {
     });
     canvas.addEventListener('pointerdown', e => {
         if (handBusy()) return;
-        touches.set(e.pointerId, e); canvas.setPointerCapture(e.pointerId);
+        touches.set(e.pointerId, e); canvas.setPointerCapture(e.pointerId); pointer.touch = e.pointerType === 'touch';
         if (touches.size > 1) { pointer.touchPinch = true; release(true); pinch = 0; return; }
         overUI = false; pointTo(...at(e), 'mouse'); look(); press();
     });
     const up = e => { touches.delete(e.pointerId); pointer.touchPinch = touches.size > 1; pinch = 0; if (!handBusy()) release(e.type === 'pointercancel'); };
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('contextmenu', e => { if (pointer.touch) e.preventDefault(); else if (!handBusy()) release(true); });   // the menu can keep the release to itself, and the Sun would go on being squeezed. With a finger, this is only a long press
     document.documentElement.addEventListener('pointerleave', () => { if (!handBusy()) hidePointer(); });
     canvas.addEventListener('wheel', e => { e.preventDefault(); if (state.started) zoomBy(Math.exp(e.deltaY * (e.ctrlKey ? 0.008 : 0.0012))); }, { passive: false });
     window.addEventListener('keydown', e => {
