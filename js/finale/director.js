@@ -190,7 +190,7 @@ export function playFinale(dt, time) {
     if (!reducedMotion) film.act.update(t, dt, ctx);
     else {   // still shots: time barely moves, and each one fades in and out
         const shot = QUIET[film.shot]; film.act.update(shot.from === CUES.zoomout.live ? t : mix(shot.from, shot.from + .6, (t - shot.from) / (shot.to - shot.from)), dt * .15, ctx);
-        neutral(); look.black = 1 - smooth(shot.from, shot.from + 1, t) * (1 - smooth(end - 1, end, t)) * (1 - ctx.grasp);
+        neutral(); look.black = 1 - smooth(shot.from, shot.from + 1, t) * (end === Infinity ? 1 : 1 - smooth(end - 1, end, t)) * (1 - ctx.grasp);
     }
     if (film.act.scene === scene) { updateBodies(dt, time, null, false, -1, true); sky.position.copy(camera.position); }
     if (film.name === 'supernova') handOver(t, dt);
@@ -310,6 +310,6 @@ function stamp(a, t, asOpening = false) {
 // Jump to a moment in the film. Used for testing
 export function seek(name, t = 0) {
     if (!film) { squeeze = 0; setCrush(1); neutral(); begin(); }
-    if (film.name !== name) enter(name);
+    if (film.name !== name) enter(name, { shot: Math.max(0, QUIET.findIndex(q => q.act === name)) });
     film.t = t; film.last = false; film.closing = false; ctx.grasp = 0; grade.hold.value = 0;
 }
