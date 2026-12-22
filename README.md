@@ -10,7 +10,7 @@ Crush the Sun in your hand and this film plays, drawn live:
 
 ## 🚀 Features
 
-*   **Crush the Sun**: Pinch the Sun and keep holding. It buckles and gives way in jolts, tearing streams of light off every planet, until it collapses in your hand and a 70-second film plays, drawn live by the graphics card. The Sun explodes and takes Earth, Jupiter and Saturn with it; what is left falls into a black hole, and you go in after it. Then you pull back from the Sun, past the Milky Way and past every galaxy, until the whole universe turns out to be a hand: yours, moving as you move. Close it, and everything begins again. Let go early and the Sun springs back.
+*   **Crush the Sun**: Pinch the Sun and keep holding. It buckles and gives way in jolts, tearing streams of light off every planet, until it collapses in your hand and a half-minute film plays, drawn live by the graphics card. The Sun explodes and takes Earth, Jupiter and Saturn with it; what is left falls into a black hole, and you go in after it. Then you pull back from the Sun, past the Milky Way and past every galaxy, until the whole universe turns out to be a hand: yours, moving as you move. Close it, and everything begins again. Let go early and the Sun springs back.
 *   **Planets Born in Front of You**: Press start and the Sun flares, its dust falls into a spinning disc, and the eight planets form in it one by one, each where it belongs.
 *   **A Score Made Live**: The film's music and sound are made in the browser as it plays, with no recordings, and follow the picture.
 *   **One Simple Control**: Point, pinch to choose, hold and move to look around. Hand, mouse and touch all work the same way.
@@ -152,6 +152,7 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 *   **Change a landing site** (readings, caption, landmarks, how far down you can look) → the `worlds` list near the top of `js/surface.js`; Earth's coast is in `js/surface-earth.js`.
 *   **Change the look of the Sun, planets, halos or film grade** → `js/shaders.js`.
 *   **Change the film's timing or words** → `js/finale/timeline.js`. Picture and sound both read their moments from it, so moving a number moves everything that belongs to it.
+*   **Make the film or the opening longer or shorter** → the `SPEED` table in `js/finale/timeline.js`: how fast time runs at each moment of each act.
 *   **Change how long you have to hold the Sun** → `HOLD_SECONDS` in `js/finale/timeline.js`.
 *   **Change how much the Sun glows** → the `UnrealBloomPass` numbers in `js/scene.js`.
 
@@ -172,7 +173,7 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/surface-detail.js` | Shared noise, rounded stones, pebbles and contact shadows used by the landscapes | rock shapes, ground detail |
 | `js/surface-earth.js` | Earth's coast: golden-hour sky, ocean swells and glitter, surf, grass and clouds (its colour grade is `earthLook` in the film grade in `js/shaders.js`) | how Earth looks when you land |
 | `js/sound.js` | The ambience for space, flights, dives and each world, thunder after lightning, and the mute button | how loud each place is, fades between places |
-| `js/finale/timeline.js` | The film's running order: when everything happens, the dissolves and the captions | timing, wording |
+| `js/finale/timeline.js` | The film's running order: when everything happens, how fast it goes by, the dissolves and the captions | length, timing, wording |
 | `js/finale/director.js` | Notices you squeezing the Sun, then plays the film act by act: the lens, captions, skipping, coming home, and getting the acts ready while nothing is moving | how the squeeze feels, cuts, what Reduce Motion shows |
 | `js/finale/crush.js` | What squeezing the Sun does to the solar system | the streams, the light shafts, how it shrinks |
 | `js/finale/supernova.js` | Act 1: the explosion, Earth breaking up, the giants stripped, the nebula | |

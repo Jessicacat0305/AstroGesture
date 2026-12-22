@@ -21,7 +21,7 @@ import { preloadModel, startHand, stopHand } from './gestures.js';
 import { playFinale, prepareOpening, squeezeSun } from './finale/director.js';
 import { clamp, damp, easeOut, mix, reducedMotion } from './helpers.js';
 
-const FADE_SECONDS = 1.6, LONGEST_WAIT_MS = 6000, IDLE_MS = 8000, TUTORIAL_DELAY_MS = INTRO_SECONDS * 1000 - 900;
+const FADE_SECONDS = 1.6, LONGEST_WAIT_MS = 6000, IDLE_MS = 8000, TUTORIAL_DELAY_MS = INTRO_SECONDS * 900;
 const clock = new THREE.Clock();
 let time = 0, grip = 0;
 

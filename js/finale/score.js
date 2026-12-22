@@ -10,11 +10,11 @@
 
 import { clamp, mix } from '../helpers.js';
 import { bump, ramp, random, smooth } from './kit.js';
-import { CUES, GIVES } from './timeline.js';
+import { CUES, GIVES, howLong, speed } from './timeline.js';
 
 const LEVEL = .4;                     // the whole score, before it is evened out
 const KNEE = .55, CEILING = .82;      // louder than the first bends, and nothing passes the second
-const HALL_SECONDS = .85, TAIL_SECONDS = 5.2;   // the dense part of the hall, and how long it goes on dying away
+const HALL_SECONDS = .85, TAIL_SECONDS = 4;   // the dense part of the hall, and how long it goes on dying away
 const TAIL = [.293, .371, .433, .541];           // seconds: the echoes that carry it on, crossing over so no beat is heard
 const LEAD = .012;                    // seconds. Sounds are placed this far ahead so none begins in the past
 const JUMP = .4, GRACE = .3;          // a bigger step than this is a seek; events this recent are still played after one
@@ -359,9 +359,9 @@ export function createScore({ ctx, out, noise }) {
     function explode(warm) {
         const k = warm ? .62 : 1;
         if (!warm) { burst(1.5, { type: 'highpass', from: 900, to: 300, seconds: .07, attack: .001 }); boom(.8, { from: 210, to: 52, seconds: .4, drop: .12 }); }
-        boom(1.2 * k, { to: warm ? hz('D1') : 28, seconds: warm ? 2 : 2.6 });
-        burst(1.5 * k, { from: warm ? 7000 : 16000, to: warm ? 240 : 130, seconds: warm ? 2.4 : 2.9, attack: warm ? .05 : .002, echo: .5 });
-        crash(.5 * k, warm ? .8 : .6, 0, .6);
+        boom(1.2 * k, { to: warm ? hz('D1') : 28, seconds: warm ? 1.4 : 2 });
+        burst(1.5 * k, { from: warm ? 7000 : 16000, to: warm ? 240 : 130, seconds: warm ? 1.7 : 2.2, attack: warm ? .05 : .002, echo: .5 });
+        crash(.5 * k, warm ? 1 : .75, 0, .6);
     }
     function thump(loud, f = 50) {
         for (const [at, much] of [[0, 1], [.29, .62]]) {
@@ -549,7 +549,7 @@ export function createScore({ ctx, out, noise }) {
         genesis(t, live) {
             if (t < dawn.bang || t >= dawn.end) return;
             const small = live.opening ? OPENING_LEVEL : 1, first = dawn.births[0], last = dawn.births.at(-1);
-            volume = small * (1 - smooth(dawn.settled - .3, dawn.end - .05, t));
+            volume = small * (1 - .7 * smooth(last + .4, dawn.end, t));
             const sun = filterBus('sun'), rise = smooth(dawn.bang, dawn.disc, t), rest = smooth(dawn.disc + .4, first + .4, t);
             aim(sun.level, mix(1.05, .42, rest), .2); aim(sun.tune, glide(glide(260, live.opening ? 3000 : 6500, rise), 1500, rest * (1 - .5 * smooth(first, last, t))), .1);
             sing('dawn', 'organ', DAWN_PAD, t, { to: sun.in, level: .72, rise: .3, fall: 1.4 }); sing('voices', 'choir', DAWN_CHOIR, t, { to: sun.in, level: .8, rise: .35, fall: 1.5 });
@@ -564,7 +564,7 @@ export function createScore({ ctx, out, noise }) {
     function clunk(i) { burst(.4, { from: 2400, to: 300, seconds: .09, echo: .5, pan: i / 3 - 1, out: here().clear }); boom(.13, { from: 95, to: 48, seconds: .3, drop: .1, echo: .5 }); }
     const events = {
         supernova: [
-            [0, () => crash(1.5, 1, nova.silence, .1)], [nova.silence, () => cut(.006)], [nova.bang, () => explode(false)],
+            [0, () => crash(1.5, 1, howLong('supernova', 0, nova.silence), .1)], [nova.silence, () => cut(.006)], [nova.bang, () => explode(false)],
             ...LAMPS.map((_, i) => [lampOut(i), () => clunk(i)]),
             [nova.hit, () => { boom(.85, { from: 72, to: 30, seconds: 1.4 }); burst(1.3, { from: 9000, to: 260, seconds: 1.4, attack: .02 }); crash(.3, .8); }],
             ...[0, .22, .37, .61, .8].map((k, i) => [mix(nova.shatter, nova.giants, k), () => crack([.9, .5, .7, .45, .6][i], [340, 620, 260, 480, 210][i], [0, -.6, .3, .7, -.3][i])]),
@@ -573,23 +573,23 @@ export function createScore({ ctx, out, noise }) {
             ...NEBULA_TUNE.map((n, i) => [NEBULA_TIMES[i], () => ring('bell', n, .26, [-.4, .3, -.1, .4, 0][i], { echo: .9 })]),
         ],
         blackhole: [
-            [hole.ignite, () => boom(.3, { from: 60, to: hz('D1'), seconds: 2.2, echo: .5 })],
-            [hole.hero, () => { boom(.6, { from: 70, to: hz('Bb0'), seconds: 3 }); crash(.16, .5, 0, .8); }],
-            [hole.cross, () => boom(.35, { from: 74, to: hz('D1'), seconds: 2 })],
+            [hole.ignite, () => boom(.3, { from: 60, to: hz('D1'), seconds: 1.2, echo: .5 })],
+            [hole.hero, () => { boom(.6, { from: 70, to: hz('Bb0'), seconds: 1.8 }); crash(.16, .5, 0, .8); }],
+            [hole.cross, () => boom(.35, { from: 74, to: hz('D1'), seconds: 1.3 })],
             [hole.close, () => cut(.02)],
         ],
         inside: [
             [deep.open, () => { boom(.5, { from: 80, to: hz('D1'), seconds: 1.1 }); crash(.3, 1.1); burst(.8, { from: 12000, to: 700, seconds: .9, attack: .01 }); }],
             ...torrent(),
-            [deep.worlds, () => { boom(.6, { from: 80, to: hz('Bb0'), seconds: 2.6, echo: .5 }); crash(.3, .55, 0, .9); }],
+            [deep.worlds, () => { boom(.6, { from: 80, to: hz('Bb0'), seconds: 1.7, echo: .5 }); crash(.3, .55, 0, .9); }],
             ...['D4', 'A4', 'G4', 'D5', 'E5'].map((n, i) => [WORLD_TIMES[i], () => { ring('bell', hz(n) / 4, .4, 0, { echo: .6, seconds: 5 }); ring('bell', hz(n) * 2, .22, i % 2 ? .5 : -.5, { echo: .8 }); }]),
-            [WORLD_TIMES[4], () => crash(.6, 1, deep.end - WORLD_TIMES[4])],
+            [WORLD_TIMES[4], () => crash(.6, 1, howLong('inside', WORLD_TIMES[4], deep.end))],
         ],
         zoomout: [
             [0, () => cut(.7)],   // the white shrinks away, and leaves one note
-            ...[far.planets, far.stars, far.galaxy, far.galaxies, far.web].map((at, i) => [at, () => boom(.11 + .015 * i, { from: 66, to: hz('D1'), seconds: 1.6, echo: .6 })]),
+            ...[far.planets, far.stars, far.galaxy, far.galaxies, far.web].map((at, i) => [at, () => boom(.11 + .015 * i, { from: 66, to: hz('D1'), seconds: .9, echo: .6 })]),
             ...HOME_TUNE.map((n, i) => [HOME_TIMES[i], () => ring('bell', n, i === 4 ? .34 : .24, [-.3, .3, -.2, .2, 0][i], { echo: .8 })]),
-            [far.hand, () => { boom(.4, { from: 72, to: hz('D1'), seconds: 2.4, echo: .5 }); ring('bronze', 'D2', .5, 0, { echo: .6, seconds: 6 }); }],
+            [far.hand, () => { boom(.4, { from: 72, to: hz('D1'), seconds: 1.8, echo: .5 }); ring('bronze', 'D2', .5, 0, { echo: .6, seconds: 6 }); }],
         ],
         genesis: [
             [0, () => cut(.008)], [dawn.bang, () => explode(true)],
@@ -598,7 +598,7 @@ export function createScore({ ctx, out, noise }) {
                 ring(kind, note, loud, side, { echo: .55 }); if (also) ring('bell', also, loud * .4, side, { echo: .6 });
                 if (i === 5) for (let j = 0; j < 11; j++) rings.push([at + .08 + j * .075, j]);
             }]),
-            [dawn.end, () => cut(.02, false)],
+            [dawn.end, () => cut(1.4, false)],   // the picture is home, and the last chord dies away over it
         ],
     };
     // The motif as a flood, faster and faster, moving to a new root with each world
@@ -607,7 +607,7 @@ export function createScore({ ctx, out, noise }) {
         while (t < deep.worlds) {
             const k = ramp(deep.open, deep.worlds, t), up = [0, 12, 24, 12][Math.floor(i / 5) % 4] + TUNNEL_ROOTS[Math.min(3, Math.floor(k * 4))], f = hz('D4') * 2 ** ((steps[i % 5] + up) / 12), side = Math.sin(i * mix(.35, .9, k)), loud = (i % 5 ? .24 : .34) * (f > 1500 ? .6 : 1);
             list.push([t, () => ring(i % 5 ? 'ping' : 'bell', f, loud, side, { to: echoes().in, echo: 0, seconds: .45 })]);
-            t += 1 / mix(7, 18, k); i++;
+            t += speed('inside', t) / mix(8, 20, k); i++;
         }
         return list;
     }

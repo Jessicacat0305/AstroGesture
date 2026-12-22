@@ -1,5 +1,6 @@
 // timeline.js — the film's running order. Picture and sound both read their moments from here,
-// so changing a number moves everything that belongs to it. Times are seconds from the start of an act.
+// so changing a number moves everything that belongs to it. Times are seconds from the start of an act,
+// on a clock that SPEED below runs faster than a real one. To make the film longer or shorter, change that.
 //
 // The film: hold the Sun until it gives way. It explodes and takes the planets with it, falls into a
 // black hole, and you go in after it. Coming out the other side you pull back from the Sun, past the
@@ -35,8 +36,8 @@ export const CUES = {
     inside: {
         open: 0.5,         // a point of light bursts into a tunnel
         worlds: 4.8,       // the tunnel opens into worlds within worlds
-        white: 9.8,        // light ahead, growing
-        end: 11.0,         // white
+        white: 7.9,        // light ahead, growing
+        end: 8.9,          // white
     },
     zoomout: {
         sun: 0.6,          // the white shrinks to the Sun's glare
@@ -47,8 +48,8 @@ export const CUES = {
         web: 8.8,          // strung along the cosmic web
         hand: 10.8,        // the web is a hand
         live: 12.2,        // and it moves when you do
-        wait: 10,          // seconds it waits for you to close it before it closes by itself
-        grasp: 1.5,        // seconds it takes to close and fall into a point
+        wait: 5,           // seconds it waits for you to close it before it closes by itself
+        grasp: 1.1,        // seconds it takes to close and fall into a point
     },
     genesis: {
         bang: 0.5,
@@ -60,15 +61,39 @@ export const CUES = {
 };
 export const ORDER = ['supernova', 'blackhole', 'inside', 'zoomout', 'genesis'];
 
+// How fast each act's clock runs, as [moment, times real speed], easing from each to the next: quick on the way to
+// something, slower once it's there. The film takes about half a minute and the app's opening, which is genesis, about 4 seconds
+const { supernova: nova, blackhole: hole, inside: deep, zoomout: far, genesis: dawn } = CUES;
+const SPEED = {
+    supernova: [[0, 1.4], [nova.bang, 1.4], [nova.earth, 1.6], [nova.hit, 1.8], [nova.shatter, 1.5], [nova.giants - .4, 1.5], [nova.nebula, 2]],
+    blackhole: [[0, 4.4], [hole.ignite, 2.8], [hole.hero, 1.7], [hole.cross - 1, 1.7], [hole.plunge, 2.5], [hole.close, 2.8]],
+    inside: [[0, 2], [deep.open, 2.7], [deep.worlds, 2.2], [deep.worlds + 1, 1.6], [deep.white, 1.7]],
+    zoomout: [[0, 1.8], [far.stars, 2.5], [far.galaxy, 1.9], [far.galaxies, 2], [far.hand, 1.7], [far.live, 1]],   // from here on it's your hand, in your time
+    genesis: [[0, 1.4], [dawn.bang, 1.5], [dawn.disc, 2.2], [dawn.settled, 2]],
+};
+export function speed(act, t) {
+    const points = SPEED[act], i = points.findIndex(([at]) => at > t);
+    if (i < 1) return points.at(i)[1];
+    const [a, from] = points[i - 1], [b, to] = points[i];
+    return from + (to - from) * (t - a) / (b - a);
+}
+// Real seconds between two moments of an act
+export function howLong(act, from, to) {
+    const steps = 200, step = (to - from) / steps; let sum = 0;
+    for (let i = 0; i < steps; i++) sum += step / speed(act, from + (i + .5) * step);
+    return sum;
+}
+
 // How each act begins: seconds the last frame of the one before takes to dissolve away. 0 is a straight cut
 export const DISSOLVE = { supernova: 0, blackhole: .5, inside: 0, zoomout: 0, genesis: .35 };
 
-// Words, low in the frame. `mouse` replaces `text` when there's no hand on camera
+// Words, low in the frame. `mouse` replaces `note` when there's no hand on camera.
+// The clock runs fast, so these are only up for a second or two: five words at most
 export const CAPTIONS = [
-    { act: 'supernova', from: 9.9, to: 12.6, text: 'A star needs eight times the Sun’s mass to die like this. Or one hand.' },
-    { act: 'blackhole', from: 5.4, to: 8.4, text: 'The arch is the back of the ring. Its light bends over the top to reach you.' },
-    { act: 'inside', from: 1.0, to: 3.4, text: 'Nobody knows what’s in here.' },
-    { act: 'zoomout', from: 4.9, to: 7.3, text: 'The Milky Way. At least 100 billion suns.' },
-    { act: 'zoomout', from: 8.7, to: 11.0, text: 'Every speck is a galaxy.' },
-    { act: 'zoomout', from: 12.2, to: 99, text: 'Hold the universe in your hand.', note: 'Close it to begin again', mouse: 'Click to begin again' },
+    { act: 'supernova', from: 9.4, to: 12.4, text: 'You did that.' },
+    { act: 'blackhole', from: 5.0, to: 8.4, text: 'Even light falls in.' },
+    { act: 'inside', from: .8, to: 5.1, text: 'Nobody knows what’s in here.' },
+    { act: 'zoomout', from: 4.5, to: 7.5, text: 'Over 100 billion suns.' },
+    { act: 'zoomout', from: 8.2, to: 10.9, text: 'Every speck is a galaxy.' },
+    { act: 'zoomout', from: 11.5, to: 99, text: 'Hold the universe in your hand.', note: 'Close it to begin again', mouse: 'Click to begin again' },
 ];

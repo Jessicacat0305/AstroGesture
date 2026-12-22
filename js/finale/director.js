@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { BASE_FOV, BLOOM, bloom, camera, composer, grade, holdPass, renderer, renderPass, scene } from '../scene.js';
 import { state, HOME } from '../state.js';
-import { shared, sky, updateBodies } from '../bodies.js';
+import { planets, shared, sky, updateBodies } from '../bodies.js';
 import { homeShot, isFlying } from '../camera.js';
 import { holdingSun, on, pointer, release } from '../interaction.js';
 import { goBack, onUI, updateUI } from '../ui.js';
@@ -17,7 +17,7 @@ import { soundOutput } from '../sound.js';
 import { clamp, damp, mix, reducedMotion } from '../helpers.js';
 import { setCrush, setPull, shiver } from './crush.js';
 import { bump, quality, random, smooth, stages } from './kit.js';
-import { CAPTIONS, CUES, DISSOLVE, GIVES, HOLD_DELAY, HOLD_SECONDS, LET_GO_SECONDS, ORDER } from './timeline.js';
+import { CAPTIONS, CUES, DISSOLVE, GIVES, HOLD_DELAY, HOLD_SECONDS, LET_GO_SECONDS, ORDER, speed } from './timeline.js';
 import { createSupernova, groundwork as earthInPieces } from './supernova.js';
 import { createBlackhole } from './blackhole.js';
 import { createInside } from './inside.js';
@@ -27,7 +27,7 @@ import { createScore } from './score.js';
 
 const MAKE = { supernova: createSupernova, blackhole: createBlackhole, inside: createInside, zoomout: createZoomout, genesis: createGenesis };
 // With Reduce Motion on, the film leaves out the explosion, the fall and the tunnel, and fades between still shots
-const QUIET = [{ act: 'blackhole', from: CUES.blackhole.hero, to: CUES.blackhole.hero + 4 }, { act: 'zoomout', from: CUES.zoomout.live, to: Infinity }];
+const QUIET = [{ act: 'blackhole', from: CUES.blackhole.hero, to: CUES.blackhole.cross }, { act: 'zoomout', from: CUES.zoomout.live, to: Infinity }];
 const SKIP_SECONDS = 0.35, RETURN_SECONDS = 0.9, IDLE_SECONDS = 1.5;
 const acts = {};
 const act = name => acts[name] ??= MAKE[name]();
@@ -112,7 +112,7 @@ function words(t) {
         shown = c;
         if (c) { caption.firstElementChild.textContent = c.text; caption.lastElementChild.textContent = ctx.hand.live ? c.note ?? '' : c.mouse ?? c.note ?? ''; }
     }
-    const fade = c ? Math.min(1.2, (c.to - c.from) * .22) : 1;   // the shorter the words are up, the quicker they come and go
+    const fade = c ? Math.min(.8, (c.to - c.from) * .22) : 1;   // the shorter the words are up, the quicker they come and go
     caption.style.opacity = c ? (bump(c.from, c.from + fade, c.to - fade, c.to, t) * (1 - smooth(0, .25, ctx.grasp)) * (1 - look.black)).toFixed(3) : 0;
     // How to get out: at the start, and whenever you move the mouse or touch the screen. You can press it too: a phone has no Esc
     const how = pointer.source === 'hand' ? 'Tap thumb to middle finger to skip' : pointer.touch ? 'Tap here to skip' : 'Esc to skip'; if (skipHint.textContent !== how) skipHint.textContent = how;
@@ -166,7 +166,7 @@ function orStop(work) { try { return work(); } catch (err) { console.error('The 
 // While you're holding the universe, "back" lets go of it, which starts the last act; anywhere else it leaves the film
 onUI('skip', () => {
     if (!film || film.leaving) return;
-    if (film.name === 'zoomout' && film.t > CUES.zoomout.live + .5 && !film.closing) film.closing = true;
+    if (film.name === 'zoomout' && film.t > CUES.zoomout.live && !film.closing) film.closing = true;
     else film.leaving = 1e-6;
 });
 on('miss', () => { if (film) film.clicked = true; });   // a click can begin and end between two frames
@@ -178,9 +178,8 @@ function waitForHand(dt) {
     if (film.name !== 'zoomout') return false;
     film.open ||= film.t > hand && ctx.hand.grip < .4;   // a hand that has been closed since the Sun has to open first, or you'd never see it
     if (film.t < live) return false;
-    const ready = film.open && film.t > live + .8;
-    film.held = ready && ctx.hand.grip > .6 ? (film.held ?? 0) + dt : 0;
-    if (film.held > .12 || ready && clicked || film.t > live + wait) film.closing = true;
+    film.held = film.open && ctx.hand.grip > .6 ? (film.held ?? 0) + dt : 0;
+    if (film.held > .25 || film.open && clicked || film.t > live + wait) film.closing = true;   // held, so wiggling your fingers doesn't end it
     if (film.closing) ctx.grasp = Math.min(1, ctx.grasp + dt / grasp);
     return ctx.grasp >= 1;
 }
@@ -195,7 +194,7 @@ function play(dt, time) {
     }
     neutral(); readHand(dt); keepPace(dt);
     const closed = waitForHand(dt), end = reducedMotion ? QUIET[film.shot].to : lengthOf(film.name);
-    const t = film.t = Math.min(film.t + dt, end); film.total += dt;
+    const t = film.t = Math.min(film.t + dt * (reducedMotion ? 1 : speed(film.name, film.t)), end); film.total += dt;
     const own = film.act.camera; own.aspect = innerWidth / innerHeight;
     if (!reducedMotion) film.act.update(t, dt, ctx);
     else {   // still shots: time barely moves, and each one fades in and out
@@ -261,13 +260,17 @@ export async function prepareOpening(loaded) {
         const a = act('genesis'); ctx.opening = true; opening = { t: CUES.genesis.bang, going: false }; a.enter(ctx);
         waiting.splice(waiting.indexOf('genesis'), 1);
         await Promise.all([loaded, shaders(a, true)]);
-        if (!state.started) for (const t of [.6, 1.4, 2.6, 4, 5.6, 7, 8.6]) stamp(a, t, true);
+        if (!state.started) {
+            for (const t of [.6, 1.4, 2.6, 4, 5.6, 7, 8.6]) stamp(a, t, true);
+            // Each planet's pictures are big enough to hold up the frame it first appears in
+            for (const { uniforms } of planets) for (const { value } of Object.values(uniforms)) if (value?.isTexture) renderer.initTexture(value);
+        }
     } catch (err) { console.error('The app starts without its opening.', err); endOpening(); }
     return loaded;
 }
 function playOpening(dt) {
     if (state.started) opening.going = true;
-    if (opening.going) opening.t += dt * (state.isSelectionMode ? 5 : 1);   // you've already chosen somewhere to go: hurry up
+    if (opening.going) opening.t += dt * (state.isSelectionMode ? 5 : speed('genesis', opening.t));   // you've already chosen somewhere to go: hurry up
     ctx.opening = true; acts.genesis.update(Math.min(opening.t, CUES.genesis.end), dt, ctx);
     if (opening.going) listen().play('genesis', opening.t, ctx);
     if (opening.t >= CUES.genesis.end) endOpening();
@@ -287,7 +290,7 @@ const TITLE_SECONDS = 2.2;   // how long the title has to itself first
 const PHONE = matchMedia('(pointer: coarse)').matches;   // short of memory, so nothing is built until you squeeze the Sun
 const breath = (ms = 90) => new Promise(done => setTimeout(done, ms));
 let resting = 0, busy = false;
-const still = () => !isFlying() && !surfaceMode() && !state.isSelectionMode && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_SECONDS * 1000;
+const still = () => !opening?.going && !isFlying() && !surfaceMode() && !state.isSelectionMode && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_SECONDS * 1000;
 function rehearse(dt) {
     resting = !state.started || still() ? resting + dt : 0;
     if (busy || !waiting.length || !film && !squeeze && (PHONE || resting < (state.started ? .4 : TITLE_SECONDS))) return;
