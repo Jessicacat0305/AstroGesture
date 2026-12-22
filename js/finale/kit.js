@@ -92,15 +92,15 @@ const LAPTOP = 1512 * 982 * 1.75 ** 2;
 export const stages = [];   // every one made so far, so the director can have its shader prepared ahead of time
 const CORNERS = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, 3, 0, -1, -1, 0, 3, -1, 0], 3));
 const FLAT = `varying vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,1.,1.); }`;
-export function screen({ fragment, uniforms = {}, scale = 1, defines = {} }) {
+export function screen({ fragment, uniforms = {}, scale = 1, defines = {}, trails = false }) {
     const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false });
-    const own = { resolution: { value: new THREE.Vector2(4, 4) }, eye: { value: new THREE.Vector3() }, turn: { value: new THREE.Matrix3() }, lens: { value: new THREE.Vector2() } };
+    const own = { resolution: { value: new THREE.Vector2(4, 4) }, eye: { value: new THREE.Vector3() }, turn: { value: new THREE.Matrix3() }, lens: { value: new THREE.Vector2() }, fresh: { value: 1 } };
     const material = new THREE.ShaderMaterial({
-        uniforms: { ...own, ...uniforms }, defines, depthTest: false, depthWrite: false, vertexShader: FLAT,
-        fragmentShader: `uniform vec2 resolution, lens; uniform vec3 eye; uniform mat3 turn; varying vec2 vUv;
+        uniforms: { ...own, ...uniforms }, defines, transparent: trails, depthTest: false, depthWrite: false, vertexShader: FLAT,
+        fragmentShader: `uniform vec2 resolution, lens; uniform float fresh; uniform vec3 eye; uniform mat3 turn; varying vec2 vUv;
             float dither(){ return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); }   // hides banding and step edges
             ${fragment}
-            void main(){ vec2 p=vUv*2.-1.; gl_FragColor=vec4(max(picture(eye,normalize(turn*vec3(p*lens,-1.)),vUv),0.),1.); }`,
+            void main(){ vec2 p=vUv*2.-1.; gl_FragColor=vec4(max(picture(eye,normalize(turn*vec3(p*lens,-1.)),vUv),0.),fresh); }`,
     });
     const quad = new THREE.Mesh(CORNERS, material); quad.frustumCulled = false;
     const stage = new THREE.Scene(); stage.add(quad);
@@ -122,15 +122,17 @@ export function screen({ fragment, uniforms = {}, scale = 1, defines = {} }) {
     return {
         mesh, material, uniforms: material.uniforms, stage, flat, target, scale,
         gain: mesh.material.uniforms.gain,   // brightness of the finished picture, for fades
+        trail: 0,   // with `trails`: how much of the last picture shows through the new one, as on film. What rushes past then streaks instead of flickering
         draw(camera) {
             renderer.getDrawingBufferSize(buffer);
             const k = Math.min(1, this.scale * quality.scale * Math.sqrt(LAPTOP / (buffer.x * buffer.y))), w = Math.max(4, Math.round(buffer.x * k)), h = Math.max(4, Math.round(buffer.y * k));
-            if (target.width !== w || target.height !== h) { target.setSize(w, h); own.resolution.value.set(w, h); }
+            own.fresh.value = 1 - this.trail;
+            if (target.width !== w || target.height !== h) { target.setSize(w, h); own.resolution.value.set(w, h); own.fresh.value = 1; }   // a new size starts out black
             camera.updateMatrixWorld();
             const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); own.lens.value.set(half * camera.aspect, half);
             own.eye.value.setFromMatrixPosition(camera.matrixWorld); own.turn.value.setFromMatrix4(camera.matrixWorld);
-            const was = renderer.getRenderTarget();
-            renderer.setRenderTarget(target); renderer.render(stage, flat); renderer.setRenderTarget(was);
+            const was = renderer.getRenderTarget(), clears = renderer.autoClear; renderer.autoClear = !trails;
+            renderer.setRenderTarget(target); renderer.render(stage, flat); renderer.setRenderTarget(was); renderer.autoClear = clears;
         },
         dispose() { target.dispose(); material.dispose(); mesh.material.dispose(); },
     };

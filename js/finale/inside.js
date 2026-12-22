@@ -14,8 +14,10 @@ import { ramp, screen, smooth, smoother } from './kit.js';
 
 const SCALE = 0.5;                     // resolution of the picture compared with the screen
 const FOCUS = new THREE.Vector3(0, Math.SQRT1_2, Math.SQRT1_2 - 1);   // the packing repeats around this point, 5.8 times smaller each turn
-const TUNNEL_SQUEEZE = 0.075;           // how flat the space is along the tunnel: smaller draws longer streaks
-const TUNNEL_START = -13, TUNNEL_Y = -2;   // the tunnel runs along a line that never meets a sphere, and comes out where the dive begins
+const TUNNEL_SQUEEZE = 0.12;            // how flat the space is along the tunnel: smaller draws longer streaks
+const TUNNEL = new THREE.Vector3(.16, -2.16, -7.3), TUNNEL_END = -1.2;   // it runs along a line that never meets a sphere, and comes out where the dive begins, with no world in the way.
+                                       // Any faster and every frame is another picture, which flickers
+const TRAIL = 0.028;                   // seconds that what rushes past goes on showing, as on film
 const REPEAT = new THREE.Vector3(0, Math.SQRT2 / 4, Math.SQRT2 / 4);   // the bend that makes every turn a true copy of the last
 const TURN = 3 + 2 * Math.SQRT2;        // and how much smaller each copy is
 const GATE = 1, GATE_AT = 2.5;          // Earth and Jupiter stand either side this many seconds after 'worlds', seen from this far
@@ -174,7 +176,7 @@ export function createInside() {
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.01, 100);
     const color = v => `vec3(${v.r.toFixed(4)},${v.g.toFixed(4)},${v.b.toFixed(4)})`;
     const maps = Object.fromEntries(planets.map((p, i) => ['map' + i, p.uniforms.map]));
-    const view = screen({ scale: SCALE, fragment: FRAGMENT.replaceAll('LIGHTCOLOR', color(LIGHT)), uniforms: {
+    const view = screen({ trails: true, scale: SCALE, fragment: FRAGMENT.replaceAll('LIGHTCOLOR', color(LIGHT)), uniforms: {
         ...maps, night: planets[2].uniforms.night, focus: { value: FOCUS },
         bend: { value: new THREE.Vector3() }, light: { value: new THREE.Vector3() }, farW: { value: new THREE.Vector3() }, farM: { value: 1 },
         reign: { value: new THREE.Vector4() },
@@ -195,8 +197,8 @@ export function createInside() {
             const whole = Math.max(Math.floor(turns), 0), part = turns - whole;   // every turn is the same place, so we only ever need to draw the first
             const r = GATE_AT * Math.pow(TURN, -part);
             at.copy(REPEAT).multiplyScalar(-2 * r / (1 + r / 2)).add(FOCUS);
-            x.set(.16, TUNNEL_Y - .1, mix(-1.8, TUNNEL_START, Math.pow(left, 1.6) * (1.6 - .6 * left)));
-            at.lerpVectors(x, at, smoother(C.worlds - 2.6, C.worlds + 1.7, t));
+            x.copy(TUNNEL).setZ(mix(TUNNEL_END, TUNNEL.z, Math.pow(left, 1.6) * (1.6 - .6 * left)));
+            at.lerpVectors(x, at, smoother(C.worlds - 2.33, C.worlds + 1.5, t));
             b.copy(REPEAT).multiplyScalar(mix(.01, 1, smooth(C.worlds - 2.2, C.worlds + 2, t))); u.bend.value.copy(b);
             const bb = b.lengthSq(); u.farW.value.copy(FOCUS).addScaledVector(b, -1 / bb); u.farM.value = 1 / bb;
             at.sub(FOCUS); const xx = at.lengthSq(), under = 1 + 2 * b.dot(at) + bb * xx; at.addScaledVector(b, xx).divideScalar(under).add(FOCUS);
@@ -212,9 +214,10 @@ export function createInside() {
             u.squeeze.value = Math.pow(TUNNEL_SQUEEZE, 1 - open); u.curve.value = .012 * (1 - open) * Math.sin(t * 1.3); u.twist.value = .10 * (1 - open);
             u.rho.value = mix(.78, .68, open); u.smallest.value = mix(.045, dist * (.055 + .05 * (1 - smooth(C.worlds, C.worlds + 1, t))), open); u.open.value = open; u.time.value = t;
             u.power.value = 2.4; u.glow.value = mix(.004, .0014, open) * smooth(.08, C.open - .05, t); u.white.value = smooth(C.white, C.end, t) + .05 * burst; u.emit.value = 1.5;
-            u.reign.value.set(-10.4, -8, -5.4, t < C.worlds + .4 ? -2.2 : -1e3);   // the tunnel's worlds are behind us by then, and the repeat takes over
+            u.reign.value.set(-5.9, -4.6, -3.2, t < C.worlds + .4 ? -1.4 : -1e3);   // the tunnel's worlds are behind us by then, and the repeat takes over
             u.bore.value = .3 * (1 - open);
             u.front.value = 60 * Math.pow(1 - ramp(C.open, C.open + .6, t), 3);   // the light rushes out along the walls to meet us
+            view.trail = t < C.open ? 0 : Math.exp(-dt / TRAIL) * (1 - smooth(.3, 1, open));   // the worlds themselves are sharp
             view.draw(camera);
             ctx.look.flare.set(.5, .5, burst * 1.2);
             ctx.look.warp = .4 * smooth(C.open, C.open + 1, t) * (1 - open) + .5 * smooth(C.white, C.end, t);
