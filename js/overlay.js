@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { camera } from './scene.js';
 import { state } from './state.js';
-import { worlds } from './bodies.js';
+import { SUN_INDEX, worlds } from './bodies.js';
 import { pointer } from './interaction.js';
 import { isFlying, behindSun } from './camera.js';
 import { onUI } from './ui.js';
@@ -44,7 +44,8 @@ export function updateOverlay(dt, view) {
         if (show) taken.push(box);
         t.a = damp(t.a, show ? (i === over ? 1 : 0.58) : 0, show ? 7 : 14, dt);
         t.el.style.opacity = t.a.toFixed(3);
-        const help = i === over && visits < 4 ? (pointer.source === 'hand' ? 'Pinch to visit' : 'Click to visit') : '';   // until you've got the hang of it
+        const visit = visits < 4 ? (pointer.source === 'hand' ? 'Pinch to visit' : 'Click to visit') : '';   // until you've got the hang of it
+        const help = i !== over ? '' : i === SUN_INDEX ? [visit, 'hold to crush'].filter(Boolean).join(', ').replace(/^h/, 'H') : visit;
         if (t.help !== help) { t.help = help; t.el.lastChild.textContent = help; }
         if (t.a > 0.004) t.el.style.transform = `translate(${p.x.toFixed(1)}px,${y.toFixed(1)}px) translateX(-50%)`;
     });

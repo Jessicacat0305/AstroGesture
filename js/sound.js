@@ -1,6 +1,7 @@
 // sound.js — quiet procedural ambience, driven by the same cues as the picture.
 import { grade } from './scene.js';
 import { readSurfaceSound } from './surface.js';
+import { state } from './state.js';
 
 const SETTINGS_KEY = 'astrogesture-sound';
 const FADE_PLACE = .40, FOLLOW_CUE = .055, FADE_MUTE = .30; // seconds
@@ -105,7 +106,7 @@ function createSound(ctx) {
     const whistle = filter(ctx, noise, 'bandpass', 590, 3.1);
     const travel = filter(ctx, noise, 'bandpass', 820, .65);
     const thunderBus = ctx.createGain(), thunder = voice(ctx, thunderBus, bus);
-    return { ctx, master: master.gain, buffer, drone, thunderBus, thunder,
+    return { ctx, master: master.gain, output: master, buffer, drone, thunderBus, thunder,
         low: voice(ctx, low, bus), lowHz: { param: low.frequency, last: 110 },
         air: voice(ctx, air, bus), grain: voice(ctx, grain, bus),
         whistle: voice(ctx, whistle, bus), whistleHz: { param: whistle.frequency, last: 590 },
@@ -141,6 +142,9 @@ export function startSound() {
     audio = createSound(new Context());
     updatePlayback();
 }
+
+// Where the film's score plays: through the same volume, mute button and all. Null until there is sound
+export const soundOutput = () => audio && { ctx: audio.ctx, out: audio.output, noise: audio.buffer };
 
 export function toggleSound() {
     muted = !muted;
@@ -202,9 +206,10 @@ export function updateSound(dt) {
     const warp = mode ? 0 : grade.warp.value;
     const slow = Math.sin(now * .61) * .65 + Math.sin(now * 1.37) * .35;
     const space = 1 - smooth(0, .68, progress);
-    aim(audio.drone, SPACE_LEVEL * space * (.88 + .12 * Math.sin(now * .16)), now,
+    const quiet = state.film ? 0 : 1;   // the film has its own score
+    aim(audio.drone, quiet * SPACE_LEVEL * space * (.88 + .12 * Math.sin(now * .16)), now,
         kind === MERCURY ? FOLLOW_CUE : FADE_PLACE);
-    aim(audio.travel, FLIGHT_LEVEL * warp + PASSAGE_LEVEL * rush, now, FOLLOW_CUE);
+    aim(audio.travel, quiet * (FLIGHT_LEVEL * warp + PASSAGE_LEVEL * rush), now, FOLLOW_CUE);
     aim(audio.travelHz, 700 + 850 * warp + 370 * rush, now, FOLLOW_CUE);
     aim(audio.thunder, storm ? 1 : 0, now);
 

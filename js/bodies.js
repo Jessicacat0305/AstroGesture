@@ -18,6 +18,8 @@ export const shared = {
     hand: { value: new THREE.Vector3(0, 1e6, 0) },   // the hand's position in space
     handI: { value: 0 },                              // how bright its light is
     rockDim: { value: 1 },                            // the belt steps back while a planet is selected, so it doesn't fight the text
+    crush: { value: 0 },                              // how hard the Sun is being squeezed: 0 = not at all, 1 = as far as a hold can, 2 = gone (js/finale/crush.js)
+    boil: { value: 0 },                               // the Sun's own clock, which runs faster while it's squeezed
     handR: { value: 200 },                            // how far that light reaches
 };
 export const solarSystem = new THREE.Group();
@@ -36,7 +38,7 @@ sunMesh.userData = { name: 'Sun', the: 'the Sun', size: 100, star: true, type: '
     desc: 'A star. It holds 99.8% of everything in the solar system.',
     labels: { dist: 'From Earth', day: 'One turn', year: 'Once round the galaxy', temp: 'At the surface' } };
 solarSystem.add(sunMesh);
-const corona = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.ShaderMaterial({ ...additive, uniforms: shared, vertexShader: VERT, fragmentShader: CORONA }));
+export const corona = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.ShaderMaterial({ ...additive, uniforms: shared, vertexShader: VERT, fragmentShader: CORONA }));
 solarSystem.add(corona);
 
 // --- The planets ---
@@ -80,6 +82,7 @@ export const planets = planetData.map((data, i) => {
         flow: { value: data.flow || 0 },            // drifting cloud bands (gas giants)
         earth: { value: data.dayNight ? 1 : 0 },    // city lights, clouds and ocean glint
         atm: { value: data.glow ? 1 : 0 }, glow: { value: new THREE.Color(data.glow || 0) },
+        molten: { value: 0 },                       // 0 = as it is now, 1 = liquid lava, for when it is born
         hasRing: { value: data.ringTex ? 1 : 0 }, ringIn: { value: data.size * RING_INNER }, ringOut: { value: data.size * RING_OUTER },
         ringN: { value: new THREE.Vector3(0, 1, 0) }, center: { value: new THREE.Vector3() } };
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(data.size, 96, 64), new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: PLANET }));
@@ -100,7 +103,7 @@ export const planets = planetData.map((data, i) => {
     let moonOrbit = null;
     if (data.moon) {   // Earth's Moon, orbiting in the planet's tilted plane
         moonOrbit = new THREE.Object3D(); tilt.add(moonOrbit);
-        const moon = new THREE.Mesh(new THREE.SphereGeometry(data.size * 0.27, 48, 32), new THREE.ShaderMaterial({ uniforms: { ...uniforms, map: { value: loadColor('./textures/moon.jpg') }, earth: { value: 0 }, atm: { value: 0 } }, vertexShader: VERT, fragmentShader: PLANET }));
+        const moon = new THREE.Mesh(new THREE.SphereGeometry(data.size * 0.27, 48, 32), new THREE.ShaderMaterial({ uniforms: { ...uniforms, map: { value: loadColor('./textures/moon.jpg') }, earth: { value: 0 }, atm: { value: 0 }, molten: { value: 0 } }, vertexShader: VERT, fragmentShader: PLANET }));
         moon.position.x = data.size * 2.8; moonOrbit.add(moon);
     }
 
@@ -123,7 +126,7 @@ export const SUN_INDEX = worlds.length - 1;
 
 // --- Asteroid belt between Mars (850) and Jupiter (1200) ---
 const beltCount = 7000, rockGeo = new THREE.IcosahedronGeometry(1, 0);
-const belt = new THREE.InstancedMesh(rockGeo, new THREE.ShaderMaterial({ uniforms: shared, vertexShader: ROCK_V, fragmentShader: ROCK_F }), beltCount);
+export const belt = new THREE.InstancedMesh(rockGeo, new THREE.ShaderMaterial({ uniforms: shared, vertexShader: ROCK_V, fragmentShader: ROCK_F }), beltCount);
 {
     // Bell-curve radius: densest in the middle with soft, faded edges so it reads as a field, not a hard ring
     const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
@@ -140,7 +143,8 @@ const belt = new THREE.InstancedMesh(rockGeo, new THREE.ShaderMaterial({ uniform
 }
 
 // --- Comet on an inclined orbit, with a fading tail ---
-const cometOrbit = new THREE.Object3D(), COMET_DIST = 2900;
+export const cometOrbit = new THREE.Object3D();
+const COMET_DIST = 2900;
 cometOrbit.rotation.z = 0.5; cometOrbit.rotation.x = 0.25;
 solarSystem.add(cometOrbit);
 {
@@ -165,10 +169,11 @@ solarSystem.add(cometOrbit);
 const q = new THREE.Quaternion(), moonDir = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 let pace = 1;   // orbits slow almost to a stop while a planet is selected, or while your hand is on one, so it holds still to be picked
 // aimed = the planet you're pointing at, or -1. Its whole orbit shows; so do all of them when you zoom right out. O hides every line
-export function updateBodies(dt, time, selected, waiting, aimed = -1) {
-    shared.time.value = time;
+// film = the film is playing: orbits stand still and it looks after the orbit lines itself
+export function updateBodies(dt, time, selected, waiting, aimed = -1, film = false) {
+    shared.time.value = time; shared.boil.value += dt * (1 + 9 * clamp(shared.crush.value));
     shared.rockDim.value = damp(shared.rockDim.value, selected ? 0.3 : 1, 2, dt);
-    pace = damp(pace, selected ? 0.02 : waiting ? 0.06 : 1, waiting ? 5 : 2, dt);
+    pace = film ? 0 : damp(pace, selected ? 0.02 : waiting ? 0.06 : 1, waiting ? 5 : 2, dt);
     planets.forEach(p => {
         p.M = (p.M + p.speed * dt * ORBIT_SPEED * pace) % (Math.PI * 2); onOrbit(p.orbit, p.M, p.tilt.position);
         p.mesh.rotation.y += dt * (p.mesh.userData.flow ? GAS_SPIN_SPEED : SPIN_SPEED);
@@ -176,6 +181,7 @@ export function updateBodies(dt, time, selected, waiting, aimed = -1) {
         p.uniforms.center.value.copy(p.position); p.uniforms.ringN.value.copy(UP).applyQuaternion(q);
         const wide = clamp((state.freeZoom - 3000) / (ZOOM_MAX - 3000)) * 0.7, i = planets.indexOf(p);
         p.look.head.value = p.M / (Math.PI * 2);
+        if (film) return;
         p.look.trail.value = damp(p.look.trail.value, selected || !state.orbits ? 0 : 1, 3, dt);
         p.look.full.value = damp(p.look.full.value, selected || !state.orbits ? 0 : Math.max(wide, aimed === i ? 1 : 0), aimed === i ? 6 : 3, dt);
         if (!p.moonOrbit) return;

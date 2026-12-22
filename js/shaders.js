@@ -16,7 +16,13 @@ void main(){ vUv=uv; vON=normal; vWN=normalize(mat3(modelMatrix)*normal); vec4 w
 
 // Planets and the Moon: soft terminator, city lights, clouds, ocean glint, ring shadow, hand light.
 export const PLANET = `uniform sampler2D map, night, clouds, ringMap; uniform float time, flow, earth, atm, hasRing, ringIn, ringOut, handI, handR;
-uniform vec3 glow, hand, ringN, center; varying vec2 vUv; varying vec3 vWP, vWN;
+uniform vec3 glow, hand, ringN, center; uniform float molten; varying vec2 vUv; varying vec3 vWP, vWN, vON; ${NOISE}
+// Lava: 0 = solid ground, a little = glowing cracks, 1 = liquid all over
+vec3 lava(vec3 c, float k){
+  float a=fbm(vON*3.4+time*.03), ridge=1.-abs(2.*fbm(vON*5.2+a*2.4-time*.02)-1.), hot=smoothstep(1.02-k*1.05,1.22-k*.95,ridge);
+  vec3 crust=c*(1.-k*.85), melt=mix(vec3(1.5,.16,.015),vec3(4.6,2.1,.55),smoothstep(.35,1.,hot*(.55+.6*a)*(.6+k)));
+  return mix(crust,melt,hot);
+}
 vec3 surf(vec2 uv){
   if(flow<.01) return texture2D(map,uv).rgb;
   float band=sin(uv.y*46.)+.5*sin(uv.y*101.+1.), p1=fract(time*.03), p2=fract(time*.03+.5);   // two overlapping phases: bands shear forever without smearing
@@ -45,6 +51,7 @@ void main(){
   c+=glow*fr*smoothstep(-.2,.5,d)*atm*.9;
   vec3 h=hand-vWP; float hl=handI*max(dot(N,normalize(h)),0.)/(1.+dot(h,h)/(handR*handR));
   c+=alb*vec3(1.,.72,.42)*hl*1.6;
+  if(molten>0.) c=lava(c,molten);
   gl_FragColor=vec4(c+alb*.004,1.);
 }`;
 
@@ -55,24 +62,27 @@ void main(){ vec3 N=normalize(vWN), V=normalize(cameraPosition-vWP), L=normalize
  vec3 c=mix(vec3(.5,.2,.08),glow,smoothstep(-.2,.2,d));
  gl_FragColor=vec4(c*pow(f,3.)*day*.85,1.); }`;
 
-// The Sun's boiling surface.
-export const SUN = `uniform float time; varying vec3 vON, vWP, vWN; ${NOISE}
-void main(){ vec3 p=vON*3.2; float t=time*.07;
+// The Sun's boiling surface. crush is how hard it is being squeezed: it boils finer and burns from orange to blue-white.
+export const SUN = `uniform float boil, crush; varying vec3 vON, vWP, vWN; ${NOISE}
+void main(){ float k=clamp(crush,0.,1.); vec3 p=vON*(3.2+k*1.6); float t=boil*.07;
  vec3 q=vec3(fbm(p+t),fbm(p+vec3(5.2,1.3,-t)),fbm(p-vec3(2.8,t,4.1)));
- float n=fbm(p*1.6+q*2.6+t*.6), cell=vn(vON*46.+q*4.+time*.25);
+ float n=fbm(p*1.6+q*2.6+t*.6), cell=vn(vON*46.+q*4.+boil*.25);
  float v=smoothstep(.28,.72,n)+(cell-.5)*.16, mu=max(dot(normalize(vWN),normalize(cameraPosition-vWP)),0.);
  vec3 c=mix(vec3(.34,.035,.004),vec3(1.5,.36,.045),smoothstep(0.,.6,v)); c=mix(c,vec3(3.4,1.9,.62),smoothstep(.55,1.1,v));
  c*=mix(.5,1.15,pow(mu,.6)); c+=vec3(1.6,.42,.07)*pow(1.-mu,3.);
+ if(crush>0.){ vec3 hot=mix(vec3(.9,1.25,2.6),vec3(5.,6.2,8.4),smoothstep(.1,.95,v))*mix(.75,1.2,mu); c=mix(c*(1.+k*1.4),hot*(1.+k*k*2.),smoothstep(.3,1.,k)); }
  gl_FragColor=vec4(c,1.); }`;
 
 // The Sun's streaming corona, drawn on a plane that always faces the camera.
-export const CORONA = `uniform float time; varying vec2 vUv; ${NOISE}
+export const CORONA = `uniform float time, boil, crush; varying vec2 vUv; ${NOISE}
 void main(){ vec2 p=(vUv-.5)*2.; float r=length(p), R=.2; if(r>1.) discard; vec2 a=p/max(r,1e-4); float o=max(r-R,0.)/(1.-R);
- float s=fbm(vec3(a*3.4,time*.05-r*1.1)), f=fbm(vec3(a*8.,time*.09-r*2.4));
+ float k=clamp(crush,0.,1.), flow=mix(-1.,1.7,k);   // squeezed, it streams inwards instead of out
+ float s=fbm(vec3(a*3.4,boil*.05+r*1.1*flow)), f=fbm(vec3(a*8.,boil*.09+r*2.4*flow));
  float ray=pow(s,2.2)*1.9+pow(f,3.)*1.3;
  float g=exp(-o*15.)*1.1+exp(-o*6.5)*.42*ray;
  g*=smoothstep(1.,.45,r)*smoothstep(R*.9,R*1.0,r);
- gl_FragColor=vec4(mix(vec3(1.,.24,.04),vec3(1.5,.85,.42),exp(-o*9.))*g,1.); }`;
+ vec3 tint=mix(vec3(1.,.24,.04),vec3(1.5,.85,.42),exp(-o*9.)); tint=mix(tint,vec3(.5,.8,1.7)+exp(-o*9.),smoothstep(.35,1.,k));
+ gl_FragColor=vec4(tint*g*(1.+k*1.5),1.); }`;
 
 // Asteroids. The vertex shader pushes them out of the way of your hand.
 export const ROCK_V = `attribute float seed; uniform vec3 hand; uniform float handI, handR, time; varying vec3 vN, vWP; varying float vS;
@@ -94,16 +104,20 @@ export const RING = `uniform sampler2D ringMap; uniform vec3 center; uniform flo
 
 // The last pass over the picture: warp blur while flying, lens flare, film tone curve, vignette,
 // grain and letterbox. It also converts to sRGB, so nothing may run after it.
-export const GRADE = `uniform sampler2D tDiffuse; uniform float time,warp,bars,aspect,grain,fade,earthLook; uniform vec3 sun,passage,passageTint; varying vec2 vUv;
+export const GRADE = `uniform sampler2D tDiffuse; uniform float time,warp,bars,aspect,grain,fade,earthLook; uniform vec3 sun,passage,passageTint,pinch; uniform vec4 flash,shock; uniform sampler2D held; uniform float hold,exposure,drain; varying vec2 vUv;
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 float cloud(vec2 p,float period){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
  vec2 a=vec2(mod(i.x,period),i.y),b=vec2(mod(i.x+1.,period),i.y),y=vec2(0,1);
  return mix(mix(h(a),h(b),f.x),mix(h(a+y),h(b+y),f.x),f.y); }
-void main(){ vec2 c=vUv-.5; float r2=dot(c,c); vec3 col=vec3(0.);
- float ca=.0016*r2*4.+warp*.006;
+void main(){ vec2 c=vUv-.5; float r2=dot(c,c), ring=0.; vec3 col=vec3(0.);
+ if(pinch.z>0.){ vec2 d=(vUv-pinch.xy)*vec2(aspect,1.); float r=length(d); c-=(vUv-pinch.xy)*pinch.z*smoothstep(0.,.16,r)/(r*r*22.+.35); }   // light bent towards a heavy point
+ if(shock.w>0.){ vec2 d=(vUv-shock.xy)*vec2(aspect,1.); float r=length(d)+1e-4, x=(r-shock.z)/(.03+shock.z*.10); ring=exp(-x*x)*shock.w; c+=d/r/vec2(aspect,1.)*ring*-.055*sign(x+.2); }
+ float ca=.0016*r2*4.+warp*.006+ring*.02;
  if(warp>.004){ float j=h(vUv+time)*.06; for(int i=0;i<12;i++){ float k=1.-warp*.2*(float(i)/12.+j)*smoothstep(.0,.35,r2+.05); vec2 u=.5+c*k;
    col+=vec3(texture2D(tDiffuse,.5+(u-.5)*(1.+ca)).r,texture2D(tDiffuse,u).g,texture2D(tDiffuse,.5+(u-.5)*(1.-ca)).b); } col/=12.; }
- else col=vec3(texture2D(tDiffuse,.5+c*(1.+ca)).r,texture2D(tDiffuse,vUv).g,texture2D(tDiffuse,.5+c*(1.-ca)).b);
+ else col=vec3(texture2D(tDiffuse,.5+c*(1.+ca)).r,texture2D(tDiffuse,.5+c).g,texture2D(tDiffuse,.5+c*(1.-ca)).b);
+ if(hold>0.) col=mix(col,texture2D(held,vUv).rgb,hold);
+ col*=exposure;
  vec2 s=(vUv-sun.xy)*vec2(aspect,1.);   // anamorphic streak + one soft ghost
  col+=sun.z*((exp(-abs(s.y)*420.)*.4+exp(-abs(s.y)*90.)*.1)*exp(-abs(s.x)*3.6)*vec3(.2,.4,1.)+exp(-dot(s,s)*22.)*vec3(1.,.45,.16)*.05);
  vec2 g=(vUv-(1.-sun.xy))*vec2(aspect,1.); col+=sun.z*smoothstep(.10,.04,length(g))*vec3(.08,.16,.22)*.12;
@@ -120,8 +134,10 @@ void main(){ vec2 c=vUv-.5; float r2=dot(c,c); vec3 col=vec3(0.);
    float coverage=mix(passage.x,1.-pow(1.-passage.x,1.+1.15*edge+wisps*.7),textureMask);
    col=mix(col,fog,coverage);
  }
+ col=mix(col,flash.rgb,flash.a);
  col=1.-exp(-col*1.15);                                         // filmic shoulder that lets hot orange roll to white
  float lum=dot(col,vec3(.21,.72,.07)); col=mix(col,col*vec3(.93,1.,1.1),(1.-lum)*.35);
+ col=mix(col,vec3(lum),drain);
  if(earthLook>.001){
    vec3 contrast=pow(max(col,vec3(0.)),vec3(1.12))*1.07;
    float luma=dot(contrast,vec3(.2126,.7152,.0722));

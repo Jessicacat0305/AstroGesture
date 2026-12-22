@@ -3,11 +3,12 @@
 
 import * as THREE from 'three';
 import { camera, grade, BASE_FOV } from './scene.js';
-import { state } from './state.js';
+import { state, HOME } from './state.js';
 import { planets, worlds } from './bodies.js';
 import { clamp, damp, mix, easeInOut, reducedMotion } from './helpers.js';
 
-const INTRO_SECONDS = 6, FLY_IN_SECONDS = 2.6, FLY_OUT_SECONDS = 2.4;
+export const INTRO_SECONDS = 8.4;   // the opening shot; the planets are born while it plays (js/finale/genesis.js)
+const FLY_IN_SECONDS = 2.6, FLY_OUT_SECONDS = 2.4;
 const UP = new THREE.Vector3(0, 1, 0);
 const SUN_WIDE = 1.35;   // the Sun stands further back than a planet, so its glow fits beside the card
 // The title shot: the Sun rising into the bottom of the frame
@@ -41,6 +42,12 @@ function aim(time) {
         const y = yaw + sway * Math.sin(time * 0.05) * 0.12;
         end.set(Math.sin(y) * Math.cos(pitch), Math.sin(pitch), Math.cos(y) * Math.cos(pitch)).multiplyScalar(dist); endLook.set(0, 0, 0);
     }
+}
+
+// The home view as it will be at `time`, for the film's last shot to land on without a jump
+export function homeShot(time, position, lookAt) {
+    target = null; t = 1; intro = false; yaw = HOME.cameraAngleY; pitch = HOME.cameraAngleX; dist = HOME.freeZoom; warp = bars = 0;
+    aim(time); position.copy(end); lookAt.copy(endLook);
 }
 
 // Before you begin: almost still, breathing slightly

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { camera, composer, grade, renderer } from './scene.js';
 import { state } from './state.js';
 import { shared, updateBodies } from './bodies.js';
-import { updateCamera } from './camera.js';
+import { INTRO_SECONDS, updateCamera } from './camera.js';
 import { updateSurface } from './surface.js';
 import { startSound, toggleSound, updateSound } from './sound.js';
 import { updateHand, palm, handAlpha } from './hand.js';
@@ -18,9 +18,10 @@ import { updateConstellations } from './constellations.js';
 import { updateOverlay } from './overlay.js';
 import { startTutorial, stopTutorial, tutoring, updateTutorial, openControls, closeControls, controlsOpen } from './tutorial.js';
 import { preloadModel, startHand, stopHand } from './gestures.js';
+import { playFinale, prepareOpening, squeezeSun } from './finale/director.js';
 import { clamp, damp, easeOut, mix, reducedMotion } from './helpers.js';
 
-const FADE_SECONDS = 1.6, LONGEST_WAIT_MS = 6000, IDLE_MS = 8000, TUTORIAL_DELAY_MS = 4800;
+const FADE_SECONDS = 1.6, LONGEST_WAIT_MS = 6000, IDLE_MS = 8000, TUTORIAL_DELAY_MS = INTRO_SECONDS * 1000 - 900;
 const clock = new THREE.Clock();
 let time = 0, grip = 0;
 
@@ -32,13 +33,17 @@ function animate() {
     grade.time.value = time; grade.fade.value = reducedMotion ? 1 : easeOut(clamp(time / FADE_SECONDS));
 
     updateInteraction(dt);
-    updateBodies(dt, time, state.targetPlanet, pointer.source === 'hand' && pointer.over?.type === 'planet', pointer.over?.type === 'planet' ? pointer.over.index : -1);
-    updateCamera(dt, time);
-    const view = updateSurface(dt, time);
+    // The film that starts when you crush the Sun runs instead of the app until it's over
+    const film = playFinale(dt, time);
+    if (!film) {
+        updateBodies(dt, time, state.targetPlanet, pointer.source === 'hand' && pointer.over?.type === 'planet', pointer.over?.type === 'planet' ? pointer.over.index : -1);
+        updateCamera(dt, time); squeezeSun(dt);
+    }
+    const view = film ?? updateSurface(dt, time);
     updateSound(dt);
 
     // Your hand floats between the camera and whatever you're looking at, and lights what's near it
-    const focus = state.targetPlanet;
+    const focus = state.targetPlanet; if (film) state.hand.present = false;   // the film draws it itself
     const depth = view !== camera ? 2.4 : Math.max(focus ? camera.position.distanceTo(focus.position) * 0.62 : camera.position.length() * 0.5, 12);
     updateHand(dt, depth, view);
     grip = damp(grip, state.hand.grip, 9, dt);
@@ -47,7 +52,7 @@ function animate() {
     updateDock(dt); updateCard(dt, portraits); updateStatus(dt, pointer.source); updateOverlay(dt, view); updateTutorial(dt);
     updateConstellations(dt);
     // Controls step back when nobody is using them, and return on any movement
-    document.body.classList.toggle('idle', state.started && !tutoring() && !controlsOpen() && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_MS);
+    document.body.classList.toggle('idle', state.started && !film && !tutoring() && !controlsOpen() && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_MS);
     composer.render(dt);
 }
 
@@ -70,7 +75,7 @@ on('escape', () => { if (controlsOpen()) { closeControls(); return true; } if (t
 
 // The first time, the tutorial starts by itself once the opening shot has landed
 let landed = false;
-const teach = () => { if (landed && state.hand.camera !== 'loading' && !tutoring() && !controlsOpen()) startTutorial(false); };
+const teach = () => { if (landed && !state.film && state.hand.camera !== 'loading' && !tutoring() && !controlsOpen()) startTutorial(false); };
 onUI('begin', () => setTimeout(() => { landed = true; teach(); }, reducedMotion ? 600 : TUTORIAL_DELAY_MS));
 onUI('camera', s => {
     if (s === 'on') { if (tutoring()) stopTutorial(false); teach(); }
@@ -79,6 +84,7 @@ onUI('camera', s => {
 
 updateUI(); say('');
 initInteraction(renderer.domElement);
+prepareOpening();
 // Hold the first shot until the textures are in, so nothing pops. After LONGEST_WAIT_MS the show starts anyway.
 const textures = new Promise(done => { THREE.DefaultLoadingManager.onLoad = done; });
 Promise.race([textures, new Promise(done => setTimeout(done, LONGEST_WAIT_MS))]).then(() => {

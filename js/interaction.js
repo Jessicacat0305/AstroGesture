@@ -9,7 +9,7 @@
 // the same. What's under the pointer is kept in `pointer.over`.
 
 import { state, resetView, ZOOM_MIN, ZOOM_MAX } from './state.js';
-import { planets } from './bodies.js';
+import { planets, SUN_INDEX } from './bodies.js';
 import { planetAt, behindSun, isFlying } from './camera.js';
 import { selectPlanet, exitSelection, cyclePlanet, goBack } from './ui.js';
 import { clamp, damp } from './helpers.js';
@@ -28,7 +28,7 @@ const CHOICE_MS = 700;                           // how long closing fingers kee
 const MAGNET_PX = 30, DOCK_PX = 55;              // buttons pull the hand cursor in from this far; the row of worlds from further
 const PINCH_MEMORY_MS = 160, CLOSING_MEMORY_MS = 450;   // closing your fingers nudges the cursor, so a pinch counts for what you were just pointing at, and for longer if you'd already started closing
 
-export const pointer = { x: 0, y: 0, source: 'mouse', visible: false, pressed: false, dragging: false, zooming: false, touchPinch: false, strength: 0, over: null, lastInput: performance.now() };
+export const pointer = { x: 0, y: 0, source: 'mouse', visible: false, pressed: false, dragging: false, zooming: false, touchPinch: false, strength: 0, over: null, crush: 0, lastInput: performance.now() };   // crush = how far you've squeezed the Sun, 0 to 1
 const events = new EventTarget();
 export const on = (type, fn) => events.addEventListener(type, e => { if (fn(e.detail) === true) e.preventDefault(); });
 const emit = (type, detail) => !events.dispatchEvent(new CustomEvent(type, { detail, cancelable: true }));   // true if a listener claimed it
@@ -36,7 +36,7 @@ const emit = (type, detail) => !events.dispatchEvent(new CustomEvent(type, { det
 let drag = null, spin = { x: 0, y: 0 }, recent = null, recentAt = 0, closing = false, tx = 0, ty = 0, overUI = false;
 
 const turn = (dx, dy) => {
-    if (!state.allow.turn || turnSurface(dx, dy)) return;
+    if (state.film || !state.allow.turn || turnSurface(dx, dy)) return;
     if (state.isSelectionMode) { state.focusYaw -= dx * TURN_X * 0.7; state.focusPitch = soft(state.focusPitch, -dy * TURN_Y, -FOCUS_PITCH, FOCUS_PITCH); }
     else { state.cameraAngleY -= dx * TURN_X; state.cameraAngleX = soft(state.cameraAngleX, -dy * TURN_Y, PITCH_MIN, PITCH_MAX); }
 };
@@ -47,8 +47,10 @@ function soft(v, d, lo, hi) {
 }
 
 const isVisited = i => state.isSelectionMode && i === state.currentIdx;
+// While the Sun is giving way you'd have to pull right off it to stop
+const CRUSH_SLOP = { mouse: 0.12, hand: 0.36 };
 // a planet you could choose or land on gets the same allowance for the drift of closing fingers
-const slop = (source, now) => (source === 'hand' && drag.over && drag.over.type !== 'ui' && (!isVisited(drag.over.index) || canLand()) ? (now - drag.t0 < GRAB_MS ? GRAB_SLOP : PLANET_SLOP) : TAP_SLOP[source]);
+const slop = (source, now) => pointer.crush > 0 ? CRUSH_SLOP[source] : (source === 'hand' && drag.over && drag.over.type !== 'ui' && (!isVisited(drag.over.index) || canLand()) ? (now - drag.t0 < GRAB_MS ? GRAB_SLOP : PLANET_SLOP) : TAP_SLOP[source]);
 
 export function wake() { pointer.lastInput = performance.now(); }
 
@@ -88,6 +90,7 @@ export function release(cancelled = false) {
     if (pointer.dragging) {
         pointer.dragging = false;
         if (!cancelled && !still && !surfaceMode()) { spin.x = clamp(d.vx, -THROW, THROW); spin.y = clamp(d.vy, -THROW, THROW) * 0.6; }   // let go while moving and it keeps turning
+    } else if (pointer.crush > 0) {   // you let the Sun go: that wasn't a tap
     } else if (!cancelled && held < TAP_MS[pointer.source] && d.zoomed < 0.15 && d.over) {
         if (d.over.type === 'ui') d.over.el.click();
         else if (isVisited(d.over.index) && beginDive()) spin.x = spin.y = 0;
@@ -95,10 +98,16 @@ export function release(cancelled = false) {
     } else if (!cancelled && d.zoomed < 0.15) emit('miss');
 }
 
+// How long the Sun has been held without moving, in seconds, or 0. Holding it is what crushes it (js/finale/director.js)
+export function holdingSun() {
+    const free = !state.film && !state.sheet && !surfaceMode() && !isFlying() && state.allow.planets && state.allow.land && state.allow.back;
+    return free && drag && !pointer.dragging && !pointer.zooming && drag.over?.type === 'planet' && drag.over.index === SUN_INDEX ? (performance.now() - drag.t0) / 1000 : 0;
+}
+
 const FOCUS_FAR = 1.35, LEAVE_PULL = 0.08, LEAVE_REST_MS = 900;   // how far back you can pull from a planet, and how much further lets go of it
 let pulled = 0, leftAt = -1e9;
 export function zoomBy(k) {
-    wake(); if (!state.allow.zoom || state.sheet || performance.now() - leftAt < LEAVE_REST_MS) return;
+    wake(); if (state.film || !state.allow.zoom || state.sheet || performance.now() - leftAt < LEAVE_REST_MS) return;
     if (surfaceMode()) return;
     state.follow = 14; if (drag) drag.zoomed += Math.abs(Math.log(k));
     if (state.isSelectionMode) {
@@ -148,7 +157,7 @@ const panel = document.getElementById('tutorial');
 const hidden = (x, y, i) => (isVisited(i) ? !canLand() : !state.allow.planets) || behindSun(i) || (!panel.inert && x < panel.getBoundingClientRect().right + 10);
 let closeAt = 0;
 function look() {
-    if (!pointer.visible || pointer.dragging) return setOver(null);
+    if (state.film || !pointer.visible || pointer.dragging) return setOver(null);
     const now = performance.now(); if (pointer.strength <= 0.3) closeAt = now;
     if (!surfaceMode() && pointer.source === 'hand' && pointer.over?.type === 'planet' && !isFlying() && state.allow.planets && !state.sheet && (pointer.pressed || pointer.strength > 0.3 && now - closeAt < CHOICE_MS)) return;   // once your fingers start to close, the choice is made
     if (pointer.source === 'hand') {
@@ -210,6 +219,7 @@ export function initInteraction(element) {
         if (e.target.tagName === 'BUTTON' && (k === 'Enter' || k === ' ')) return;
         wake();
         if (k === 'Escape' && emit('escape')) return;
+        if (state.film) { if (k === 'Escape') goBack(); return; }   // the only thing to press during the film is skip
         if (state.sheet) return;
         if (k === 'ArrowLeft') state.isSelectionMode ? cyclePlanet(-1) : turn(0.12, 0);
         else if (k === 'ArrowRight') state.isSelectionMode ? cyclePlanet(1) : turn(-0.12, 0);

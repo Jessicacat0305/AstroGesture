@@ -15,6 +15,7 @@ export const state = {
     ...HOME,                 // free-mode camera: distance from the Sun and orbit angles
     focusYaw: 0, focusPitch: 0, focusZoom: 1,   // selection-mode camera, relative to the default framing
     sheet: false,            // the controls sheet is open
+    film: false,             // the film that starts when you crush the Sun is playing (js/finale/director.js)
     orbits: true,            // orbit trails and lines; O turns them off for a clean sky
     allow: { turn: true, zoom: true, planets: true, swipe: true, back: true, dock: true, tools: true, land: true },   // the tutorial switches these off and on
     follow: 14,              // how tightly the camera follows your hand; low = glides

@@ -154,7 +154,8 @@ function read(l, now) {
     if (prev) {
         // While holding, decide early whether you mean to turn or to zoom, then stick with it,
         // so a push doesn't also swing the view
-        if (intent) {
+        if (intent && pointer.crush > 0) Object.assign(intent, { size: smooth, x, y });   // squeezing the Sun: a hand held out for this long drifts, and that isn't a zoom
+        else if (intent) {
             if (now - intent.t < SETTLE_MS) intent.size = smooth;
             const push = Math.abs(Math.log(smooth / intent.size)), across = Math.hypot(x - intent.x, y - intent.y);
             if (push > (intent.mode === 'turn' ? ZOOM_SWITCH : ZOOM_START) && (intent.mode === 'turn' || push * 2.2 > across)) intent.mode = 'zoom';

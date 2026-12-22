@@ -141,7 +141,7 @@ function placeLabels(entry, shown) {
 
 export function updateConstellations(dt) {
     sky.position.copy(camera.position);   // distant stars have no visible parallax here
-    const blocked = !state.started || state.sheet || document.body.classList.contains('tutoring') ||
+    const blocked = !state.started || state.sheet || state.film || document.body.classList.contains('tutoring') ||
         document.body.dataset.surface || pointer.pressed || pointer.dragging || pointer.zooming || pointer.touchPinch ||
         (pointer.source === 'hand' && pointer.strength > 0.3) || isFlying();
     if (blocked) {

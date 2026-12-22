@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
 const card = $('card'), hold = $('hold_ring'), notice = $('notice');
 const backLabel = $('back_label'), caption = $('surface_caption');
 const readings = $('lander_readings'), summary = $('surface_summary'), values = [...readings.querySelectorAll('dd')];
-const listeners = { select: [], leave: [], camera: [], begin: [] };
+const listeners = { select: [], leave: [], camera: [], begin: [], skip: [] };
 export const onUI = (type, fn) => listeners[type].push(fn);
 const tell = (type, ...a) => listeners[type].forEach(fn => fn(...a));
 
@@ -69,13 +69,13 @@ export function updateUI() {
     document.body.dataset.mode = !state.started ? 'title' : state.isSelectionMode ? 'planet' : 'system';
     state.targetPlanet = state.isSelectionMode ? worlds[state.currentIdx] : null;
     card.inert = !state.isSelectionMode;
-    const ok = state.started && !state.sheet;
+    const ok = state.started && !state.sheet && !state.film;
     $('back_btn').disabled = !ok || !state.isSelectionMode || !state.allow.back; $('back_btn').inert = $('back_btn').disabled;
     $('dock').inert = !ok || !state.allow.dock; $('tools').inert = !ok || !state.allow.tools;
     if (state.isSelectionMode) fillCard(state.targetPlanet.mesh.userData);
 }
 export function selectPlanet(i) {
-    if (!state.started) return;
+    if (!state.started || state.film) return;
     if (surfaceMode() && liftOff(i === state.currentIdx ? null : () => selectPlanet(i))) return;
     clearDive();
     state.currentIdx = i; state.isSelectionMode = true; Object.assign(state, { focusYaw: 0, focusPitch: 0, focusZoom: 1 });
@@ -86,6 +86,7 @@ export function exitSelection() {
     clearDive(); state.isSelectionMode = false; updateUI(); tell('leave');
 }
 export function goBack() {
+    if (state.film) return tell('skip');
     if (!state.allow.back || state.sheet || liftOff()) return;
     state.isSelectionMode ? exitSelection() : resetView();
 }
@@ -149,11 +150,11 @@ export function updateStatus(dt, source) {
         if (state.allow.zoom && state.focusZoom <= LAND_HINT_AT) {
             hint = `Keep ${hand ? 'pushing' : 'scrolling'} in to ${d.star ? 'reach its surface' : clouds ? `reach ${name}’s clouds` : `land on ${name}`}`;
         } else if (state.allow.planets && invite > 0 && state.focusZoom <= 1.02) {
-            hint = `${hand ? `Pinch ${name} again` : `Click ${name}`} to ${d.star ? 'dive down to its surface' : clouds ? `dive into ${name}’s clouds` : 'land'}`;
+            hint = `${hand ? `Pinch ${name} again` : `Click ${name}`} to ${d.star ? 'dive down to its surface, or hold to crush it' : clouds ? `dive into ${name}’s clouds` : 'land'}`;
         }
     }
     cameraNote = Math.max(0, cameraNote - dt);
-    if (state.started) say(document.body.classList.contains('tutoring') ? '' : cameraNote > 0 ? 'Camera off. Press C or the camera button to turn it back on' : h.camera === 'loading' ? 'Starting your camera' : h.camera === 'on' && searching > 2 ? 'Hold your open hand up to the camera' : hint);
+    if (state.started) say(state.film || document.body.classList.contains('tutoring') ? '' : cameraNote > 0 ? 'Camera off. Press C or the camera button to turn it back on' : h.camera === 'loading' ? 'Starting your camera' : h.camera === 'on' && searching > 2 ? 'Hold your open hand up to the camera' : hint);
     const moved = surface ? surfaceMoved() : state.isSelectionMode ? Math.abs(state.focusYaw) + Math.abs(state.focusPitch) + Math.abs(state.focusZoom - 1) > 0.15
         : turned() + Math.abs(state.cameraAngleX - HOME.cameraAngleX) + Math.abs(state.freeZoom / HOME.freeZoom - 1) > 0.25;
     document.body.classList.toggle('moved', moved); $('reset_btn').disabled = !moved;
