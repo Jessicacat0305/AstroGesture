@@ -9,7 +9,7 @@ import { clamp, damp, mix, easeInOut, reducedMotion } from './helpers.js';
 import { CUES, howLong } from './finale/timeline.js';
 
 // The opening shot. The planets are born while it plays (js/finale/genesis.js), and it lands just after they settle
-export const INTRO_SECONDS = howLong('genesis', CUES.genesis.bang, CUES.genesis.settled + .5);
+export const INTRO_SECONDS = howLong('opening', CUES.genesis.bang, CUES.genesis.settled + .5);
 const FLY_IN_SECONDS = 2.6, FLY_OUT_SECONDS = 2.4;
 const UP = new THREE.Vector3(0, 1, 0);
 const SUN_WIDE = 1.35;   // the Sun stands further back than a planet, so its glow fits beside the card

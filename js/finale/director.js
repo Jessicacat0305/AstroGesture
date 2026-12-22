@@ -3,7 +3,7 @@
 // Each act is a file in this folder whose create function returns
 //   { scene, camera, enter(ctx), update(t, dt, ctx), leave() }      and maybe `painting`: work the graphics card can do ahead
 // The director owns everything they share: the running order, cuts and dissolves, the lens (ctx.look),
-// your hand (ctx.hand), captions, skipping, and getting back to the app at the end.
+// your hand (ctx.hand), the story (words.js), skipping, and getting back to the app at the end.
 
 import * as THREE from 'three';
 import { BASE_FOV, BLOOM, bloom, camera, composer, grade, holdPass, renderer, renderPass, scene } from '../scene.js';
@@ -17,7 +17,8 @@ import { soundOutput } from '../sound.js';
 import { clamp, damp, mix, reducedMotion } from '../helpers.js';
 import { setCrush, setPull, shiver } from './crush.js';
 import { bump, quality, random, smooth, stages } from './kit.js';
-import { CAPTIONS, CUES, DISSOLVE, GIVES, HOLD_DELAY, HOLD_SECONDS, LET_GO_SECONDS, ORDER, speed } from './timeline.js';
+import { CUES, DISSOLVE, GIVES, HOLD_DELAY, HOLD_SECONDS, LET_GO_SECONDS, later, ORDER, SHORT_STORY, STORY } from './timeline.js';
+import { story, tell } from './words.js';
 import { createSupernova, groundwork as earthInPieces } from './supernova.js';
 import { createBlackhole } from './blackhole.js';
 import { createInside } from './inside.js';
@@ -28,6 +29,7 @@ import { createScore } from './score.js';
 const MAKE = { supernova: createSupernova, blackhole: createBlackhole, inside: createInside, zoomout: createZoomout, genesis: createGenesis };
 // With Reduce Motion on, the film leaves out the explosion, the fall and the tunnel, and fades between still shots
 const QUIET = [{ act: 'blackhole', from: CUES.blackhole.hero, to: CUES.blackhole.cross }, { act: 'zoomout', from: CUES.zoomout.live, to: Infinity }];
+const QUIET_SPEED = 0.7;   // and slowly, so there is time to read
 const SKIP_SECONDS = 0.35, RETURN_SECONDS = 0.9, IDLE_SECONDS = 1.5;
 const acts = {};
 const act = name => acts[name] ??= MAKE[name]();
@@ -75,7 +77,7 @@ function readHand(dt) {
     }
     const here = out.live || pointer.visible;
     out.x = damp(out.x, here ? pointer.x : 0, 6, dt); out.y = damp(out.y, here ? pointer.y : 0, 6, dt);
-    out.grip = damp(out.grip, out.live ? from.grip : pointer.pressed ? 1 : film?.closing ? 1 : 0, 9, dt);
+    out.grip = damp(out.grip, out.live ? from.grip : pointer.pressed || pointer.shut ? 1 : 0, 9, dt);
     ctx.steer.x = damp(ctx.steer.x, here ? pointer.x : 0, 2.2, dt); ctx.steer.y = damp(ctx.steer.y, here ? pointer.y : 0, 2.2, dt);
 }
 
@@ -103,18 +105,10 @@ function keepPace(dt) {
     if (Math.abs(pace - quality.scale) > .07 || pace === 1) quality.scale = pace;
 }
 
-// --- Words ------------------------------------------------------------------------------
-const caption = document.getElementById('film_caption'), skipHint = document.getElementById('film_skip');
-let shown = null;
-function words(t) {
-    const c = CAPTIONS.find(c => c.act === film.name && t >= c.from && t < c.to);
-    if (c !== shown) {
-        shown = c;
-        if (c) { caption.firstElementChild.textContent = c.text; caption.lastElementChild.textContent = ctx.hand.live ? c.note ?? '' : c.mouse ?? c.note ?? ''; }
-    }
-    const fade = c ? Math.min(.8, (c.to - c.from) * .22) : 1;   // the shorter the words are up, the quicker they come and go
-    caption.style.opacity = c ? (bump(c.from, c.from + fade, c.to - fade, c.to, t) * (1 - smooth(0, .25, ctx.grasp)) * (1 - look.black)).toFixed(3) : 0;
-    // How to get out: at the start, and whenever you move the mouse or touch the screen. You can press it too: a phone has no Esc
+// --- How to get out ----------------------------------------------------------------------
+// Said at the start, and whenever you move the mouse or touch the screen. You can press it too: a phone has no Esc
+const skipHint = document.getElementById('film_skip');
+function hint(t) {
     const how = pointer.source === 'hand' ? 'Tap thumb to middle finger to skip' : pointer.touch ? 'Tap here to skip' : 'Esc to skip'; if (skipHint.textContent !== how) skipHint.textContent = how;
     const stay = pointer.touch ? 2600 : 900, moved = pointer.source === 'mouse' ? 1 - smooth(stay, stay + 1000, performance.now() - pointer.lastInput) : 0;
     const clear = Math.max(film.first ? bump(2.8, 3.4, 7, 8, t) : 0, film.total > 1.5 ? moved : 0) * (1 - look.black);
@@ -142,7 +136,7 @@ function enter(name, extra = {}) {
     film?.act.leave();
     film = { name, act: next, t: 0, total: film?.total ?? 0, first: !film, leaving: film?.leaving, ...extra };
     renderPass.scene = next.scene; renderPass.camera = next.camera;
-    ctx.grasp = 0; ctx.opening = false;
+    ctx.grasp = 0; ctx.opening = pointer.shut = false;
     next.enter(ctx);
 }
 function begin() {
@@ -153,9 +147,9 @@ function begin() {
     orStop(() => reducedMotion ? enter(QUIET[0].act, { t: QUIET[0].from, shot: 0 }) : enter(ORDER[0]));
 }
 function finish() {
-    film?.act.leave(); film = null; ctx.grasp = 0;
+    film?.act.leave(); film = null; ctx.grasp = 0; pointer.shut = false;
     renderPass.scene = scene; renderPass.camera = camera; grade.hold.value = 0; holdPass.enabled = false;
-    setCrush(0); setPull(0); shared.jolt.value.set(0, 9); caption.style.opacity = skipHint.style.opacity = 0; skipHint.inert = true; shown = null;
+    setCrush(0); setPull(0); shared.jolt.value.set(0, 9); skipHint.style.opacity = 0; skipHint.inert = true;
     Object.assign(state, HOME, { film: false, follow: 14 });
     homeShot(ctx.time, camera.position, new THREE.Vector3()); camera.fov = BASE_FOV; camera.updateProjectionMatrix();
     document.body.classList.remove('filming'); updateUI();
@@ -166,7 +160,7 @@ function orStop(work) { try { return work(); } catch (err) { console.error('The 
 // While you're holding the universe, "back" lets go of it, which starts the last act; anywhere else it leaves the film
 onUI('skip', () => {
     if (!film || film.leaving) return;
-    if (film.name === 'zoomout' && film.t > CUES.zoomout.live && !film.closing) film.closing = true;
+    if (film.name === 'zoomout' && film.t > CUES.zoomout.live && !film.closing) film.closing = pointer.shut = true;
     else film.leaving = 1e-6;
 });
 on('miss', () => { if (film) film.clicked = true; });   // a click can begin and end between two frames
@@ -179,7 +173,8 @@ function waitForHand(dt) {
     film.open ||= film.t > hand && ctx.hand.grip < .4;   // a hand that has been closed since the Sun has to open first, or you'd never see it
     if (film.t < live) return false;
     film.held = film.open && ctx.hand.grip > .6 ? (film.held ?? 0) + dt : 0;
-    if (film.held > .25 || film.open && clicked || film.t > live + wait) film.closing = true;   // held, so wiggling your fingers doesn't end it
+    if (film.open && clicked || film.t > live + wait) pointer.shut = true;
+    if (film.held > .25 || film.t > live + wait + .4) film.closing = true;   // you see the fist first, and wiggling your fingers doesn't end it
     if (film.closing) ctx.grasp = Math.min(1, ctx.grasp + dt / grasp);
     return ctx.grasp >= 1;
 }
@@ -194,7 +189,7 @@ function play(dt, time) {
     }
     neutral(); readHand(dt); keepPace(dt);
     const closed = waitForHand(dt), end = reducedMotion ? QUIET[film.shot].to : lengthOf(film.name);
-    const t = film.t = Math.min(film.t + dt * (reducedMotion ? 1 : speed(film.name, film.t)), end); film.total += dt;
+    const t = film.t = Math.min(reducedMotion ? film.t + dt * QUIET_SPEED : later(film.name, film.t, dt), end); film.total += dt;
     const own = film.act.camera; own.aspect = innerWidth / innerHeight;
     if (!reducedMotion) film.act.update(t, dt, ctx);
     else {   // still shots: time barely moves, and each one fades in and out
@@ -206,7 +201,8 @@ function play(dt, time) {
     if (film.leaving) { film.leaving += dt / SKIP_SECONDS; look.black = Math.max(look.black, clamp(film.leaving)); }
     apply(own); own.updateProjectionMatrix(); own.updateMatrixWorld();
     grade.hold.value = Math.max(0, grade.hold.value - dt / (DISSOLVE[film.name] || 1));
-    words(t); listen().play(film.name, t, ctx); rehearse(dt);
+    const line = film.leaving || film.closing ? null : story(reducedMotion ? SHORT_STORY : STORY, film.name, t);
+    tell(line, dt, 1 - look.black, line?.how?.[ctx.hand.live ? 'hand' : pointer.touch ? 'touch' : 'mouse']); hint(t); listen().play(film.name, t, ctx); rehearse(dt);
 
     if (film.leaving >= 1) return stop();
     if (t >= end || closed) {
@@ -248,6 +244,7 @@ export function squeezeSun(dt) {
     if (squeeze === 0 && sprung < 1.6 && !reducedMotion) setCrush(0, sprung > 1.5 ? 0 : tightest * SPRING_BACK * Math.exp(-sprung * 4.5) * Math.sin(sprung * 15));
     document.body.classList.toggle('crushing', squeeze > .06);
     if (back > 0) { back = Math.max(0, back - dt / RETURN_SECONDS); look.black = smooth(0, 1, back); }
+    tell(pushing && !reducedMotion ? story(STORY, 'squeeze', squeeze) : null, dt, 1 - look.black);
     apply(camera);
     listen().crush(squeeze, pushing);
     if (squeeze >= 1) begin(); else if (!opening?.going) rehearse(dt);
@@ -270,7 +267,7 @@ export async function prepareOpening(loaded) {
 }
 function playOpening(dt) {
     if (state.started) opening.going = true;
-    if (opening.going) opening.t += dt * (state.isSelectionMode ? 5 : speed('genesis', opening.t));   // you've already chosen somewhere to go: hurry up
+    if (opening.going) opening.t = later('opening', opening.t, dt * (state.isSelectionMode ? 2.5 : 1));   // you've already chosen somewhere to go: hurry up
     ctx.opening = true; acts.genesis.update(Math.min(opening.t, CUES.genesis.end), dt, ctx);
     if (opening.going) listen().play('genesis', opening.t, ctx);
     if (opening.t >= CUES.genesis.end) endOpening();
@@ -335,5 +332,5 @@ const stamp = (a, t, asOpening = false) => aside(a, asOpening, () => {
 export function seek(name, t = 0) {
     if (!film) { squeeze = 0; setCrush(1); neutral(); begin(); }
     if (film.name !== name) enter(name, { shot: Math.max(0, QUIET.findIndex(q => q.act === name)) });
-    film.t = t; film.last = false; film.closing = false; ctx.grasp = 0; grade.hold.value = 0;
+    film.t = t; film.last = film.closing = pointer.shut = false; ctx.grasp = 0; grade.hold.value = 0;
 }

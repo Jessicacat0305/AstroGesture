@@ -15,7 +15,7 @@ import { ramp, screen, smooth, smoother } from './kit.js';
 const SCALE = 0.5;                     // resolution of the picture compared with the screen
 const FOCUS = new THREE.Vector3(0, Math.SQRT1_2, Math.SQRT1_2 - 1);   // the packing repeats around this point, 5.8 times smaller each turn
 const TUNNEL_SQUEEZE = 0.075;           // how flat the space is along the tunnel: smaller draws longer streaks
-const TUNNEL_START = -13, TUNNEL_Y = 2;   // the tunnel runs along a line that never meets a sphere
+const TUNNEL_START = -13, TUNNEL_Y = -2;   // the tunnel runs along a line that never meets a sphere, and comes out where the dive begins
 const REPEAT = new THREE.Vector3(0, Math.SQRT2 / 4, Math.SQRT2 / 4);   // the bend that makes every turn a true copy of the last
 const TURN = 3 + 2 * Math.SQRT2;        // and how much smaller each copy is
 const GATE = 1, GATE_AT = 2.5;          // Earth and Jupiter stand either side this many seconds after 'worlds', seen from this far
@@ -189,26 +189,26 @@ export function createInside() {
         enter() {},
         update(t, dt, ctx) {
             const burst = smooth(C.open - .12, C.open + .06, t) * (1 - smooth(C.open + .06, C.open + .8, t));
-            const open = smoother(C.worlds - .6, C.worlds + .9, t);
+            const open = smoother(C.worlds - 2.4, C.worlds + 2, t);
             // Down the tunnel, then straight in at the focus. 'turns' counts the times the same view has come back, each sooner than the last
-            const run = ramp(C.open, C.worlds, t), since = Math.max(t - C.worlds - GATE, -1.5), turns = since * (.506 + .0744 * since);
+            const left = 1 - ramp(C.open, C.worlds, t), since = Math.max(t - C.worlds - GATE, -2.6), turns = since * (.13 + .028 * since);
             const whole = Math.max(Math.floor(turns), 0), part = turns - whole;   // every turn is the same place, so we only ever need to draw the first
             const r = GATE_AT * Math.pow(TURN, -part);
             at.copy(REPEAT).multiplyScalar(-2 * r / (1 + r / 2)).add(FOCUS);
-            x.set(.16, TUNNEL_Y - .1, mix(TUNNEL_START, -2.4, Math.pow(run, 1.25)));
-            at.lerpVectors(x, at, smoother(C.worlds - .8, C.worlds + .6, t));
-            b.copy(REPEAT).multiplyScalar(mix(.01, 1, smooth(C.worlds - .5, C.worlds + 1.2, t))); u.bend.value.copy(b);
+            x.set(.16, TUNNEL_Y - .1, mix(-1.8, TUNNEL_START, Math.pow(left, 1.6) * (1.6 - .6 * left)));
+            at.lerpVectors(x, at, smoother(C.worlds - 2.6, C.worlds + 1.7, t));
+            b.copy(REPEAT).multiplyScalar(mix(.01, 1, smooth(C.worlds - 2.2, C.worlds + 2, t))); u.bend.value.copy(b);
             const bb = b.lengthSq(); u.farW.value.copy(FOCUS).addScaledVector(b, -1 / bb); u.farM.value = 1 / bb;
             at.sub(FOCUS); const xx = at.lengthSq(), under = 1 + 2 * b.dot(at) + bb * xx; at.addScaledVector(b, xx).divideScalar(under).add(FOCUS);
             const dist = at.distanceTo(FOCUS);
             camera.position.copy(at); camera.fov = mix(74, 52 + 60 * Math.max(1 - camera.aspect, 0), open);   // wider on a tall screen, to keep both great worlds in it
-            aim.subVectors(FOCUS, at); aim.z /= Math.pow(TUNNEL_SQUEEZE, 1 - open); aim.add(at);   // where the focus appears to be while space is still squeezed
+            const light = u.light.value.copy(FOCUS).lerp(x.set(at.x, at.y, at.z + 6), 1 - open);   // straight ahead in the tunnel, and in the end at the focus
+            aim.subVectors(light, at); aim.z /= Math.pow(TUNNEL_SQUEEZE, 1 - open); aim.add(at);   // where it appears to be while space is still squeezed
             camera.lookAt(aim);
             // Each turn is the last one upside down, so we roll half way round on the way to it
             const begin = Math.max(1 + turns / .25, 0), roll = turns < 0 ? .0875 * (begin * begin - 1) : part - .3 * Math.sin(part * 2 * Math.PI) / (2 * Math.PI);
-            camera.rotateZ(.9 * (1 - smoother(C.open, C.worlds + 2.4, t)) - Math.PI * roll);
+            camera.rotateZ(.6 * (1 - smoother(C.open, C.worlds + 2.4, t)) - Math.PI * roll);
             camera.rotateY(-ctx.steer.x * .06); camera.rotateX(.11 * open + ctx.steer.y * .04);
-            u.light.value.copy(FOCUS).lerp(x.set(at.x, at.y, at.z + 6), 1 - open);
             u.squeeze.value = Math.pow(TUNNEL_SQUEEZE, 1 - open); u.curve.value = .012 * (1 - open) * Math.sin(t * 1.3); u.twist.value = .10 * (1 - open);
             u.rho.value = mix(.78, .68, open); u.smallest.value = mix(.045, dist * (.055 + .05 * (1 - smooth(C.worlds, C.worlds + 1, t))), open); u.open.value = open; u.time.value = t;
             u.power.value = 2.4; u.glow.value = mix(.004, .0014, open) * smooth(.08, C.open - .05, t); u.white.value = smooth(C.white, C.end, t) + .05 * burst; u.emit.value = 1.5;

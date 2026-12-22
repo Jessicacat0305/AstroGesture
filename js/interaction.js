@@ -30,7 +30,7 @@ const CHOICE_MS = 700;                           // how long closing fingers kee
 const MAGNET_PX = 30, DOCK_PX = 55;              // buttons pull the hand cursor in from this far; the row of worlds from further
 const PINCH_MEMORY_MS = 160, CLOSING_MEMORY_MS = 450;   // closing your fingers nudges the cursor, so a pinch counts for what you were just pointing at, and for longer if you'd already started closing
 
-export const pointer = { x: 0, y: 0, source: 'mouse', touch: false, visible: false, pressed: false, dragging: false, zooming: false, touchPinch: false, strength: 0, over: null, crush: 0, lastInput: performance.now() };   // touch = the 'mouse' is a finger on the screen; crush = how far you've squeezed the Sun, 0 to 1
+export const pointer = { x: 0, y: 0, source: 'mouse', touch: false, visible: false, pressed: false, dragging: false, zooming: false, touchPinch: false, strength: 0, over: null, crush: 0, shut: false, lastInput: performance.now() };   // touch = the 'mouse' is a finger on the screen; crush = how far you've squeezed the Sun, 0 to 1; shut = the film closes the stand-in hand for you
 const events = new EventTarget();
 export const on = (type, fn) => events.addEventListener(type, e => { if (fn(e.detail) === true) e.preventDefault(); });
 const emit = (type, detail) => !events.dispatchEvent(new CustomEvent(type, { detail, cancelable: true }));   // true if a listener claimed it
@@ -261,7 +261,7 @@ const AROUND_SUN = { size: .36, closed: .24, x: .02, y: -.2, curl: .22 };   // h
 let sx = 0, sy = 0, fist = 0, around = 0;
 function standIn(dt) {
     const hand = state.hand, holding = pointer.crush > 0 || holdingSun() > 0;
-    fist = damp(fist, !pointer.pressed ? 0 : holding ? mix(AROUND_SUN.curl, 1, pointer.crush) : 1, 9, dt);
+    fist = damp(fist, pointer.shut ? 1 : !pointer.pressed ? 0 : holding ? mix(AROUND_SUN.curl, 1, pointer.crush) : 1, 9, dt);
     around = damp(around, holding ? 1 : 0, holding ? 7 : 10, dt);
     if (hand.tracked) return;
     hand.present = state.started && pointer.visible && !overUI && (pointer.pressed || performance.now() - pointer.lastInput < IDLE_MS);

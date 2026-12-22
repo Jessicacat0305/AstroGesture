@@ -10,7 +10,7 @@ Crush the Sun in your hand and this film plays, drawn live:
 
 ## 🚀 Features
 
-*   **Crush the Sun**: Pinch the Sun and keep holding. It buckles and gives way in jolts, tearing streams of light off every planet, until it collapses in your hand and a half-minute film plays, drawn live by the graphics card. The Sun explodes and takes Earth, Jupiter and Saturn with it; what is left falls into a black hole, and you go in after it. Then you pull back from the Sun, past the Milky Way and past every galaxy, until the whole universe turns out to be a hand: yours, moving as you move. Close it, and everything begins again. Let go early and the Sun springs back.
+*   **Crush the Sun**: Pinch the Sun and keep holding. It buckles and gives way in jolts, tearing streams of light off every planet, until it collapses in your hand and a half-minute film plays, drawn live by the graphics card. The Sun explodes and takes Earth, Jupiter and Saturn with it; what is left falls into a black hole, and you go in after it. Then you pull back from the Sun, past the Milky Way and past every galaxy, until the whole universe turns out to be a hand: yours, moving as you move. Close it, and everything begins again. One short story runs through it all, told in the picture a line at a time: *Once there was a star. Then you closed your hand.* Let go early and the Sun springs back.
 *   **Planets Born in Front of You**: Press start and the Sun flares, its dust falls into a spinning disc, and the eight planets form in it one by one, each where it belongs.
 *   **A Score Made Live**: The film's music and sound are made in the browser as it plays, with no recordings, and follow the picture.
 *   **One Simple Control**: Point, pinch to choose, hold and move to look around. Hand, mouse and touch all work the same way.
@@ -45,7 +45,7 @@ Every frame flows from the webcam to the screen like this:
 
 ```mermaid
 flowchart TD
-    cam["Webcam video"] --> mp["MediaPipe<br/>hand tracking"]
+    cam["Webcam video"] --> mp["hand-worker.js<br/>finds the hand with MediaPipe,<br/>on a thread of its own"]
     mp -->|"21 hand points"| g["gestures.js<br/>reads poses and motion"]
     g -->|"hand shape"| s[("state.js<br/>shared values")]
     mouse["Mouse and keyboard"] --> p["interaction.js<br/>point, press, release, zoom"]
@@ -151,8 +151,9 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 *   **Change camera flights or framing** → `js/camera.js`.
 *   **Change a landing site** (readings, caption, landmarks, how far down you can look) → the `worlds` list near the top of `js/surface.js`; Earth's coast is in `js/surface-earth.js`.
 *   **Change the look of the Sun, planets, halos or film grade** → `js/shaders.js`.
-*   **Change the film's timing or words** → `js/finale/timeline.js`. Picture and sound both read their moments from it, so moving a number moves everything that belongs to it.
-*   **Make the film or the opening longer or shorter** → the `SPEED` table in `js/finale/timeline.js`: how fast time runs at each moment of each act.
+*   **Change the film's timing** → `js/finale/timeline.js`. Picture and sound both read their moments from it, so moving a number moves everything that belongs to it.
+*   **Change the story the film tells** → `STORY` in `js/finale/timeline.js`, one row for each line. How the words come and go is in `js/finale/words.js`.
+*   **Make the film or the opening longer or shorter** → the `PACE` table in `js/finale/timeline.js`: the second at which each moment of each act comes.
 *   **Change how long you have to hold the Sun** → `HOLD_SECONDS` in `js/finale/timeline.js`.
 *   **Change how much the Sun glows** → the `UnrealBloomPass` numbers in `js/scene.js`.
 
@@ -173,8 +174,9 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/surface-detail.js` | Shared noise, rounded stones, pebbles and contact shadows used by the landscapes | rock shapes, ground detail |
 | `js/surface-earth.js` | Earth's coast: golden-hour sky, ocean swells and glitter, surf, grass and clouds (its colour grade is `earthLook` in the film grade in `js/shaders.js`) | how Earth looks when you land |
 | `js/sound.js` | The ambience for space, flights, dives and each world, thunder after lightning, and the mute button | how loud each place is, fades between places |
-| `js/finale/timeline.js` | The film's running order: when everything happens, how fast it goes by, the dissolves and the captions | length, timing, wording |
-| `js/finale/director.js` | Notices you squeezing the Sun, then plays the film act by act: the lens, captions, skipping, coming home, and getting the acts ready while nothing is moving | how the squeeze feels, cuts, what Reduce Motion shows |
+| `js/finale/timeline.js` | The film's running order: when everything happens, how long it takes, the dissolves and the story | length, timing, wording |
+| `js/finale/director.js` | Notices you squeezing the Sun, then plays the film act by act: the lens, skipping, coming home, and getting the acts ready while nothing is moving | how the squeeze feels, cuts, what Reduce Motion shows |
+| `js/finale/words.js` | How the story's words come and go | how a line arrives and leaves |
 | `js/finale/crush.js` | What squeezing the Sun does to the solar system | the streams, the light shafts, how it shrinks |
 | `js/finale/supernova.js` | Act 1: the explosion, Earth breaking up, the giants stripped, the nebula | |
 | `js/finale/blackhole.js` | Act 2: light traced around a spinning ring of fire, and the fall in | |
@@ -182,9 +184,10 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/finale/zoomout.js` | Act 4: from the Sun to the galaxy, the cosmic web and your hand | |
 | `js/finale/genesis.js` | Act 5, and the app's opening: the planets are born | |
 | `js/finale/score.js` | The film's music and sound | how loud it is, the tune |
-| `js/finale/kit.js` | What the acts share: easing, noise, the sky as a cube map, and pictures worked out for every pixel | |
+| `js/finale/kit.js` | What the acts share: easing, camera moves that never stop short, noise, the sky as a cube map, and pictures worked out for every pixel | |
 | `js/hand.js` | Draws your hand as dust and finds it in 3D | how the hand looks |
 | `js/gestures.js` | Hand tracking: `read()` works out pointing, pinch, fist, back tap and flick | how a pose is recognised, or its sensitivity (the "Sensitivity knobs" block at the top) |
+| `js/hand-worker.js` | Finds the hand in each webcam picture with MediaPipe, on a thread of its own so the picture on screen never waits for it | — |
 | `js/interaction.js` | One control layer for hand, mouse, touch and keys | turn speed, throw, tap distance, keys |
 | `js/overlay.js` | Planet names, lock-on ring and thread, hand cursor | how pointing looks |
 | `js/dock.js`, `js/thumbs.js` | The dock and its planet portraits | dock size and swell |

@@ -13,7 +13,7 @@ import { belt, cometOrbit, corona, planets, sky, sun } from '../bodies.js';
 import { homeShot } from '../camera.js';
 import { clamp, mix } from '../helpers.js';
 import { setCrush } from './crush.js';
-import { BLACKBODY, bump, NOISE, ramp, random, screen, smooth, smoother } from './kit.js';
+import { BLACKBODY, bump, NOISE, path, ramp, random, screen, smooth, smoother } from './kit.js';
 import { CUES } from './timeline.js';
 
 const { bang, disc, births, settled, end } = CUES.genesis;
@@ -328,25 +328,19 @@ export function createGenesis() {
         corona.scale.multiplyScalar(size / sun.mesh.scale.x); sun.mesh.scale.setScalar(size);
     }
 
-    // --- The film's camera: distance and angles measured from the home view, each eased through these moments
-    const KEYS = [   // time, distance / home, turned round, raised, lens
-        [0, .30, -2.25, -.10, 46], [bang, .29, -2.2, -.08, 46], [disc - .7, .78, -1.85, .22, 52], [disc + .6, .80, -1.25, .52, 46], [births[2], .78, -.85, .36, 42],
-        [births[4], 1.55, -.55, .40, 47], [births[6], 1.95, -.28, .38, 50], [births[7] + .1, 1.98, -.14, .32, 49], [settled - .15, 1, 0, 0, BASE_FOV], [end, 1, 0, 0, BASE_FOV]];
-    function along(t, n) {   // a smooth curve through the keys that never overshoots them
-        let i = 0; while (i < KEYS.length - 2 && t > KEYS[i + 1][0]) i++;
-        const slope = j => { if (j <= 0 || j >= KEYS.length - 1) return 0; const a = (KEYS[j][n] - KEYS[j - 1][n]) / (KEYS[j][0] - KEYS[j - 1][0]), b = (KEYS[j + 1][n] - KEYS[j][n]) / (KEYS[j + 1][0] - KEYS[j][0]); return a * b <= 0 ? 0 : 2 * a * b / (a + b); };
-        const A = KEYS[i], B = KEYS[i + 1], h = B[0] - A[0], u = clamp((t - A[0]) / h), u2 = u * u, u3 = u2 * u;
-        return A[n] * (2 * u3 - 3 * u2 + 1) + slope(i) * h * (u3 - 2 * u2 + u) + B[n] * (3 * u2 - 2 * u3) + slope(i + 1) * h * (u3 - u2);
-    }
+    // --- The film's camera: one long arc out and home. A moment, then the distance, how far round and how high, measured from the home view, and the lens
+    const away = Math.log, way = path('genesis', [
+        [0, away(.3), -1.45, -.1, 46], [bang, away(.3), -1.43, -.08, 46], [disc - .7, away(.62), -1.15, .13, 49], [disc + .6, away(1.05), -.68, .28, 50], [births[2], away(1.45), -.36, .29, 49.5],
+        [births[4], away(1.72), -.17, .24, 49], [births[6], away(1.74), -.05, .2, 48.5], [births[7] + .1, away(1.6), -.02, .17, 47.5], [settled - .15, 0, 0, 0, BASE_FOV], [end, 0, 0, 0, BASE_FOV]]);
     function film(t, ctx) {
         homeShot(ctx.time, home, homeLook);
-        const away = 1 - smooth(settled - 1.6, settled - .2, t), far = home.length(), tall = Math.max(1, 1.15 / camera.aspect);
-        const angle = Math.atan2(home.x, home.z) + along(t, 2) + ctx.steer.x * -.05 * away, up = clamp(Math.asin(home.y / far) + along(t, 3) + ctx.steer.y * -.035 * away, -1.4, 1.4);
-        const d = far * along(t, 1) * mix(1, tall, away * smooth(disc - 1, disc, t));
+        const loose = 1 - smooth(settled - 1.6, settled - .2, t), [distance, round, raised, lens] = way(t), far = home.length(), tall = Math.max(1, 1.15 / camera.aspect);
+        const angle = Math.atan2(home.x, home.z) + round + ctx.steer.x * -.05 * loose, up = clamp(Math.asin(home.y / far) + raised + ctx.steer.y * -.035 * loose, -1.4, 1.4);
+        const d = far * Math.exp(distance) * mix(1, tall, loose * smooth(disc - 1, disc, t));
         camera.position.set(Math.sin(angle) * Math.cos(up), Math.sin(up), Math.cos(angle) * Math.cos(up)).multiplyScalar(d);
         // Look a little towards us while it's wide, so the near side of the disc stays clear of the letterbox
         homeLook.addScaledVector(v.copy(camera.position).setY(0).normalize(), LOOK_NEAR * bump(births[2], births[5], births[7], settled - .3, t));
-        camera.up.set(0, 1, 0); camera.lookAt(homeLook); camera.fov = along(t, 4);
+        camera.up.set(0, 1, 0); camera.lookAt(homeLook); camera.fov = lens;
         camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     }
 

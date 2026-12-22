@@ -5,11 +5,41 @@ import * as THREE from 'three';
 import { renderer } from '../scene.js';
 import { sky } from '../bodies.js';
 import { clamp } from '../helpers.js';
+import { real } from './timeline.js';
 
 export const ramp = (a, b, x) => clamp((x - a) / (b - a));
 export const smooth = (a, b, x) => { const t = ramp(a, b, x); return t * t * (3 - 2 * t); };
 export const smoother = (a, b, x) => { const t = ramp(a, b, x); return t * t * t * (t * (t * 6 - 15) + 10); };
 export const bump = (a, b, c, d, x) => smooth(a, b, x) * (1 - smooth(c, d, x));   // up between a and b, down between c and d
+
+// A camera path through a few poses, the way a steady hand would film it. Each row is a moment of the act and then the numbers
+// of its pose. What you get back at any moment is the average of a line through the poses over the moments around it, in real
+// time: however quickly the running order moves on, one move eases into the next and nothing jolts. It keeps exactly to the
+// first and last rows, and rests there, unless the act begins with it `moving`
+const SAMPLES = 60;   // a second
+export function path(act, rows, { seconds = .3, moving = false } = {}) {
+    const n = rows.length, width = rows[0].length - 1, when = rows.map(r => real(act, r[0])), rate = (i, j) => (rows[i + 1][j] - rows[i][j]) / (when[i + 1] - when[i]);
+    // The line: smooth, and never beyond the poses it runs through (Fritsch and Carlson)
+    const slope = rows.map((_, i) => Array.from({ length: width }, (_, k) => {
+        const j = k + 1; if (i === 0) return moving ? rate(0, j) : 0; if (i === n - 1) return 0;
+        const a = rate(i - 1, j), b = rate(i, j), h0 = when[i] - when[i - 1], h1 = when[i + 1] - when[i]; return a * b <= 0 ? 0 : 3 * (h0 + h1) / ((2 * h1 + h0) / a + (h1 + 2 * h0) / b);
+    }));
+    const line = at => {
+        let i = 0; while (i < n - 2 && at > when[i + 1]) i++;
+        const h = when[i + 1] - when[i], x = clamp((at - when[i]) / h), x2 = x * x, x3 = x2 * x;
+        return slope[i].map((m, k) => rows[i][k + 1] * (2 * x3 - 3 * x2 + 1) + rows[i + 1][k + 1] * (3 * x2 - 2 * x3) + h * (m * (x3 - 2 * x2 + x) + slope[i + 1][k] * (x3 - x2)));
+    };
+    const first = when[0], last = Math.ceil((when[n - 1] - first) * SAMPLES), rough = Array.from({ length: last + 1 }, (_, i) => line(first + i / SAMPLES)), calm = rough.map((row, i) => {
+        const wide = Math.min(seconds * SAMPLES, Math.min(i, last - i) / 2.5), reach = Math.ceil(wide * 2.5), sum = row.map(() => 0); if (!reach) return row;
+        let all = 0; for (let k = -reach; k <= reach; k++) { const w = Math.exp(-.5 * (k / wide) ** 2), at = rough[clamp(i + k, 0, last)]; all += w; for (let j = 0; j < width; j++) sum[j] += w * at[j]; }
+        return sum.map(v => v / all);
+    }), out = [...calm[0]];
+    return t => {   // always the same array, so take what you need from it before you ask again
+        const at = clamp((real(act, t) - first) * SAMPLES, 0, last), i = Math.min(last - 1, Math.floor(at)), k = at - i;
+        for (let j = 0; j < width; j++) out[j] = calm[i][j] + (calm[i + 1][j] - calm[i][j]) * k;
+        return out;
+    };
+}
 
 // How finely the heavy pictures are drawn. The director lowers it when frames take too long.
 export const quality = { scale: 1 };

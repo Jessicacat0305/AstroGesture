@@ -1,8 +1,8 @@
 // gestures.js — turns the webcam into the same point / press / release / zoom calls the mouse makes.
 //
-// MediaPipe runs in the browser (WebAssembly + GPU) and returns 21 hand points every frame.
-// Nothing is uploaded. This file works out where you're pointing and whether you're
-// pinching, and passes that to interaction.js.
+// MediaPipe runs in the browser, on a thread of its own (hand-worker.js), and returns 21 hand
+// points for each webcam picture. Nothing is uploaded. This file works out where you're pointing
+// and whether you're pinching, and passes that to interaction.js.
 
 import { state } from './state.js';
 import { pointTo, press, release, zoomBy, hidePointer, pointer } from './interaction.js';
@@ -12,7 +12,7 @@ import { clamp } from './helpers.js';
 
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9';
 const video = document.getElementById('webcam'), canvas = document.getElementById('hand_canvas'), ctx = canvas.getContext('2d');
-let model = null, stream = null, lastVideoTime = -1;
+let stream = null;
 
 // ─── Sensitivity knobs ───────────────────────────────────────────────────────
 const REACH_X = 1.55;                  // >1 means you reach the screen edges without leaving the camera's view
@@ -38,21 +38,39 @@ const LOST_MS = 250;                   // brief dropouts are ignored
 const DRAWN_SIZE = 0.6;                // how big your hand is drawn, compared with the webcam
 // ─────────────────────────────────────────────────────────────────────────────
 
+const options = {
+    baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: 'GPU' },
+    runningMode: 'VIDEO', numHands: 1,
+    // How certain MediaPipe has to be before it decides something is a hand, 0 to 1.
+    // Higher = pickier, so it ignores things that aren't really hands.
+    minHandDetectionConfidence: 0.65, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5   // once it has your hand, it holds on through blur and quick moves
+};
+
+// find() looks at the newest picture and promises the points of the hand in it. In a worker, the page goes on drawing meanwhile.
+// Browsers that can't do that find it on the page, where every look holds up the picture on screen.
+let find = null;
+async function inWorker() {
+    const worker = new Worker(new URL('./hand-worker.js', import.meta.url));
+    const ask = (source, more) => new Promise((done, fail) => {
+        const now = performance.now(), picture = new VideoFrame(source, { timestamp: now * 1000 });
+        worker.onmessage = ({ data }) => (data.error ? fail(data.error) : done(data.points));
+        worker.onerror = fail;
+        worker.postMessage({ picture, now, ...more }, [picture]);
+    }).catch(err => { worker.terminate(); throw err; });
+    await ask(canvas, { CDN, options });   // the first look takes longest, so it's over with early. It also shows whether this browser can do it at all
+    return () => ask(video);
+}
+async function onPage() {
+    const { HandLandmarker, FilesetResolver } = await import(CDN);
+    const model = await HandLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(CDN + '/wasm'), options);
+    return async () => model.detectForVideo(video, performance.now()).landmarks?.[0];
+}
+
 // Fetch the hand model early so switching it on feels instant.
 export function preloadModel() { return loadModel().catch(() => {}); }
 let loading = null;
 function loadModel() {
-    return loading ??= (async () => {
-        const { HandLandmarker, FilesetResolver } = await import(CDN);
-        const vision = await FilesetResolver.forVisionTasks(CDN + '/wasm');
-        // How certain MediaPipe has to be before it decides something is a hand, 0 to 1.
-        // Higher = pickier, so it ignores things that aren't really hands.
-        model = await HandLandmarker.createFromOptions(vision, {
-            baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: 'GPU' },
-            runningMode: 'VIDEO', numHands: 1,
-            minHandDetectionConfidence: 0.65, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5   // once it has your hand, it holds on through blur and quick moves
-        });
-    })().catch(err => { loading = null; throw err; });
+    return loading ??= inWorker().catch(onPage).then(way => { find = way; }).catch(err => { loading = null; throw err; });
 }
 
 export async function startHand() {
@@ -74,7 +92,7 @@ export async function startHand() {
 }
 
 export function stopHand() {
-    stream?.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null;
+    stream?.getTracks().forEach(t => t.stop()); stream = null; points = null; video.srcObject = null;
     lose(); setCamera('off');
 }
 
@@ -102,12 +120,33 @@ function lose() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 }
 
+// Counts the camera's pictures, so each is looked at once. (In Chrome a camera's currentTime is just a clock, which moves on without a new picture)
+let shown = 0;
+const count = () => { shown++; video.requestVideoFrameCallback?.(count); };
+count();
+const newest = () => (video.requestVideoFrameCallback ? shown : video.currentTime);
+
+const REPEAT_MS = 50;                  // how long read() goes on with one picture. Shorter than RELEASE_MS, so a single bad picture can't end a hold
+const UNPLUGGED_MS = 1000;             // no new picture for this long, and the camera has been unplugged: let go, so the mouse works again
+let points = null, looking = false, lookedAt = -1;
 function track() {
     if (!stream) return;
     requestAnimationFrame(track);
-    if (lastVideoTime === video.currentTime) return;
-    lastVideoTime = video.currentTime;
-    const now = performance.now(), l = model.detectForVideo(video, now).landmarks?.[0];
+    if (looking) return;
+    const now = performance.now();
+    if (newest() !== lookedAt) look();
+    else if (points && now - seenAt < REPEAT_MS) read(points, now);   // no new picture yet, but read() eases towards the hand a little with every frame
+    else if (state.hand.tracked && now - seenAt > UNPLUGGED_MS) lose();
+}
+
+// Looks at the newest picture, one at a time. The page goes on drawing until the answer comes
+async function look() {
+    const from = stream;
+    looking = true; lookedAt = newest();
+    const l = await find().catch(async err => { console.warn('Finding the hand on the page instead:', err); find = await onPage(); }).finally(() => { looking = false; });
+    if (stream !== from) return;   // the camera has been switched off since
+    const now = performance.now();
+    points = l;
     if (!l) { if (state.hand.tracked && now - seenAt > LOST_MS) lose(); return; }
     if (!state.hand.tracked) foundAt = now;
     seenAt = now;

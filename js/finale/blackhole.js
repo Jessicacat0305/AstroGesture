@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { camera as appCamera, renderer } from '../scene.js';
 import { sky } from '../bodies.js';
 import { clamp, mix } from '../helpers.js';
-import { BLACKBODY, NOISE, bump, quality, ramp, random, screen, smooth, smoother } from './kit.js';
+import { BLACKBODY, NOISE, bump, path, quality, ramp, random, screen, smooth, smoother } from './kit.js';
 import { CUES } from './timeline.js';
 
 const C = CUES.blackhole;
@@ -308,7 +308,7 @@ function buildWreck() {
         mesh: group,
         at(t, time) {
             group.visible = t > C.hero - 1 && t < C.cross + 2.2; material.uniforms.time.value = time;
-            const a = rad(PATH.wreck(t));
+            const a = rad(WRECK_ROUND(t)[0]);
             group.position.set(Math.cos(a) * WRECK.radius, WRECK.height, Math.sin(a) * WRECK.radius); group.rotation.y = -a - Math.PI / 2;
         },
     };
@@ -341,34 +341,27 @@ function buildEmbers(pixel2) {
 }
 
 // --- The camera's path ------------------------------------------------------------------
-// A smooth curve through [time, value] pairs that never overshoots them (Fritsch and Carlson)
-function curve(...keys) {
-    const n = keys.length, m = keys.map((k, i) => {
-        if (i === 0 || i === n - 1) return 0;
-        const a = (k[1] - keys[i - 1][1]) / (k[0] - keys[i - 1][0]), b = (keys[i + 1][1] - k[1]) / (keys[i + 1][0] - k[0]);
-        return a * b <= 0 ? 0 : 2 * a * b / (a + b);
-    });
-    return t => {
-        if (t <= keys[0][0]) return keys[0][1];
-        let i = 0; while (i < n - 1 && t > keys[i + 1][0]) i++;
-        if (i === n - 1) return keys[i][1];
-        const h = keys[i + 1][0] - keys[i][0], x = (t - keys[i][0]) / h, x2 = x * x, x3 = x2 * x;
-        return (2 * x3 - 3 * x2 + 1) * keys[i][1] + (x3 - 2 * x2 + x) * h * m[i] + (3 * x2 - 2 * x3) * keys[i + 1][1] + (x3 - x2) * h * m[i + 1];
-    };
-}
-// Past 1.5 it is easier to say how much sky is left: the angle from its middle to its edge, in degrees
-const TURNED = 1.35;
-const PATH = {
-    sky: curve([C.plunge + TURNED, 90], [C.plunge + 1.9, 50], [C.plunge + 2.35, 19], [C.plunge + 2.7, 5.5], [C.close, .25]),
-    far: curve([C.lens, 34], [C.ignite, 28], [C.hero, 24], [C.cross, 19.5], [C.cross + 1.5, 9.5], [C.plunge, 5.6], [C.plunge + TURNED, 1.5]),   // distance from the hole
-    round: curve([C.lens, 62], [C.ignite, 78], [C.hero, 96], [C.cross, 104], [C.plunge, 165], [C.close, 190]),   // degrees round the ring
-    above: curve([C.lens, 17], [C.ignite, 15], [C.hero, 5.2], [C.cross, 4.2], [C.cross + 1.6, 1.2], [C.cross + 2, 0], [C.plunge, -12], [C.plunge + 1.4, -40]),   // degrees above it
-    yaw: curve([C.lens, 3], [C.ignite, 1.5], [C.hero, -3], [C.cross, -5], [C.cross + 1.5, -24], [C.plunge, 0]),   // where we look, from the hole's middle. Less far to the side in a narrow window
-    pitch: curve([C.lens, 0], [C.ignite, -1], [C.hero, -1.2], [C.cross, -1], [C.plunge, 0], [C.plunge + .75, 6], [C.plunge + 2, 180]),
-    wreck: curve([C.hero - 1, 82], [C.hero, 88], [C.cross, 106], [C.cross + 1.2, 114], [C.cross + 2.2, 119]),   // degrees round the ring, for the wreck
-    roll: curve([C.lens, 0], [C.ignite, 4], [C.hero, -5], [C.cross, -7], [C.cross + 1.6, 9], [C.plunge, 0]),
-    fov: curve([C.lens, FOV], [C.hero, FOV], [C.cross, FOV], [C.cross + 1.6, 62], [C.plunge + 1, 70], [C.close, 58]),
-};
+// One long fall, slow at first and then faster and faster. Past 1.5 it is easier to say how much sky is left than how far
+// away the hole is: the angle from the sky's middle to its edge, in degrees
+const above = r => Math.log(r - 1), skyOf = angle => above(lowDown(rad(angle)));
+const FALL = path('blackhole', [[C.lens, above(34)], [C.ignite, above(29)], [C.hero, above(24)], [C.cross, above(16.5)], [C.cross + 1.5, above(10)], [C.plunge, above(5.2)],
+    [C.plunge + 1.35, skyOf(90)], [C.plunge + 1.9, skyOf(50)], [C.plunge + 2.35, skyOf(19)], [C.plunge + 2.7, skyOf(5.5)], [C.close, skyOf(.25)]], { seconds: .12 });
+// Where we fall from, and where we look: degrees round the ring and above it, then yaw, pitch and roll away from the hole's middle, and the lens.
+// Yaw is less in a narrow window
+const VIEW = path('blackhole', [
+    [C.lens, 62, 17, 0, -.6, 0, FOV],
+    [C.ignite, 73, 13.5, -.6, -.9, -1.5, FOV],
+    [C.hero, 84, 8.6, -2.5, -1.2, -4, FOV],
+    [C.cross, 103, 4.4, -7, -1, -7, 45],
+    [C.cross + 1.5, 125, 1.4, -11, -.4, -6, 55],
+    [C.plunge, 153, -9, -5, 0, -2, 65],
+    [C.plunge + 1.4, 178, -36, 0, 0, 0, 70],
+    [C.close, 192, -41, 0, 0, 0, 58],
+]);
+// As the dark comes up to meet us, we turn over on our back, slowly, to watch the sky go
+const OVER = path('blackhole', [[C.plunge - .85, 0], [C.plunge + 2.15, 180]], { seconds: .15 });
+const WRECK_ROUND = path('blackhole', [[C.hero - 1, 71], [C.hero, 77], [C.cross, 102], [C.cross + 1.2, 114], [C.cross + 2.2, 122]]);   // degrees round the ring, for the wreck
+
 // How wide the hole's shadow looks from a distance r: the angle from its middle to its edge
 function shadowAngle(r, hole) {
     const s = Math.asin(clamp(CRITICAL * hole * Math.sqrt(1 - hole / r) / r, 0, 1));
@@ -400,13 +393,13 @@ export function createBlackhole() {
     const film = new THREE.Quaternion(), turn = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), O = new THREE.Vector3();
     function place(t, steer) {
         const loose = smooth(.8, 2.4, t) * (1 - smooth(C.plunge, C.plunge + 1.5, t));
-        const r = t < C.plunge + TURNED ? PATH.far(t) : lowDown(rad(PATH.sky(t)));
-        const az = rad(PATH.round(t) + steer.x * 3 * loose), el = rad(PATH.above(t) + steer.y * 1.2 * loose);
+        const r = 1 + Math.exp(FALL(t)[0]), [round, high, yaw, pitch, roll, fov] = VIEW(t);
+        const az = rad(round + steer.x * 3 * loose), el = rad(high + steer.y * 1.2 * loose);
         camera.position.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)).multiplyScalar(r);
         camera.up.copy(UP); camera.lookAt(O);
-        camera.rotateY(rad(PATH.yaw(t)) * Math.min(1, camera.aspect / 1.5)); camera.rotateX(rad(PATH.pitch(t))); camera.rotateZ(rad(PATH.roll(t)));
-        const tall = Math.max(Math.tan(rad(PATH.fov(t) / 2)), NARROW / camera.aspect);
-        camera.fov = mix(PATH.fov(t), THREE.MathUtils.radToDeg(Math.atan(tall)) * 2, smooth(.8, C.ignite, t));
+        camera.rotateY(rad(yaw) * Math.min(1, camera.aspect / 1.5)); camera.rotateX(rad(pitch + OVER(t)[0])); camera.rotateZ(rad(roll));
+        const tall = Math.max(Math.tan(rad(fov / 2)), NARROW / camera.aspect);
+        camera.fov = mix(fov, THREE.MathUtils.radToDeg(Math.atan(tall)) * 2, smooth(.8, C.ignite, t));
         return r;
     }
     const still = { x: 0, y: 0 }, middle = new THREE.Vector3();

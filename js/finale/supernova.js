@@ -12,7 +12,7 @@ import { BASE_FOV, camera, scene } from '../scene.js';
 import { belt, cometOrbit, corona, planets, shared, solarSystem, sun } from '../bodies.js';
 import { clamp, gradual, mix, reducedMotion } from '../helpers.js';
 import { setCrush } from './crush.js';
-import { bump, ramp, random, screen, smooth, smoother } from './kit.js';
+import { bump, path, ramp, random, screen, smooth, smoother } from './kit.js';
 import { CUES } from './timeline.js';
 
 const C = CUES.supernova;
@@ -430,38 +430,24 @@ function many(shape, count, seedValue, names, aim) {
     return geo;
 }
 
-// Smooth curves through a few poses. Each row is a moment followed by its numbers; it never overshoots them
-function curve(rows) {
-    const n = rows.length, width = rows[0].length - 1, slope = rows.map(() => new Float64Array(width)), out = new Float64Array(width);
-    for (let j = 0; j < width; j++) for (let i = 1; i < n - 1; i++) {
-        const h0 = rows[i][0] - rows[i - 1][0], h1 = rows[i + 1][0] - rows[i][0], a = (rows[i][j + 1] - rows[i - 1][j + 1]) / h0, b = (rows[i + 1][j + 1] - rows[i][j + 1]) / h1;
-        slope[i][j] = a * b <= 0 ? 0 : 3 * (h0 + h1) / ((2 * h1 + h0) / a + (h1 + 2 * h0) / b);
-    }
-    return t => {
-        let i = 0; while (i < n - 2 && t > rows[i + 1][0]) i++;
-        const h = rows[i + 1][0] - rows[i][0], x = clamp((t - rows[i][0]) / h), x2 = x * x, x3 = x2 * x;
-        for (let j = 0; j < width; j++) out[j] = rows[i][j + 1] * (2 * x3 - 3 * x2 + 1) + rows[i + 1][j + 1] * (3 * x2 - 2 * x3) + h * (slope[i][j] * (x3 - 2 * x2 + x) + slope[i + 1][j] * (x3 - x2));
-        return out;
-    };
-}
-
-// Where the camera is after the white: x, y, log z, then yaw, pitch, roll in degrees, and the lens
-const behindEarth = (t, away, off, ...rest) => { const r = away * EARTH_R, a = THREE.MathUtils.degToRad(off); return [t, RISE.x * r * Math.sin(a), RISE.y * r * Math.sin(a), Math.log(EARTH.z + r * Math.cos(a)), ...rest]; };
-const flight = curve([
+// Where the camera is after the white: x, y, log of how far past Earth, then yaw, pitch, roll in degrees, and the lens.
+// It is one long move: backwards from Earth, faster and faster as it breaks up, past the giants, and easing out until the wreck fits
+const behindEarth = (t, away, off, ...rest) => { const r = away * EARTH_R, a = THREE.MathUtils.degToRad(off); return [t, RISE.x * r * Math.sin(a), RISE.y * r * Math.sin(a), Math.log(r * Math.cos(a)), ...rest]; };
+const flight = path('supernova', [
     behindEarth(C.bang, 2.16, 26.3, 10, -9.5, -5, 40),
     behindEarth(C.earth, 2.2, 28.0, 9.5, -9, -4.5, 40),
     behindEarth(C.lightsOut, 2.26, 29.9, 9, -9.5, -3.5, 40),
     behindEarth(C.hit, 2.5, 28, 8.5, -11, -2, 41),
-    behindEarth(C.shatter, 3.7, 15, 6, -10, 1, 44),
-    behindEarth(C.shatter + .8, 4.95, 7, 4.5, -5.2, 3, 42),
-    behindEarth(C.giants - .2, 5.35, 3, 3, -2, 4, 43),
-    [C.giants + .3, 10, 14, Math.log(1330), 9, -1, 5, 56],
-    [C.giants + .75, 20, 40, Math.log(2150), 11, -1, 2, 56],
-    [C.giants + 1.35, 10, 90, Math.log(3500), -5, 0, -4, 50],
-    [C.nebula - .1, 0, 120, Math.log(7300), -1, -1, -3, 45],
-    [C.nebula + .9, 0, 120, Math.log(9300), 0, -1.3, -1, BASE_FOV],
-    [C.end - .4, 0, 110, Math.log(10100), 0, -1.2, 0, BASE_FOV],
-    [C.end, 0, 110, Math.log(10120), 0, -1.2, 0, BASE_FOV],
+    behindEarth(C.shatter, 3.4, 17, 6.5, -9, 0, 43),
+    behindEarth(C.shatter + .8, 5.0, 9, 5, -5.5, 1.5, 45),
+    behindEarth(C.giants - .2, 8.2, 5, 5, -3, 2.5, 49),
+    [C.giants + .3, 14, 40, Math.log(610), 6, -1.6, 3, 53],
+    [C.giants + .75, 14, 66, Math.log(1400), 5, -1, 2, 54],
+    [C.giants + 1.35, 8, 96, Math.log(3050), 0, -.8, 0, 51],
+    [C.nebula, 0, 116, Math.log(7200), -1, -1, -1.5, 45],
+    [C.nebula + .9, 0, 118, Math.log(9500), -.4, -1.2, -.8, 41.5],
+    [C.end - .9, 0, 112, Math.log(9900), 0, -1.2, 0, BASE_FOV],
+    [C.end, 0, 110, Math.log(9420), 0, -1.2, 0, BASE_FOV],
 ]);
 
 // Time inside the shot. Earth bursts at full speed, then almost stops, then everything snaps back
@@ -500,7 +486,7 @@ export function createSupernova() {
 
     // The giants
     const giant = (planet, at, r, tilt) => {
-        const turnTo = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationZ(tilt).invert()), shared_ = { grain, map: planet.uniforms.map, globe: val(turnTo), strip: val(0), light: val(1), flow: wind };
+        const turnTo = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationZ(tilt).invert()), shared_ = { grain, map: planet.uniforms.map, globe: val(turnTo), strip: val(0), light: val(1.15), flow: wind };
         const mesh = add(new THREE.SphereGeometry(r, 96, 64), new THREE.ShaderMaterial({ uniforms: shared_, vertexShader: GIANT_V, fragmentShader: GIANT_F })); mesh.position.copy(at);
         return { mesh, uniforms: shared_, at, r };
     };
@@ -542,7 +528,7 @@ export function createSupernova() {
     const seat = new THREE.Vector3(), aim = new THREE.Quaternion(), look = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), O = new THREE.Vector3(), spot = new THREE.Vector3(), euler = new THREE.Euler(0, 0, 0, 'YXZ');
 
     function poseAfter(t, steer) {
-        const p = flight(t), rad = THREE.MathUtils.degToRad, z = Math.exp(p[2]);
+        const p = flight(t), rad = THREE.MathUtils.degToRad, z = EARTH.z + Math.exp(p[2]);
         camera.position.set(p[0], p[1], z);
         euler.set(rad(p[4]), rad(p[3]), rad(p[5])); camera.quaternion.setFromEuler(euler);
         camera.fov = p[6];
@@ -558,7 +544,7 @@ export function createSupernova() {
         spot.subVectors(EARTH, camera.position); const d = spot.length(), edge = Math.asin(Math.min(1, EARTH_R / d));
         seat.copy(camera.position).negate(); return smooth(-size, size, spot.angleTo(seat) - edge);
     }
-    const falling = t => 1.12 * ramp(C.nebula + 1.35, C.end + .2, t) ** 1.7;   // the last embers are still on their way in when the act ends
+    const falling = t => 1.12 * ramp(C.nebula + 1.3, C.end - .1, t) ** 1.7;   // the last of them are in before the picture dissolves
     const onScreen = v => { spot.copy(v).project(camera); return spot; };
 
     // ---- 0 to the bang: in the app's own scene
@@ -593,7 +579,7 @@ export function createSupernova() {
         poseAfter(t - 1 / 90, null); camera.updateMatrixWorld(); eyeBefore.value.copy(camera.position);
         poseAfter(t, ctx.steer);
         const jolt = Math.max(0, t - C.hit), crackUp = Math.max(0, t - C.shatter);
-        shake(t, reducedMotion ? 0 : .7 * smooth(0, .04, jolt) * Math.exp(-jolt * 1.7) + .16 * bump(C.hit, C.hit + .3, C.shatter - .2, C.shatter, t) + .9 * smooth(0, .03, crackUp) * Math.exp(-crackUp * 6) + .3 * bump(C.giants - .2, C.giants + .3, C.giants + 1, C.nebula, t));
+        shake(t, reducedMotion ? 0 : .7 * smooth(0, .04, jolt) * Math.exp(-jolt * 1.7) + .16 * bump(C.hit, C.hit + .3, C.shatter - .2, C.shatter, t) + .9 * smooth(0, .03, crackUp) * Math.exp(-crackUp * 6) + .1 * bump(C.giants - .2, C.giants + .3, C.giants + .8, C.nebula - .4, t));
         const wide = Math.max(1, 1.35 / camera.aspect) ** .75, ease = mix(wide, 1, smooth(C.nebula + 1.6, C.end - .2, t));   // tall windows need a wider lens
         camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * ease));
         camera.updateProjectionMatrix(); camera.updateMatrixWorld(); eye.value.copy(camera.position);
@@ -621,12 +607,12 @@ export function createSupernova() {
         earthWake.mesh.visible = hit > -.05 && t < C.shatter + .2;
 
         // the giants
-        const passing = (g, wakeOf, since) => {
+        const passing = (g, wakeOf, since, gone) => {
             const strip = smooth(0, .9, since), v = wakeOf.uniforms; g.uniforms.strip.value = strip; v.front.value = -1.8 + 11 * Math.max(0, since); v.flow.value = T * 1.9; v.shock.value = .07 * strip; v.tail.value = .30 * strip;
-            const dim = 1 - smooth(C.nebula - .5, C.nebula + .1, t); g.uniforms.light.value = 1.15 * dim; v.tail.value *= dim; v.shock.value *= dim;
+            const dim = 1 - smooth(gone - .7, gone, t), size = Math.max(dim, .01); g.mesh.scale.setScalar(size); v.bodyR.value = g.r * size; v.tail.value *= dim; v.shock.value *= dim;   // it burns away to nothing
             g.mesh.visible = far && dim > 0; wakeOf.mesh.visible = g.mesh.visible && since > 0;
         };
-        passing(jove, joveWake, out - .28); passing(kronos, kronosWake, out - 1.0);
+        passing(jove, joveWake, out - .28, C.nebula - .45); passing(kronos, kronosWake, out - 1.0, C.nebula + .1);   // one after the other, or they look like a pair of eyes
         ring.visible = disc.visible = kronos.mesh.visible; ringLook.wind.value = Math.max(0, out - .98); ringLook.light.value = (1 - smooth(C.nebula - .5, C.nebula + .1, t)); ringLook.tall.value = innerHeight * .5 * Math.min(devicePixelRatio, 1.75);
         sparks.mesh.visible = far && t < C.nebula + .3; sparks.uniforms.now.value = T; sparks.uniforms.before.value = T - 1 / 90;
         sparks.uniforms.crowd.value = bump(C.giants - .2, C.giants + .15, C.giants + .6, C.giants + 1.5, t) * .85 + .15 * (1 - smooth(C.nebula - .4, C.nebula + .3, t));

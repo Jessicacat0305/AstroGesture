@@ -1,17 +1,19 @@
-// timeline.js — the film's running order. Picture and sound both read their moments from here,
-// so changing a number moves everything that belongs to it. Times are seconds from the start of an act,
-// on a clock that SPEED below runs faster than a real one. To make the film longer or shorter, change that.
+// timeline.js — the film's running order and its story. Picture and sound both read their moments from here,
+// so changing a number moves everything that belongs to it.
 //
 // The film: hold the Sun until it gives way. It explodes and takes the planets with it, falls into a
 // black hole, and you go in after it. Coming out the other side you pull back from the Sun, past the
 // galaxy, past every galaxy, until the whole universe turns out to be a hand: yours. Close it, and
 // everything begins again.
 
+import { clamp } from '../helpers.js';
+
 export const HOLD_DELAY = 0.45;      // a hold this short is still a tap
 export const HOLD_SECONDS = 2.6;     // how long the Sun takes to give way after that
 export const LET_GO_SECONDS = 0.9;   // how long it takes to recover if you let go
 export const GIVES = [.12, .34, .53, .69, .82, .92];   // how far through the squeeze (0..1) it gives way with a jolt
 
+// The moments of each act, on a clock of its own. PACE below says when they really come
 export const CUES = {
     supernova: {
         silence: 0.7,      // the Sun has shrunk to a point; nothing moves, no sound
@@ -61,39 +63,68 @@ export const CUES = {
 };
 export const ORDER = ['supernova', 'blackhole', 'inside', 'zoomout', 'genesis'];
 
-// How fast each act's clock runs, as [moment, times real speed], easing from each to the next: quick on the way to
-// something, slower once it's there. The film takes about half a minute and the app's opening, which is genesis, about 4 seconds
+// When each moment really comes, in seconds from the start of its act. To make the film longer or shorter, change these.
+// Time runs smoothly from each to the next, and after the last one at its own speed: from there it's your hand, in your time.
+// The app's opening is genesis too, only quicker, because nobody has asked to see it
 const { supernova: nova, blackhole: hole, inside: deep, zoomout: far, genesis: dawn } = CUES;
-const SPEED = {
-    supernova: [[0, 1.4], [nova.bang, 1.4], [nova.earth, 1.6], [nova.hit, 1.8], [nova.shatter, 1.5], [nova.giants - .4, 1.5], [nova.nebula, 2]],
-    blackhole: [[0, 4.4], [hole.ignite, 2.8], [hole.hero, 1.7], [hole.cross - 1, 1.7], [hole.plunge, 2.5], [hole.close, 2.8]],
-    inside: [[0, 2], [deep.open, 2.7], [deep.worlds, 2.2], [deep.worlds + 1, 1.6], [deep.white, 1.7]],
-    zoomout: [[0, 1.8], [far.stars, 2.5], [far.galaxy, 1.9], [far.galaxies, 2], [far.hand, 1.7], [far.live, 1]],   // from here on it's your hand, in your time
-    genesis: [[0, 1.4], [dawn.bang, 1.5], [dawn.disc, 2.2], [dawn.settled, 2]],
+const PACE = {
+    supernova: [[0, 0], [nova.silence, .5], [nova.bang, 1.95], [nova.earth, 2.5], [nova.lightsOut, 3.15], [nova.hit, 4.1], [nova.shatter, 5.0], [nova.giants, 6.3], [nova.nebula, 8.1], [nova.end, 10]],
+    blackhole: [[0, 0], [hole.ignite, .85], [hole.hero, 1.65], [hole.cross, 3.1], [hole.plunge, 4.55], [hole.close, 6.15], [hole.end, 6.4]],
+    inside: [[0, 0], [deep.open, .2], [deep.worlds, 1.7], [deep.white, 3.6], [deep.end, 4.1]],
+    zoomout: [[0, 0], [far.sun, .35], [far.planets, .8], [far.stars, 1.7], [far.galaxy, 2.9], [far.galaxies, 4.4], [far.web, 5.2], [far.hand, 6.5], [far.live, 7.4]],
+    genesis: [[0, 0], [dawn.bang, .4], [dawn.disc, 1.6], [dawn.births[0], 2.05], [dawn.births[7], 3.3], [dawn.settled, 4.3], [dawn.end, 4.75]],
+    opening: [[0, 0], [dawn.bang, .35], [dawn.disc, 1.3], [dawn.settled, 4.15], [dawn.end, 4.65]],
 };
-export function speed(act, t) {
-    const points = SPEED[act], i = points.findIndex(([at]) => at > t);
-    if (i < 1) return points.at(i)[1];
-    const [a, from] = points[i - 1], [b, to] = points[i];
-    return from + (to - from) * (t - a) / (b - a);
+const TICKS = 120;   // a second
+const clocks = Object.fromEntries(Object.entries(PACE).map(([act, points]) => {
+    // A smooth curve through the points that never runs backwards or overshoots (Fritsch and Carlson)
+    const n = points.length, rate = i => (points[i + 1][0] - points[i][0]) / (points[i + 1][1] - points[i][1]);
+    const slope = points.map((_, i) => i === 0 ? rate(0) : i === n - 1 ? act === 'zoomout' ? 1 : rate(n - 2) : 2 * rate(i - 1) * rate(i) / (rate(i - 1) + rate(i)));
+    const last = points[n - 1][1], ticks = Array.from({ length: Math.ceil(last * TICKS) + 1 }, (_, k) => {
+        const at = Math.min(k / TICKS, last); let i = 0; while (i < n - 2 && at > points[i + 1][1]) i++;
+        const [t0, a] = points[i], [t1, b] = points[i + 1], h = b - a, x = (at - a) / h, x2 = x * x, x3 = x2 * x;
+        return t0 * (2 * x3 - 3 * x2 + 1) + t1 * (3 * x2 - 2 * x3) + h * (slope[i] * (x3 - 2 * x2 + x) + slope[i + 1] * (x3 - x2));
+    });
+    return [act, { ticks, last, end: points[n - 1][0], after: slope[n - 1] }];
+}));
+// Real seconds from the start of an act to its moment t, and the other way round
+export function real(act, t) {
+    const { ticks, last, end, after } = clocks[act]; if (t >= end) return last + (t - end) / after;
+    let lo = 0, hi = ticks.length - 1; while (hi - lo > 1) { const mid = lo + hi >> 1; if (ticks[mid] > t) hi = mid; else lo = mid; }
+    return Math.min(last, (lo + clamp((t - ticks[lo]) / (ticks[hi] - ticks[lo]))) / TICKS);
 }
-// Real seconds between two moments of an act
-export function howLong(act, from, to) {
-    const steps = 200, step = (to - from) / steps; let sum = 0;
-    for (let i = 0; i < steps; i++) sum += step / speed(act, from + (i + .5) * step);
-    return sum;
+function moment(act, seconds) {
+    const { ticks, last, end, after } = clocks[act]; if (seconds >= last) return end + (seconds - last) * after;
+    const k = Math.max(0, seconds) * TICKS, i = Math.min(ticks.length - 2, Math.floor(k)); return ticks[i] + (ticks[i + 1] - ticks[i]) * Math.min(1, k - i);
 }
+// The act's moment, some real seconds after t
+export const later = (act, t, seconds) => moment(act, real(act, t) + seconds);
+// Real seconds between two moments of an act, and how many times faster than real time it is running at one
+export const howLong = (act, from, to) => real(act, to) - real(act, from);
+export const speed = (act, t) => (later(act, t, .02) - t) / .02;
 
 // How each act begins: seconds the last frame of the one before takes to dissolve away. 0 is a straight cut
 export const DISSOLVE = { supernova: 0, blackhole: .5, inside: 0, zoomout: 0, genesis: .35 };
 
-// Words, low in the frame. `mouse` replaces `note` when there's no hand on camera.
-// The clock runs fast, so these are only up for a second or two: five words at most
-export const CAPTIONS = [
-    { act: 'supernova', from: 9.4, to: 12.4, text: 'You did that.' },
-    { act: 'blackhole', from: 5.0, to: 8.4, text: 'Even light falls in.' },
-    { act: 'inside', from: .8, to: 5.1, text: 'Nobody knows what’s in here.' },
-    { act: 'zoomout', from: 4.5, to: 7.5, text: 'Over 100 billion suns.' },
-    { act: 'zoomout', from: 8.2, to: 10.9, text: 'Every speck is a galaxy.' },
-    { act: 'zoomout', from: 11.5, to: 99, text: 'Hold the universe in your hand.', note: 'Close it to begin again', mouse: 'Click to begin again' },
+// The story: one voice, a line at a time, told in the picture. Each line begins where the last one left off, and it ends on the
+// words it began with. `from` and `to` are moments of the act; for 'squeeze' they are how far the Sun has given way, 0 to 1.
+// `cut` goes at once instead of fading. `how` is a smaller note underneath: how to do what the line says, on camera or without one
+export const STORY = [
+    { act: 'squeeze', from: .16, to: .83, text: 'Once there was a star.' },
+    { act: 'supernova', from: .14, to: nova.bang, text: 'Then you closed your hand.', cut: true },
+    { act: 'supernova', from: nova.nebula - .5, to: nova.end - .55, text: 'The star took everything with it.' },
+    { act: 'blackhole', from: hole.hero - .3, to: hole.cross + .1, text: 'Even the light.' },
+    { act: 'blackhole', from: hole.plunge + .35, to: hole.close - .5, text: 'Even you.' },
+    { act: 'inside', from: deep.worlds + .4, to: deep.white, text: 'But nothing was lost.' },
+    { act: 'zoomout', from: far.sun + .3, to: far.stars - .1, text: 'There it was,' },
+    { act: 'zoomout', from: far.stars + .6, to: far.galaxies - 1, text: 'one star among billions,' },
+    { act: 'zoomout', from: far.galaxies, to: far.hand - .65, text: 'in one galaxy among billions,' },
+    { act: 'zoomout', from: far.hand + .1, to: far.live + .9, text: 'in the palm of your hand.' },
+    { act: 'zoomout', from: far.live + 1.35, to: Infinity, text: 'Now close it again.', how: { mouse: 'Click', touch: 'Tap' } },
+    { act: 'genesis', from: dawn.disc - .3, to: dawn.settled, text: 'And there was a star.' },
+];
+// With Reduce Motion on only two still shots are shown, so the story is told in two lines
+export const SHORT_STORY = [
+    { act: 'blackhole', from: hole.hero, to: hole.cross, text: 'Once there was a star. Then you closed your hand.' },
+    { act: 'zoomout', from: far.live, to: Infinity, text: 'But nothing was lost. It was in the palm of your hand.', how: { hand: 'Close your hand', mouse: 'Click to close your hand', touch: 'Tap to close your hand' } },
 ];

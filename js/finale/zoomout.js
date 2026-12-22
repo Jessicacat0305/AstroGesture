@@ -3,7 +3,7 @@
 // web turns out to be a hand: yours.
 //
 // The camera never travels. It stays DISTANCE away from the middle of the picture while the world
-// shrinks around that point, so numbers stay small across nine powers of ten. Each layer is built in
+// shrinks around that point, so numbers stay small across eight powers of ten. Each layer is built in
 // a unit of its own, and scaleOf() says how big that unit is on stage at the moment.
 
 import * as THREE from 'three';
@@ -11,45 +11,36 @@ import { renderer } from '../scene.js';
 import { planets } from '../bodies.js';
 import { HALO, PLANET, RING, VERT } from '../shaders.js';
 import { clamp, gradual, mix } from '../helpers.js';
-import { NOISE, bump, random, screen, smooth, smoother, stages } from './kit.js';
-import { CUES } from './timeline.js';
+import { NOISE, bump, path, random, screen, smooth, smoother, stages } from './kit.js';
+import { CUES, later } from './timeline.js';
 
 const CUE = CUES.zoomout;
 const DISTANCE = 10, FOV = 42;
 const NARROWEST = 1.12, NARROWEST_HAND = .68;   // a window thinner than this (width / height) gets a wider lens, so the subject still fits
 const PARALLAX = 0.05;      // how far pointing swings the camera, in radians
 // The size of each layer's unit, as the natural log of how many Suns (radii) it is across
-const GALAXY = 11, HAND = 20.2;
+const GALAXY = 11, HAND = 18.8;
 
-// How far out we are at each moment: [time, natural log of the distance, in Suns]
-const ZOOM = curve([
-    [0, .15], [CUE.sun, 1.75], [CUE.planets, 2.7], [mix(CUE.planets, CUE.stars, .5), 3.65], [CUE.stars, 5.6],
-    [mix(CUE.stars, CUE.galaxy, .5), 8.6], [CUE.galaxy, GALAXY + .1], [mix(CUE.galaxy, CUE.galaxies, .3), GALAXY + .80],
-    [mix(CUE.galaxy, CUE.galaxies, .75), GALAXY + 1.12], [CUE.galaxies, GALAXY + 1.75], [CUE.web, GALAXY + 5.3],
-    [mix(CUE.web, CUE.hand, .55), HAND - 1.3], [CUE.hand, HAND + .55], [CUE.live, HAND + 1.40], [CUE.live + CUE.wait, HAND + 1.45],
-]);
-// Where the camera looks from as it goes: one long turn that ends square to the hand
-const YAW = curve([[0, -1.0], [CUE.stars, -.78], [CUE.galaxy, -.6], [CUE.galaxies, -.3], [CUE.web, -.16], [CUE.hand, 0], [CUE.live, 0]]);
-const PITCH = curve([[0, .16], [CUE.planets, .17], [CUE.stars, .24], [CUE.galaxy, .06], [CUE.galaxies, .2], [CUE.web, .1], [CUE.hand, 0], [CUE.live, 0]]);
-const ROLL = curve([[0, .1], [CUE.stars, .05], [CUE.galaxy, .22], [CUE.galaxies, -.05], [CUE.web, -.12], [CUE.hand, 0], [CUE.live, 0]]);
-
-// A smooth line through points, that never overshoots them
-function curve(points) {
-    const n = points.length, x = points.map(p => p[0]), y = points.map(p => p[1]), step = i => (y[i + 1] - y[i]) / (x[i + 1] - x[i]);
-    const slope = x.map((_, i) => {
-        if (i === 0) return step(0);
-        if (i === n - 1) return step(n - 2);
-        const a = step(i - 1), b = step(i);
-        return a * b <= 0 ? 0 : 2 * a * b / (a + b);
-    });
-    return t => {
-        if (t <= x[0]) return y[0];
-        if (t >= x[n - 1]) return y[n - 1] + slope[n - 1] * (t - x[n - 1]);
-        let i = 0; while (t > x[i + 1]) i++;
-        const w = x[i + 1] - x[i], k = (t - x[i]) / w, k2 = k * k, k3 = k2 * k;
-        return y[i] * (2 * k3 - 3 * k2 + 1) + y[i + 1] * (3 * k2 - 2 * k3) + w * (slope[i] * (k3 - 2 * k2 + k) + slope[i + 1] * (k3 - k2));
-    };
-}
+// The way out: a moment, how far away we are (natural log, in Suns), then where the camera looks from as it goes, one long turn
+// that ends square to the hand (yaw, pitch and roll, in radians). It never stops. It only slows down for the Milky Way
+const WAY = path('zoomout', [
+    [0, .6, -1.0, .16, .1],
+    [CUE.sun, 1.7, -.98, .16, .1],
+    [CUE.planets, 2.8, -.94, .17, .1],
+    [mix(CUE.planets, CUE.stars, .5), 4.05, -.88, .19, .11],
+    [CUE.stars, 5.6, -.81, .2, .12],
+    [mix(CUE.stars, CUE.galaxy, .5), 8.3, -.71, .17, .14],
+    [CUE.galaxy, GALAXY - .3, -.61, .13, .14],
+    [mix(CUE.galaxy, CUE.galaxies, .3), GALAXY + .75, -.53, .13, .12],
+    [mix(CUE.galaxy, CUE.galaxies, .75), GALAXY + 1.4, -.42, .15, .06],
+    [CUE.galaxies, GALAXY + 2, -.34, .16, .02],
+    [CUE.web, HAND - 3.4, -.2, .11, -.04],
+    [mix(CUE.web, CUE.hand, .55), HAND - 1.2, -.1, .05, -.04],
+    [CUE.hand, HAND + .6, -.03, .01, -.02],
+    [CUE.live, HAND + 1.5, 0, 0, 0],
+    [CUE.live + CUE.wait, HAND + 1.55, 0, 0, 0],
+], { moving: true });
+const ZOOM = t => WAY(t)[0];
 
 const ADD = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false };
 const TAU = Math.PI * 2;
@@ -161,7 +152,7 @@ const BONES = [
 ];
 const PALM = BONES.length, FRAMES = PALM + 1;   // the last frame is the palm as a whole
 const CHAINS = [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11], [12, 13, 14, 15], [16, 17, 18, 19], [21]];
-const HIGHER = .13;                             // how far above the middle of the picture the hand sits, clear of the words
+const HIGHER = .25;                             // how far above the middle of the picture the hand sits, clear of the words
 const LAGS = 8, LAG = .045, MEMORY = 64;        // the poses grains can trail behind in, how many seconds apart, and how many frames are remembered
 
 // Turn 21 landmarks into a set of axes for every bone: 12 numbers each, across / out of the palm / along / where it starts
@@ -474,9 +465,9 @@ export function createZoomout() {
 
     // --- The planets, as they were
     const system = new THREE.Group(); scene.add(system);
-    const PASSING = [.55, -.42, .17, -1.5, -.12, .10, -.5, .62];   // how far to the side of our path each one is, in radians
+    const PASSING = [.55, -.42, .17, -1.5, -.12, .35, -.5, .62];   // how far to the side of our path each one is, in radians
     const PLANET_SCALE = .01;                                     // the app's units to Suns
-    const from = YAW(CUE.planets + .4), worlds = planets.map((planet, i) => {
+    const from = WAY(CUE.planets + .4)[1], worlds = planets.map((planet, i) => {
         const { size, dist, tilt, ringTex } = planet.mesh.userData, a = from + PASSING[i], group = new THREE.Group();
         group.position.set(Math.sin(a) * dist * PLANET_SCALE, 0, Math.cos(a) * dist * PLANET_SCALE); group.rotation.z = THREE.MathUtils.degToRad(tilt); system.add(group);
         const uniforms = { ...planet.uniforms, time: clock, handI: { value: 0 }, molten: { value: 0 }, ringIn: { value: 1 }, ringOut: { value: 1 }, center: { value: new THREE.Vector3() }, ringN: { value: new THREE.Vector3(0, 1, 0) }, R: { value: 1 } };
@@ -617,11 +608,11 @@ export function createZoomout() {
     // The last few poses, so that some grains can arrive late
     const past = Array.from({ length: MEMORY }, () => new Float32Array(FRAMES * 12)), when = new Float64Array(MEMORY).fill(-1);
     let latest = 0, last = -1;
-    function remember(t, hand, x, y, landing) {
+    function remember(t, hand, x, y, landing, higher) {
         const fresh = t <= last || t - last > .25;   // the film jumped: there is no past
         latest = (latest + 1) % MEMORY; last = t; when[latest] = t;
         let top = -9, low = 9; for (let i = 1; i < 63; i += 3) { top = Math.max(top, hand.points[i]); low = Math.min(low, hand.points[i]); }
-        carry(hand.points, x, y + (HIGHER - clamp((top + low) / 2, -.6, .6)) * landing, past[latest]);   // open or closed, it sits in the middle of the picture
+        carry(hand.points, x, y + (higher - clamp((top + low) / 2, -.6, .6)) * landing, past[latest]);   // open or closed, it sits in the middle of the picture
         const size = FRAMES * 12;
         for (let k = 0; k < LAGS; k++) {
             let i = latest, j = latest; const want = t - k * LAG;
@@ -639,13 +630,13 @@ export function createZoomout() {
         enter() { last = -1; },
         update(t, dt, ctx) {
             painting.finish();
-            const { look, hand, steer } = ctx, g = ctx.grasp, rate = (ZOOM(t + .02) - ZOOM(t)) / .02;
+            const { look, hand, steer } = ctx, g = ctx.grasp, rate = (ZOOM(later('zoomout', t, .02)) - ZOOM(t)) / .02;   // in real time
             renderer.getDrawingBufferSize(buffer); height.value = buffer.y; clock.value = t;
 
             // The camera
-            const yaw = YAW(t) - steer.x * PARALLAX, pitch = PITCH(t) - steer.y * PARALLAX * .7;
+            const [, turned, raised, roll] = WAY(t), yaw = turned - steer.x * PARALLAX, pitch = raised - steer.y * PARALLAX * .7;
             camera.position.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(DISTANCE);
-            camera.up.set(0, 1, 0); camera.lookAt(0, 0, 0); camera.rotateZ(ROLL(t));
+            camera.up.set(0, 1, 0); camera.lookAt(0, 0, 0); camera.rotateZ(roll);
             camera.fov = 2 * THREE.MathUtils.radToDeg(Math.atan(Math.tan(THREE.MathUtils.degToRad(FOV / 2)) * Math.max(1, mix(NARROWEST, NARROWEST_HAND, smooth(CUE.web, CUE.live, t)) / camera.aspect)));
             camera.updateProjectionMatrix(); camera.updateMatrixWorld();
 
@@ -670,7 +661,7 @@ export function createZoomout() {
             // The stars. Their streaks are the way they have come in the last 1/40 s
             const G = galaxyUnit.value = scaleOf(GALAXY, t), leave = smoother(mix(CUE.stars, CUE.galaxy, .8), mix(CUE.galaxy, CUE.galaxies, .42), t);
             stars.visible = t < CUE.galaxy + 1.4;
-            const S = stars.material.uniforms; S.unit.value = G; S.before.value = scaleOf(GALAXY, t - .025); S.aspect.value = camera.aspect; S.gain.value = smooth(CUE.sun * .4, CUE.planets, t) * (1 - smooth(CUE.galaxy, CUE.galaxy + 1.4, t));
+            const S = stars.material.uniforms; S.unit.value = G; S.before.value = scaleOf(GALAXY, later('zoomout', t, -.025)); S.aspect.value = camera.aspect; S.gain.value = smooth(CUE.sun * .4, CUE.planets, t) * (1 - smooth(CUE.galaxy, CUE.galaxy + 1.4, t));
 
             // Our galaxy. The middle of the picture slides from the Sun to the heart of it as it comes into view
             const a = .045 * (t - CUE.galaxy), c = Math.cos(a), s = Math.sin(a); turn.value[0] = turn.value[3] = c; turn.value[1] = -s; turn.value[2] = s;
@@ -687,7 +678,7 @@ export function createZoomout() {
             // The web, then the hand
             handUnit.value = scaleOf(HAND, t);
             const landing = smoother(CUE.hand - .9, CUE.live - .1, t), C = cloud.material.uniforms;
-            remember(t, hand, hand.x * .42 * landing, hand.y * .14 * landing, landing);
+            remember(t, hand, hand.x * .42 * landing, hand.y * .14 * landing, landing, HIGHER * (1 - smooth(0, .7, g)));   // as it closes it comes to the middle, where everything ends up
             C.web.value = .12 * smooth(CUE.galaxies - .6, CUE.galaxies, t) + .88 * smooth(CUE.galaxies + .2, CUE.web, t) - .6 * smooth(CUE.hand - .85, CUE.hand - .4, t);   // it steps back as the hand's own threads take over
             C.hand.value = smooth(CUE.web + .2, CUE.hand - .6, t); C.amber.value = smooth(CUE.hand - .2, CUE.live, t); C.shimmer.value = smooth(CUE.hand, CUE.live, t); grasp.value = g;
             cloud.visible = C.web.value > 0 && g < 1; flesh.visible = t > CUE.hand - 1 && g < .25;

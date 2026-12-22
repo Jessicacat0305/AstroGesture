@@ -22,8 +22,7 @@ import { playFinale, prepareOpening, squeezeSun } from './finale/director.js';
 import { clamp, damp, easeOut, mix, reducedMotion } from './helpers.js';
 
 const FADE_SECONDS = 1.6, LONGEST_WAIT_MS = 6000, IDLE_MS = 8000, TUTORIAL_DELAY_MS = INTRO_SECONDS * 900;
-const clock = new THREE.Clock();
-let time = 0, grip = 0;
+let time = 0, grip = 0, drawn = 0;
 
 // A screen that refreshes 120 times a second is more than the film can always keep up with, and sixty even frames a second
 // look smoother than ninety uneven ones. So once the film has fallen behind, it sits out refreshes until it is over.
@@ -38,9 +37,10 @@ function sitOut(now) {
 function animate(now) {
     requestAnimationFrame(animate);
     if (sitOut(now)) return;
-    // Seconds since the last frame, so motion is the same at 60Hz and 120Hz.
+    // Seconds since the last frame, so motion is the same at 60Hz and 120Hz. By the screen's clock, not by when this code
+    // gets its turn: hand tracking can hold that up, and uneven steps look like stutter even when every frame is on time.
     // Capped so nothing jumps after the tab has been in the background.
-    const dt = Math.min(clock.getDelta(), 0.05); time += dt;
+    const dt = clamp((now - drawn) / 1000, 0, 0.05); drawn = now; time += dt;
     grade.time.value = time; grade.fade.value = reducedMotion ? 1 : easeOut(clamp(time / FADE_SECONDS));
 
     updateInteraction(dt);
@@ -99,6 +99,6 @@ initInteraction(renderer.domElement);
 // Hold the first shot until the textures are in, so nothing pops. After LONGEST_WAIT_MS the show starts anyway.
 const textures = new Promise(done => { THREE.DefaultLoadingManager.onLoad = done; });
 Promise.race([prepareOpening(textures), new Promise(done => setTimeout(done, LONGEST_WAIT_MS))]).then(() => {
-    document.body.classList.add('ready'); clock.start(); animate(performance.now());
+    document.body.classList.add('ready'); drawn = performance.now(); animate(drawn);
     setTimeout(preloadModel, 1500);   // after the title has faded in, so loading can't stutter that
 });
