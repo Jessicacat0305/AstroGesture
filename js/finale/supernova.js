@@ -12,7 +12,7 @@ import { BASE_FOV, camera, scene } from '../scene.js';
 import { belt, cometOrbit, corona, planets, shared, solarSystem, sun } from '../bodies.js';
 import { clamp, gradual, mix, reducedMotion } from '../helpers.js';
 import { setCrush } from './crush.js';
-import { bump, path, ramp, random, screen, smooth, smoother } from './kit.js';
+import { bump, bursting, path, ramp, random, screen, smooth, smoother } from './kit.js';
 import { CUES } from './timeline.js';
 
 const C = CUES.supernova;
@@ -58,7 +58,7 @@ void main(){ vec3 rd=normalize(vRay), s=normalize(-eye); float d=length(eye), a=
   float streak=n4(vec3(dir*5.,w)).x*.6+n4(vec3(dir*17.,w*1.6)).y*.4;
   vec3 c=vec3(1.,.47,.22)*dust*seen*(.25+1.5*streak*streak)*70./(r+90.)*smoothstep(0.,320.,r)*min(.5/abs(rd.y),2.);
   c+=vec3(.55,.7,1.)*dust*exp(-a*7.)*.10;
-  float q=a/px.y; c+=vec3(.8,.9,1.)*point*(90.*exp(-q*q*.25)+2.2/(1.+q*q*.02)+.05/(1.+q*.05));
+  float q=a/px.y; c+=vec3(.8,.9,1.)*min(point*(90.*exp(-q*q*.25)+2.2/(1.+q*q*.02)+.05/(1.+q*.05)),99.);
   gl_FragColor=vec4(c,1.); }`;
 
 // Behind Earth: the star, the wall of light that comes from it, and Earth's own burst core
@@ -561,8 +561,8 @@ export function createSupernova() {
         night.value = 4200 * smooth(.12, C.silence + .1, t) ** 1.5; glint.value = 2.2 * smooth(.05, .3, t);
         planets.forEach((p, i) => { const f = 1 - smooth(.1, .5, t); p.look.trail.value = trails[i][0] * f; p.look.full.value = trails[i][1] * f; });
         cometOrbit.visible = t < C.silence * .8;
-        const out = 1 - smooth(C.bang - .2, C.bang - .1, t);
-        hushLook.point.value = smooth(.3, C.silence, t) * out; hushLook.dust.value = .26 * smooth(.15, C.silence, t) * mix(1, .3, smooth(C.silence, C.bang - .25, t)) * out;
+        const out = 1 - smooth(C.bang - .2, C.bang - .1, t), point = smooth(.3, C.silence, t) * out, burst = bursting('supernova', C.bang, t);
+        hushLook.point.value = point + (burst && 4000 ** burst); hushLook.dust.value = .26 * smooth(.15, C.silence, t) * mix(1, .3, smooth(C.silence, C.bang - .25, t)) * out;
         hushLook.fall.value = -9 * gone - 1.2 * smooth(C.silence, C.silence + .5, t);
         const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); hushLook.rays.value.set(half * camera.aspect, half); hushLook.px.value.set(0, 2 * half / innerHeight);
         camera.updateProjectionMatrix(); camera.updateMatrixWorld(); eye.value.copy(camera.position);
@@ -570,7 +570,7 @@ export function createSupernova() {
         L.pinch.set(x, y, .34 * (1 - smooth(.12, C.silence, t))); L.shake = (1 - fall) * .9 + .3 * bump(.3, .6, .66, .74, t);
         L.drain = mix(.2, .5, smooth(0, C.silence, t)); L.bloom = .42; L.exposure = .7;
         L.shock.set(x, y, .75 * (1 - fall ** 1.5), .5 * bump(.1, .4, .55, .72, t));
-        L.flare.set(x, y, .8 * hushLook.point.value);
+        L.flare.set(x, y, .8 * point + 3 * burst);
     }
 
     // ---- after the bang
@@ -627,8 +627,8 @@ export function createSupernova() {
         for (const s of [blaze, remnant, earthWake, joveWake, kronosWake]) if (s.mesh.visible) s.draw(camera);
 
         // the lens
-        const white = t - C.bang, cooled = smooth(C.earth - .6, C.earth - .1, t), burnOff = smooth(C.earth - .55, C.earth + .25, t);
-        L.flash.set(mix(5, 3, cooled), mix(5.4, 1.5, cooled), mix(6, .5, cooled), smooth(-.005, .03, white) * (1 - burnOff) ** 3);
+        const cooled = smooth(C.earth - .6, C.earth - .1, t), burnOff = smooth(C.earth - .55, C.earth + .25, t);
+        L.flash.set(mix(5, 3, cooled), mix(5.4, 1.5, cooled), mix(6, .5, cooled), (1 - burnOff) ** 3);
         L.exposure = mix(7, 1, smooth(C.earth - .4, C.earth + .55, t) ** .5) * mix(1, .8, bump(C.hit - .3, C.hit + .1, C.shatter, C.shatter + .5, t));
         const s = onScreen(O); L.flare.set(s.x / 2 + .5, s.y / 2 + .5, show * .8 * (1 - smooth(C.hit, C.hit + .5, t)));
         L.bloom = mix(.3, .2, bump(C.shatter, C.shatter + .4, C.giants, C.giants + .5, t));

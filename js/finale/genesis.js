@@ -13,7 +13,7 @@ import { belt, cometOrbit, corona, planets, sky, sun } from '../bodies.js';
 import { homeShot } from '../camera.js';
 import { clamp, mix } from '../helpers.js';
 import { setCrush } from './crush.js';
-import { BLACKBODY, bump, NOISE, path, ramp, random, screen, smooth, smoother } from './kit.js';
+import { BLACKBODY, bump, bursting, NOISE, path, ramp, random, screen, smooth, smoother } from './kit.js';
 import { CUES } from './timeline.js';
 
 const { bang, disc, births, settled, end } = CUES.genesis;
@@ -385,9 +385,9 @@ export function createGenesis() {
             grainLook.pixel.value = 1 / (innerHeight * .5 * renderer.getPixelRatio());
 
             // The point, and what is left of it until the Sun takes over
-            const tremble = opening ? 0 : .8 + .2 * Math.sin(t * 61) * Math.sin(t * 37 + 1), core = opening ? 0 : since < 0 ? tremble : mix(1.6, .5, smooth(0, .9, since)) * (1 - smooth(.2, .9, t - disc));
-            glow.value[8].set(0, 0, 0, since < 0 ? camera.position.length() * .22 : mix(260, 420, smooth(0, .7, since)));
-            glowColor.value[8].set(4.2, 3.7, 3.4, 0).multiplyScalar(core);
+            const burst = opening || since >= 0 ? 0 : bursting('genesis', bang, t), tremble = opening ? 0 : .8 + .2 * Math.sin(t * 61) * Math.sin(t * 37 + 1), core = opening ? 0 : since < 0 ? tremble : mix(1.6, .5, smooth(0, .9, since)) * (1 - smooth(.2, .9, t - disc));
+            glow.value[8].set(0, 0, 0, since < 0 ? camera.position.length() * mix(.22, 4, burst * burst) : mix(260, 420, smooth(0, .7, since)));
+            glowColor.value[8].set(4.2, 3.7, 3.4, 0).multiplyScalar(core * 400 ** burst);
             glows.visible = core > 0 || t > births[0] - 1;
 
             // The lens
@@ -396,8 +396,8 @@ export function createGenesis() {
             if (since > 0 && since < 1.6) look.shock.set(x, y, .08 + 1.5 * (1 - Math.exp(-since * 1.6)), .35 * smooth(0, .06, since) * (1 - smooth(.35, 1.4, since)));
             if (!opening) {
                 const cooled = smooth(.04, .35, since);   // the white goes out through gold and orange
-                look.flash.set(9, mix(7.8, 3.4, cooled), mix(6.2, .7, cooled), since > 0 ? smooth(0, .035, since) * (1 - smooth(.05, .5, since)) ** 3 : 0);
-                look.flare.set(x, y, since < 0 ? .5 * tremble : Math.max(1.3 * (1 - smooth(.2, 1.6, since)), smooth(disc, disc + .5, t) * (1 + .8 * (1 - smooth(disc + .5, disc + 1.6, t)))));
+                look.flash.set(9, mix(7.8, 3.4, cooled), mix(6.2, .7, cooled), since < 0 ? 0 : (1 - smooth(.05, .5, since)) ** 3);
+                look.flare.set(x, y, since < 0 ? .5 * tremble + 3 * burst : Math.max(1.3 * (1 - smooth(.2, 1.6, since)), smooth(disc, disc + .5, t) * (1 + .8 * (1 - smooth(disc + .5, disc + 1.6, t)))));
                 look.bars = 1 - smooth(settled, end - .05, t); look.shake = .7 * Math.exp(-Math.max(since, 0) * 2.4) * (since > 0 ? 1 : 0);
                 look.bloom = mix(.3, .42, bump(bang, bang + .1, disc, births[1], t));
             } else if (since > 0) { look.bloom = mix(.3, .7, bump(0, .08, .2, 1.4, since)); look.exposure = 1 + .5 * bump(0, .07, .12, .9, since); look.shake = .35 * bump(0, .06, .15, 1.3, since); }

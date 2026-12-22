@@ -5,12 +5,15 @@ import * as THREE from 'three';
 import { renderer } from '../scene.js';
 import { sky } from '../bodies.js';
 import { clamp } from '../helpers.js';
-import { real } from './timeline.js';
+import { later, real } from './timeline.js';
 
 export const ramp = (a, b, x) => clamp((x - a) / (b - a));
 export const smooth = (a, b, x) => { const t = ramp(a, b, x); return t * t * (3 - 2 * t); };
 export const smoother = (a, b, x) => { const t = ramp(a, b, x); return t * t * t * (t * (t * 6 - 15) + 10); };
 export const bump = (a, b, c, d, x) => smooth(a, b, x) * (1 - smooth(c, d, x));   // up between a and b, down between c and d
+// 0 to 1 in the last few frames before an explosion. Its light breaks out of the point it comes from and has filled the picture by the bang,
+// so the white isn't a cut, and nobody sees the view change behind it
+export const bursting = (act, bang, t) => ramp(later(act, bang, -.085), bang, t);
 
 // A camera path through a few poses, the way a steady hand would film it. Each row is a moment of the act and then the numbers
 // of its pose. What you get back at any moment is the average of a line through the poses over the moments around it, in real
