@@ -30,18 +30,18 @@ uniform sampler2D map0,map1,map2,map3,map4,map5,map6,map7,night;
 uniform vec3 focus,bend,light,farW;   // bend: how far the packing is turned inside out around the focus; farW: where that sends infinity
 uniform float farM,rho,squeeze,curve,twist,smallest,power,glow,white,emit,time,open,bore,front; uniform vec4 reign;
 
-struct Hit { float d, go; int level; };   // how far the nearest sphere is, and how far it is safe to go before looking again
+struct Hit { float d, go, r; int level; };   // how far the nearest sphere is, how far it is safe to go before looking again, and its radius
 
 // How far to the nearest sphere, measured exactly for each sphere met on the way down. 'tiny' is the smallest radius worth drawing here
 Hit pack(vec3 p,float tiny){
   vec3 x=p-focus; float xx=dot(x,x), lam=1./max(1.-2.*dot(bend,x)+dot(bend,bend)*xx,1e-5);
-  vec3 q=focus+(x-bend*xx)*lam, w=farW; float mu=farM, k; Hit h=Hit(1e5,1e5,0);
+  vec3 q=focus+(x-bend*xx)*lam, w=farW; float mu=farM, k; Hit h=Hit(1e5,1e5,1.,0);
   for(int i=0;i<LEVELS;i++){
     vec3 s=2.*floor(q*.5+.5); q-=s; w-=s;
     vec3 c=vec3(q.x<0.?-1.:1.,q.y<0.?-1.:1.,q.z<0.?-1.:1.), e=q-c, g=w-c; float ee=dot(e,e), gg=dot(g,g);
     float f=(ee-1.)/(2.*lam), b=(gg-1.)/mu, d=2.*f/(1.+sqrt(max(1.+2.*f*b,0.)));
-    float r=1./max(abs(b),1e-4); d+=r*(1.-rho*smoothstep(tiny,tiny*3.,r));   // drawn a little smaller than its place, and melting away when too small to see
-    if(r>tiny&&d<h.d) h=Hit(d,d,i);
+    float r=1./max(abs(b),1e-4), R=r*rho*smoothstep(tiny,tiny*3.,r); d+=r-R;   // drawn a little smaller than its place, and melting away when too small to see
+    if(r>tiny&&d<h.d) h=Hit(d,d,R,i);
     if(ee<1.){ k=(1.-ee)/(2.*lam); k=2.*k/(1.+sqrt(max(1.-2.*k*b,0.)))+tiny*.45; h.go=min(h.d,k); return h; }
     if(lam*tiny>4.) break;
     k=2./max(dot(q,q),1e-6); q*=k; lam*=k; k=2./max(dot(w,w),1e-6); w*=k; mu*=k;
@@ -131,7 +131,7 @@ vec3 shade(vec3 p,vec3 u,float T,float Z,float pix,float reach,float tiny,int le
     vec3 body=skin*(beam*smoothstep(-.06,.3,lit)*max(lit+.06,0.)*sun*(.45+.55*ao)+(LIGHTCOLOR*.007+vec3(.002,.003,.006))*ao);
     if(k==2){ vec3 city=textureGrad(night,st,da,db).rgb; body+=city*city*vec3(16.,8.5,3.2)*(1.-smoothstep(-.10,.10,lit))*ao; }
     // The light is behind most of them, so what shows is the edge it burns round
-    float edge=1.-facing, against=max(dot(u,L),0.); body+=(air(k)*pow(edge,k==2?3.:5.)*.9+LIGHTCOLOR*pow(edge,12.)*2.6*against*clamp(.04/foot,0.,1.))*smoothstep(.55,1.,open)*beam*mix(.3,1.,sun)*smoothstep(-.8,.25,lit)*(.2+.8*against);
+    float edge=1.-max(facing,min(sqrt(foot),.5)), against=max(dot(u,L),0.); body+=(air(k)*pow(edge,k==2?3.:5.)*.9+LIGHTCOLOR*pow(edge,12.)*2.6*against*clamp(.04/foot,0.,1.))*smoothstep(.55,1.,open)*beam*mix(.3,1.,sun)*smoothstep(-.8,.25,lit)*(.2+.8*against);
     body*=hollow<0.?.15:1.;                                                        // one world is turned inside out round all the others: keep it dark
     col=mix(col,body,smoothstep(0.,.7,open));
   }
@@ -142,7 +142,7 @@ vec3 picture(vec3 ro,vec3 rd,vec2 uv){
   vec3 u=vec3(rd.xy,rd.z*squeeze); float stretch=1./length(u); u*=stretch;
   float zr=rd.z*stretch, pix=2.*lens.y/resolution.y*stretch;
   float T=.004+min(bore/max(length(u.xy),.02),5.);      // nothing blocks the middle of the tunnel
-  Hit h=Hit(1e5,1e5,0); bool hit=false; vec3 p=ro, pe=ro; float edge=1e3, was=1e5, Te=0., Ze=0., Z=0.; int le=0;
+  Hit h=Hit(1e5,1e5,1.,0); bool hit=false; vec3 p=ro, pe=ro; float edge=1e3, whole=1., was=1e5, Te=0., Ze=0., Z=0.; int le=0;
   vec3 toward=light-ro; float reach=max(length(toward),1e-4); lamp=focus+toward*.16;   // the worlds are lit from a little beyond, so that those beside the light are half dark
   float far=mix(9.,reach*3.2,open);
   if(open<=0.&&front>59.) T=far+1.;                     // before the light arrives there is nothing to see
@@ -150,14 +150,14 @@ vec3 picture(vec3 ro,vec3 rd,vec2 uv){
     if(T>far) break;
     Z=T*zr; p=ro+u*T; vec2 m=u.xy*T; float tw=twist*Z, cs=cos(tw), sn=sin(tw); p.xy=ro.xy+mat2(cs,sn,-sn,cs)*m+vec2(curve,curve*.45)*Z*Z;
     float px=pix*T, tiny=max(smallest,px*3.);
-    h=pack(p,tiny); if(h.d<px*.3||(i==STEPS-1&&h.d<px*mix(50.,4.,open))){ hit=true; break; }
-    if(h.d<edge*px){ edge=h.d/px; pe=p; le=h.level; Te=T; Ze=Z; }                    // a world this ray only just missed covers part of the pixel
+    h=pack(p,tiny); if(h.d<px*.3&&h.r>px||(i==STEPS-1&&h.d<px*mix(50.,1.,open))){ hit=true; break; }
+    if(h.d<edge*px){ edge=h.d/px; whole=min(h.r/px,1.); pe=p; le=h.level; Te=T; Ze=Z; }   // a world this ray only just missed, or one smaller than a pixel, covers part of it
     float stride=h.d>was?1.7:.95; was=h.d;                                             // moving away from the nearest world: longer strides are safe
-    T+=max(h.go*stride,px*(.6+.005*float(i*i)))/(1.+abs(zr)*(abs(curve*Z)*2.2+abs(twist)*length(m)));
+    T+=max(h.go*stride,px*min(.6+.005*float(i*i),max(h.r/px*.5,.6)))/(1.+abs(zr)*(abs(curve*Z)*2.2+abs(twist)*length(m)));
   }
   if(!hit) T=max(T,far);                                // out of steps: whatever is there is lost in the haze
   vec3 col=hit?shade(p,u,T,Z,pix,reach,max(smallest,pix*T*3.),h.level,true):vec3(0.);
-  if(edge<1.25&&(!hit||Te<T*.985)) col=mix(col,shade(pe,u,Te,Ze,pix,reach,max(smallest,pix*Te*3.),le,false),(1.-smoothstep(.3,1.25,edge))*.9);
+  if(edge<1.25&&(!hit||Te<T*.985)) col=mix(col,shade(pe,u,Te,Ze,pix,reach,max(smallest,pix*Te*3.),le,false),(1.-smoothstep(.3,1.25,edge))*.9*whole);
   // The far worlds sink into the haze the light makes, brightest towards the light
   float beside=length(cross(normalize(toward),u)), deep=min(T,far)/reach, veil=max(1.-exp(-pow(max(deep-.35,0.)*.75,1.6)),smoothstep(.7,1.,T/far));
   col=mix(col,LIGHTCOLOR*LIGHTCOLOR*(.004+.13/(1.+beside*beside*26.)),veil*smoothstep(0.,.8,open));
