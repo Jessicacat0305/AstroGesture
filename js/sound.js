@@ -2,10 +2,11 @@
 import { grade } from './scene.js';
 import { readSurfaceSound } from './surface.js';
 import { state } from './state.js';
+import { gradual } from './helpers.js';
 
 const SETTINGS_KEY = 'astrogesture-sound';
 const FADE_PLACE = .40, FOLLOW_CUE = .055, FADE_MUTE = .30; // seconds
-const NOISE_SECONDS = 32, NOISE_SEAM_SECONDS = .12, NOISE_RATE = 48000, NOISE_SLICE = 60000;   // the last: samples worked out at a time
+const NOISE_SECONDS = 32, NOISE_SEAM_SECONDS = .12, NOISE_RATE = 48000, NOISE_SLICE = 20000;   // the last: samples worked out at a time
 const PEAK_LIMIT = .70, LIMIT_KNEE = .53;
 const SPACE_LEVEL = .018, FLIGHT_LEVEL = .55, PASSAGE_LEVEL = .75;
 const MARS_LEVEL = .68, MARS_GUST = .34, MARS_GRIT = .075;
@@ -40,8 +41,8 @@ function showSound() {
 }
 showSound();
 
-// The noise everything is made from is worked out a slice at a time behind the title, so the first click doesn't wait for it.
-const noise = (function* () {
+// The noise everything is made from is worked out while the textures load, so the first click doesn't wait for it
+const noise = gradual(function* () {
     const frames = NOISE_SECONDS * NOISE_RATE, seam = Math.round(NOISE_SEAM_SECONDS * NOISE_RATE), data = new Float32Array(frames);
     const lowStep = 1 - Math.exp(-2 * Math.PI * 85 / NOISE_RATE);
     const midStep = 1 - Math.exp(-2 * Math.PI * 850 / NOISE_RATE);
@@ -57,19 +58,15 @@ const noise = (function* () {
         if (i % NOISE_SLICE === 0) yield;
     }
     return data;
-})();
-let samples = null;
-function workOnNoise() { const step = samples ? null : noise.next(); if (step?.done) samples = step.value; return !samples; }
-export function prepareSound() {
-    // Asking which devices there are also wakes the browser's sound system, without holding anything up. Left asleep,
-    // it keeps the first click waiting for up to half a second
-    navigator.mediaDevices?.enumerateDevices().catch(() => {});
-    (function more() { if (workOnNoise()) setTimeout(more, 30); })();
-}
+});
+(function more() { if (noise.work()) setTimeout(more, 10); })();
+// Asking which devices there are also wakes the browser's sound system, without holding anything up. Left asleep,
+// it keeps the first click waiting for up to half a second
+navigator.mediaDevices?.enumerateDevices().catch(() => {});
 
 function loopBuffer(ctx) {
-    while (workOnNoise());
-    const buffer = ctx.createBuffer(1, samples.length, NOISE_RATE); buffer.copyToChannel(samples, 0);
+    const samples = noise.finish(), buffer = ctx.createBuffer(1, samples.length, NOISE_RATE);
+    buffer.copyToChannel(samples, 0);
     return buffer;
 }
 

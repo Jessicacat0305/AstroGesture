@@ -10,8 +10,8 @@ import * as THREE from 'three';
 import { renderer } from '../scene.js';
 import { planets } from '../bodies.js';
 import { HALO, PLANET, RING, VERT } from '../shaders.js';
-import { clamp, mix } from '../helpers.js';
-import { NOISE, bump, random, screen, smooth, smoother } from './kit.js';
+import { clamp, gradual, mix } from '../helpers.js';
+import { NOISE, bump, random, screen, smooth, smoother, stages } from './kit.js';
 import { CUES } from './timeline.js';
 
 const CUE = CUES.zoomout;
@@ -64,13 +64,14 @@ function direction(rnd, out) {
 }
 const bell = rnd => (rnd() + rnd() + rnd() - 1.5) * .82;   // roughly a normal distribution
 
-// Paint a picture once, on the graphics card
-function paint(target, fragment, uniforms = {}) {
+// Pictures painted once, on the graphics card. The director has the shader prepared first, with the act's others
+function brush(fragment, uniforms) {
     const material = new THREE.ShaderMaterial({ uniforms, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vUv; void main(){ vUv=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: fragment });
-    const stage = new THREE.Scene(); stage.add(unseen(new THREE.Mesh(TRIANGLE, material)));
-    const was = renderer.getRenderTarget();
-    renderer.setRenderTarget(target); renderer.render(stage, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)); renderer.setRenderTarget(was);
-    material.dispose();
+    const stage = new THREE.Scene(), flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); stage.add(unseen(new THREE.Mesh(TRIANGLE, material))); stages.push([stage, flat]);
+    return {
+        dispose() { material.dispose(); },
+        paint(target) { const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.render(stage, flat); renderer.setRenderTarget(was); },
+    };
 }
 const picture = (size, mips = true) => new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: mips, minFilter: mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter, anisotropy: 4 });
 
@@ -127,18 +128,22 @@ const OURS = [2, 3.7, .24, 3.7, 1, 1];
 
 // Sixteen different galaxies on one sheet, for all the others. The first is ours.
 const TILES = 4, SHEET = 2048;
-function paintSheet() {
-    const sheet = picture(SHEET), rnd = random(41), tile = SHEET / TILES;
-    sheet.scissorTest = true;
-    for (let i = 0; i < TILES * TILES; i++) {
-        const kind = i === 0 ? OURS : i > 13 ? [2, 3, .2, i, 0, 0, 1] : [i % 5 === 4 ? 3 : i % 5 === 3 ? 4 : 2, 1.9 + rnd() * 2.8, .08 + rnd() * .22, 11 + i * 3.1, .7 + rnd() * .9, .4 + rnd()];
-        const x = i % TILES * tile, y = Math.floor(i / TILES) * tile;
-        sheet.viewport.set(x, y, tile, tile); sheet.scissor.set(x, y, tile, tile);
-        sheet.texture.generateMipmaps = i === TILES * TILES - 1;
-        paint(sheet, `varying vec2 vUv; ${DISC} ${STARLIGHT}
-            void main(){ vec4 s=disc((vUv*2.-1.)*1.16); vec3 c=(OLD*s.x*1.7+YOUNG*s.y*1.5+BORN*s.z*1.2)*exp(-s.w*REDDEN*1.5); gl_FragColor=vec4(c,1.); }`, discUniforms(...kind));
-    }
-    return sheet.texture;
+function galaxySheet() {
+    const target = picture(SHEET), tile = SHEET / TILES, look = discUniforms(...OURS);
+    const one = brush(`varying vec2 vUv; ${DISC} ${STARLIGHT}
+        void main(){ vec4 s=disc((vUv*2.-1.)*1.16); vec3 c=(OLD*s.x*1.7+YOUNG*s.y*1.5+BORN*s.z*1.2)*exp(-s.w*REDDEN*1.5); gl_FragColor=vec4(c,1.); }`, look);
+    return { texture: target.texture, *paint() {
+        const rnd = random(41); target.scissorTest = true;
+        for (let i = 0; i < TILES * TILES; i++) {
+            const kind = i === 0 ? OURS : i > 13 ? [2, 3, .2, i, 0, 0, 1] : [i % 5 === 4 ? 3 : i % 5 === 3 ? 4 : 2, 1.9 + rnd() * 2.8, .08 + rnd() * .22, 11 + i * 3.1, .7 + rnd() * .9, .4 + rnd()];
+            const x = i % TILES * tile, y = Math.floor(i / TILES) * tile, next = discUniforms(...kind);
+            for (const k in next) look[k].value = next[k].value;
+            target.viewport.set(x, y, tile, tile); target.scissor.set(x, y, tile, tile);
+            target.texture.generateMipmaps = i === TILES * TILES - 1;
+            one.paint(target); yield;
+        }
+        one.dispose();
+    } };
 }
 
 // ==== The hand ============================================================================
@@ -258,7 +263,7 @@ const FILL = .1;                      // marks the dust between the threads, whi
 const KNUCKLE = .3, CAP = 4;          // marks the grains that cap a bent finger, which carry the cap's radius (times CAP) instead of a second bone's share
 const VIOLET = [.30, .27, 1], ROSE = [.95, .38, .62], GOLD = [1, .70, .34], AMBER = [1, .434, .133], ICE = [.55, .74, 1];
 
-function buildCloud() {
+function* buildCloud() {
     const total = COUNT.web + COUNT.threads + COUNT.dust + COUNT.knuckles + COUNT.bones, v = [0, 0, 0];
     // Millions of random numbers are needed, so a long list of them is made once and read again and again, shifted each time so that nothing repeats
     const list = new Float32Array(131071), roll = random(90210); for (let i = 0; i < list.length; i++) list[i] = roll();
@@ -280,10 +285,11 @@ function buildCloud() {
     const colour = [0, 0, 0], blend = (a, b, k) => { for (let i = 0; i < 3; i++) colour[i] = a[i] + (b[i] - a[i]) * k; return colour; };
 
     // Join each knot to its nearest few, then hang grains on the lines: thin in the middle, thick at the knots
-    function weave(knots, mass, links, count, span, reach, put) {   // span: how far along the list a neighbour can be
+    function* weave(knots, mass, links, count, span, reach, put) {   // span: how far along the list a neighbour can be
         const edges = [], best = new Float32Array(links), who = new Int32Array(links), seen = new Set(), m = mass.length;
         let long = 0;
         for (let i = 0; i < m; i++) {
+            if (i % 8 === 0) yield;
             best.fill(1e9); who.fill(-1);
             const x = knots[i * 3], y = knots[i * 3 + 1], z = knots[i * 3 + 2], ri = reach(i);
             for (let j = Math.max(0, i - span); j < Math.min(m, i + span); j++) {
@@ -296,6 +302,7 @@ function buildCloud() {
             for (let k = 0; k < links; k++) { const j = who[k], key = Math.min(i, j) * 65536 + Math.max(i, j); if (j < 0 || seen.has(key)) continue; seen.add(key); edges.push(i, j, .35 + rnd() * rnd() * 1.6); long += edges[edges.length - 1]; }
         }
         for (let e = 0; e < edges.length; e += 3) {
+            yield;
             const i = edges[e] * 3, j = edges[e + 1] * 3, heavy = edges[e + 2], many = Math.round(count * heavy / long), strands = 2 + (rnd() * 3 | 0);
             const dx = knots[j] - knots[i], dy = knots[j + 1] - knots[i + 1], dz = knots[j + 2] - knots[i + 2], l = Math.sqrt(dx * dx + dy * dy + dz * dz);
             const bow = Array.from({ length: strands }, () => [bell(rnd) * .16, bell(rnd) * .16, bell(rnd) * .16, 1 + (rnd() * 3 | 0), rnd() * TAU]);
@@ -312,6 +319,7 @@ function buildCloud() {
     // 1. The web we fly out through
     const decades = Math.log(WEB_TO / WEB_FROM), many = 900, knots = new Float32Array(many * 3), mass = new Float32Array(many);
     for (let i = 0; i < many; i++) {
+        if (i % 16 === 0) yield;
         let best = -1, bx = 0, by = 0, bz = 0;
         for (let tries = 0; tries < 5; tries++) {   // keep the loneliest of a few places, which leaves real voids between them
             direction(rnd, v); const r = WEB_FROM * Math.exp(decades * (i + rnd()) / many); let lonely = 1e9;
@@ -321,7 +329,7 @@ function buildCloud() {
         knots[i * 3] = bx; knots[i * 3 + 1] = by; knots[i * 3 + 2] = bz; mass[i] = rnd() ** 4;
     }
     const radius = i => Math.hypot(knots[i * 3], knots[i * 3 + 1], knots[i * 3 + 2]);
-    weave(knots, mass, 3, COUNT.web, 170, radius, (x, y, z, end, m, heavy) => {
+    yield* weave(knots, mass, 3, COUNT.web, 170, radius, (x, y, z, end, m, heavy) => {
         const r = Math.hypot(x, y, z), hot = end * end * end * end, haze = rnd() < .03;
         const flat = Math.min(1, .1 / (Math.abs(z) + 1e-6));   // stay inside the palm
         blend(VIOLET, ROSE, clamp(hot * 1.3 + rnd() * .25)); if (hot > .5) blend(ROSE, GOLD, clamp((hot - .5) * 2 + rnd() * .2));
@@ -333,6 +341,7 @@ function buildCloud() {
     const dense = 1250, spots = new Float32Array(dense * 3), weight = new Float32Array(dense), spot = [0, 0, 0];
     let placed = 0;
     for (let tries = 0; tries < dense * 5 && placed < dense; tries++) {
+        if (tries % 16 === 0) yield;
         if (!onSkin(rnd, spot)) continue;
         const deep = rnd() < .2 ? rnd() * .06 : rnd() * .012; feel(spot[0], spot[1], spot[2]);
         const x = spot[0] - skin.x * deep, y = spot[1] - skin.y * deep, z = spot[2] - skin.z * deep; let free = true;
@@ -341,7 +350,7 @@ function buildCloud() {
         spots[placed * 3] = x; spots[placed * 3 + 1] = y; spots[placed * 3 + 2] = z; weight[placed++] = rnd() ** 4;
     }
     const upTo = n + COUNT.threads;
-    weave(spots.subarray(0, placed * 3), weight.subarray(0, placed), 3, COUNT.threads, placed, () => 1, (x, y, z, end, m, heavy) => {
+    yield* weave(spots.subarray(0, placed * 3), weight.subarray(0, placed), 3, COUNT.threads, placed, () => 1, (x, y, z, end, m, heavy) => {
         const hot = end ** 4, haze = rnd() < .03; feel(x, y, z);
         blend(VIOLET, ROSE, clamp(hot * 1.2 + rnd() * .3)); if (hot > .55) blend(ROSE, GOLD, clamp((hot - .55) * 2.2 + rnd() * .2));
         grain(x, y, z, haze ? .028 : .0028 * (.65 + rnd() ** 6 * 2.4), colour, haze ? .055 : (.26 + .8 * hot * (.3 + m)) * (.5 + .5 * heavy), 0, true); belongs();
@@ -349,6 +358,7 @@ function buildCloud() {
 
     // 3. Dust on the skin
     while (n < upTo + COUNT.dust && onSkin(rnd, spot)) {
+        if (n % 128 === 0) yield;
         feel(spot[0], spot[1], spot[2]);
         const deep = rnd() ** 3 * .02 - (rnd() < .06 ? rnd() * .03 : 0), x = spot[0] - skin.x * deep, y = spot[1] - skin.y * deep, z = spot[2] - skin.z * deep;
         const haze = rnd() < .05; grain(x, y, z, haze ? .034 : .0024 * (.6 + rnd() ** 8 * 3), rnd() < .3 ? ICE : AMBER, haze ? .035 : .12 + .24 * rnd(), FILL, true); belongs();
@@ -356,6 +366,7 @@ function buildCloud() {
 
     // 4. Round caps on the knuckles, seen only when the finger is bent
     for (let k = 0; k < COUNT.knuckles; k++) {
+        if (k % 512 === 0) yield;
         const b = [1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18][k % 14], p = part[b]; direction(rnd, v);
         skin.x = v[0]; skin.y = v[1]; skin.z = v[2]; skin.a = b; skin.b = b + 1; skin.w = p.rb * CAP;
         grain(p.x + p.dx + v[0] * p.rb, p.y + p.dy + v[1] * p.rb, p.z + p.dz + v[2] * p.rb, .0024 * (.6 + rnd() ** 8 * 3), rnd() < .3 ? ICE : AMBER, .14 + .2 * rnd(), KNUCKLE, true); belongs();
@@ -363,6 +374,7 @@ function buildCloud() {
 
     // 5. Strands along the bones
     while (n < total) {
+        if (n % 128 === 0) yield;
         const chain = CHAINS[Math.min(5, rnd() * 5.25 | 0)], b = chain[Math.min(chain.length - 1, rnd() * chain.length | 0)], p = part[b], o = b * 12, joints = rnd() < .34;
         const h = joints ? 1 : rnd(), strand = rnd() * 4 | 0, turn = strand * TAU / 4 + h * 4.2 + b * 1.7, wide = joints ? 0 : .021 * Math.sin(h * Math.PI) + .004, c = Math.cos(turn) * wide, s = Math.sin(turn) * wide;
         const loose = joints ? .003 / (.07 + rnd()) : .0035 * (rnd() < .2 ? 4 : 1); direction(rnd, v);
@@ -376,6 +388,7 @@ function buildCloud() {
     geometry.setAttribute('facing', new THREE.BufferAttribute(normal, 4, true)); geometry.setAttribute('bones', new THREE.BufferAttribute(bones, 4)); geometry.setAttribute('tint', new THREE.BufferAttribute(tint, 4, true));
     return geometry;
 }
+export const groundwork = gradual(buildCloud);   // the slow part of this act, which the director has done a little at a time, ahead
 
 // Carries a point of the relaxed hand to where that part of your hand was `row` steps ago
 const POSE = `uniform sampler2D pose;
@@ -511,7 +524,13 @@ export function createZoomout() {
 
     // --- The Milky Way: a map of it from above, then light and dust worked out along every line of sight through the disc
     const map = picture(2048), sunSpot = new THREE.Vector3(.42, .004, .30), middle = new THREE.Vector3();
-    paint(map, `varying vec2 vUv; ${DISC} void main(){ gl_FragColor=disc((vUv*2.-1.)*1.16); }`, discUniforms(...OURS));
+    const ours = brush(`varying vec2 vUv; ${DISC} void main(){ gl_FragColor=disc((vUv*2.-1.)*1.16); }`, discUniforms(...OURS)), sheet = galaxySheet();
+    // Painted a piece at a time, if there is time for that before the act starts
+    const painting = gradual(function* () {
+        const strips = 16, tall = map.height / strips; map.scissorTest = true;
+        for (let i = 0; i < strips; i++) { map.scissor.set(0, i * tall, map.width, tall); map.texture.generateMipmaps = i === strips - 1; ours.paint(map); yield; }
+        ours.dispose(); yield* sheet.paint();
+    });
     const turn = { value: [1, 0, 0, 1] }, galaxyUnit = { value: 1 };
     const galaxy = screen({ scale: .7, uniforms: { map: { value: map.texture }, into: { value: into }, middle: { value: middle }, unit: galaxyUnit, spin: turn, gain: { value: 1 } }, fragment: `
         uniform sampler2D map; uniform mat3 into; uniform mat2 spin; uniform vec3 middle; uniform float unit, gain; ${STARLIGHT}
@@ -565,7 +584,7 @@ export function createZoomout() {
     place.set([0, 0, 0, 1], 0); { const n = new THREE.Vector3(0, 1, 0).applyQuaternion(lean); axis.set([n.x, n.y, n.z, 0], 0); kind.set([0, .5, 1, .5], 0); }   // ours, once it is small
     const otherShape = new THREE.InstancedBufferGeometry(); otherShape.setAttribute('position', new THREE.Float32BufferAttribute(QUAD, 3)); otherShape.instanceCount = OTHERS;
     otherShape.setAttribute('place', new THREE.InstancedBufferAttribute(place, 4)); otherShape.setAttribute('axis', new THREE.InstancedBufferAttribute(axis, 4)); otherShape.setAttribute('kind', new THREE.InstancedBufferAttribute(kind, 4));
-    const others = add(new THREE.Mesh(otherShape, new THREE.ShaderMaterial({ ...ADD, uniforms: { sheet: { value: paintSheet() }, unit: galaxyUnit, gain: { value: 1 }, ours: { value: 0 }, height, into: { value: into }, middle: { value: middle }, shown: { value: 0 } },
+    const others = add(new THREE.Mesh(otherShape, new THREE.ShaderMaterial({ ...ADD, uniforms: { sheet: { value: sheet.texture }, unit: galaxyUnit, gain: { value: 1 }, ours: { value: 0 }, height, into: { value: into }, middle: { value: middle }, shown: { value: 0 } },
         vertexShader: `attribute vec4 place, axis, kind; uniform float unit, gain, ours, height, shown; uniform mat3 into; uniform vec3 middle; varying vec2 p; varying vec3 vTilt; varying vec4 vKind; varying float vLight;
             void main(){ vec4 v=viewMatrix*vec4(place.xyz*unit,1.); float away=max(-v.z,.001), real=place.w*unit, least=2.2*away/(projectionMatrix[1][1]*height*.5), r=max(real,least);
               vec3 n=normalize(mat3(viewMatrix)*axis.xyz), to=normalize(-v.xyz); vec3 e=normalize(cross(vec3(0.,1.,0.),to)), u=cross(to,e);
@@ -588,7 +607,7 @@ export function createZoomout() {
     // --- The web, and the hand
     const poseData = new Float32Array(FRAMES * 12 * LAGS), pose = new THREE.DataTexture(poseData, FRAMES * 3, LAGS, THREE.RGBAFormat, THREE.FloatType); pose.needsUpdate = true;
     const handUnit = { value: 1 }, grasp = { value: 0 };
-    const cloud = add(new THREE.Points(buildCloud(), new THREE.ShaderMaterial({ ...ADD, uniforms: { pose: { value: pose }, unit: handUnit, time: clock, height, web: { value: 0 }, hand: { value: 0 }, amber: { value: 0 }, grasp, shimmer: { value: 0 } }, vertexShader: CLOUD_V, fragmentShader: DOT_F })));
+    const cloud = add(new THREE.Points(groundwork.finish(), new THREE.ShaderMaterial({ ...ADD, uniforms: { pose: { value: pose }, unit: handUnit, time: clock, height, web: { value: 0 }, hand: { value: 0 }, amber: { value: 0 }, grasp, shimmer: { value: 0 } }, vertexShader: CLOUD_V, fragmentShader: DOT_F })));
     const flesh = add(new THREE.Mesh(buildFlesh(), new THREE.ShaderMaterial({ colorWrite: false, side: THREE.DoubleSide, uniforms: { pose: { value: pose }, unit: handUnit }, vertexShader: `attribute float bone; uniform float unit; ${POSE} void main(){ gl_Position=projectionMatrix*viewMatrix*vec4(carried(vec4(position,1.),int(bone+.5),0)*unit,1.); }`, fragmentShader: 'void main(){ gl_FragColor=vec4(0.); }' })));
     flesh.renderOrder = -10;
 
@@ -618,9 +637,10 @@ export function createZoomout() {
 
     const scaleOf = (layer, t) => DISTANCE * Math.exp(layer - ZOOM(t)), spun = new THREE.Vector3(), eye = new THREE.Vector3(), worldAt = new THREE.Vector3();
     return {
-        scene, camera,
+        scene, camera, painting,
         enter() { last = -1; },
         update(t, dt, ctx) {
+            painting.finish();
             const { look, hand, steer } = ctx, g = ctx.grasp, rate = (ZOOM(t + .02) - ZOOM(t)) / .02;
             renderer.getDrawingBufferSize(buffer); height.value = buffer.y; clock.value = t;
 

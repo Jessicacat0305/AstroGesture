@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { BASE_FOV, camera, scene } from '../scene.js';
 import { belt, cometOrbit, corona, planets, shared, solarSystem, sun } from '../bodies.js';
-import { clamp, mix, reducedMotion } from '../helpers.js';
+import { clamp, gradual, mix, reducedMotion } from '../helpers.js';
 import { setCrush } from './crush.js';
 import { bump, ramp, random, screen, smooth, smoother } from './kit.js';
 import { CUES } from './timeline.js';
@@ -295,7 +295,7 @@ const direction = (next, out = new THREE.Vector3()) => { const y = next() * 2 - 
 // Cuts a ball into slabs of crust. Every corner of a fine icosphere belongs to its nearest seed, after the
 // space around the seeds has been crumpled, which gives ragged edges. Corners next to a border are slid onto it, so breaks
 // run smoothly instead of in zigzags. Each piece gets an outside, an inside and broken sides.
-function makeSlabs() {
+function* makeSlabs() {
     const next = random(5), plates = Array.from({ length: PLATES }, () => ({ at: direction(next) }));
     for (let round = 0; round < 3; round++) for (const p of plates) {   // push them apart a little, so none is a sliver
         const push = new THREE.Vector3(); for (const q of plates) if (q !== p) push.addScaledVector(p.at.clone().sub(q.at), .012 / Math.max(p.at.distanceToSquared(q.at), .02));
@@ -325,7 +325,9 @@ function makeSlabs() {
     const REACH = 1.6 / DETAIL;   // further than the next corner there is no border to find
     const ball = new THREE.IcosahedronGeometry(1, DETAIL).attributes.position, corners = new Map(), index = new Uint32Array(ball.count), points = [];
     const v = new THREE.Vector3(), slide = new THREE.Vector3();
+    yield;
     for (let i = 0; i < ball.count; i++) {
+        if (i % 256 === 0) yield;
         v.fromBufferAttribute(ball, i).normalize(); const key = `${Math.round(v.x * 1e4)},${Math.round(v.y * 1e4)},${Math.round(v.z * 1e4)}`;
         if (!corners.has(key)) { corners.set(key, points.length); points.push({ v: v.clone(), a: find(v).a, b: near.b, edge: near.edge, slab: near.slab }); }
         index[i] = corners.get(key);
@@ -341,18 +343,21 @@ function makeSlabs() {
     }
     // walk towards the piece next door until it is the nearer one, then close in on the border
     const from = new THREE.Vector3(), nearer = (a, b) => { crumple(v, bent); return bent.distanceToSquared(pieces[a].at) - bent.distanceToSquared(pieces[b].at); };
-    points.forEach((p, i) => {
-        if (!touched[i] || across[i] < 0) return;
+    yield;
+    for (const [i, p] of points.entries()) {
+        if (!touched[i] || across[i] < 0) continue;
+        if (i % 8 === 0) yield;
         const a = p.a, b = across[i], go = d => v.copy(from).addScaledVector(slide, d).normalize(); from.copy(p.v);
         slide.subVectors(pieces[b].at, pieces[a].at); slide.addScaledVector(from, -slide.dot(from)).normalize();
         let near_ = 0, far = .006; while (far < REACH && (go(far), nearer(a, b) < 0)) { near_ = far; far += .006; }
         for (let k = 0; k < 6; k++) { const mid = (near_ + far) / 2; go(mid); if (nearer(a, b) < 0) near_ = mid; else far = mid; }
         p.v.copy(go((near_ + far) / 2)); p.edge = 0; if (pieces[a].plate !== pieces[b].plate) p.slab = 0;
-    });
+    }
 
     // every edge that has different pieces either side of it gets a broken face on both
     const edges = new Map();
     for (let f = 0; f < owner.length; f++) for (let k = 0; k < 3; k++) {
+        if (f % 512 === 0) yield;
         const p = index[f * 3 + k], q = index[f * 3 + (k + 1) % 3], key = p < q ? p * 1e6 + q : q * 1e6 + p, seen = edges.get(key);
         if (!seen) edges.set(key, { f, p, q }); else if (owner[seen.f] !== owner[f]) { seen.other = f; seen.p2 = p; seen.q2 = q; } else edges.delete(key);
     }
@@ -363,6 +368,7 @@ function makeSlabs() {
     // a triangle with all its corners on borders would light up all over as one big crack, so it gets a middle
     const middles = new Map();
     for (let f = 0; f < owner.length; f++) {
+        if (f % 256 === 0) yield;
         const [p, q, r] = [points[index[f * 3]], points[index[f * 3 + 1]], points[index[f * 3 + 2]]]; if (p.edge || q.edge || r.edge) continue;
         v.copy(p.v).add(q.v).add(r.v).normalize(); const n = find(v); middles.set(f, points.length); points.push({ v: v.clone(), edge: Math.max(n.edge, .004), slab: Math.max(n.slab, .004) });
     }
@@ -376,13 +382,17 @@ function makeSlabs() {
         v.multiplyScalar(1 - thick * depth).toArray(position, n * 3); info.set([p.edge, id, kind ? depth : p.slab, kind], n * 4); n++;
     };
     for (let f = 0; f < owner.length; f++) {
+        if (f % 256 === 0) yield;
         const id = owner[f], [p, q, r] = [index[f * 3], index[f * 3 + 1], index[f * 3 + 2]];
         const m = middles.get(f); for (const [x, y, z] of m === undefined ? [[p, q, r]] : [[p, q, m], [q, r, m], [r, p, m]]) { put(x, id, 0, 0); put(y, id, 0, 0); put(z, id, 0, 0); }
         put(p, id, 1, 2); put(r, id, 1, 2); put(q, id, 1, 2);
     }
-    for (const e of cut) for (const [f, p, q] of [[e.f, e.p, e.q], [e.other, e.p2, e.q2]]) for (let row = 0; row < ROWS; row++) {
-        const id = owner[f], a = row / ROWS, b = (row + 1) / ROWS;
-        put(p, id, a, 1); put(p, id, b, 1); put(q, id, a, 1); put(q, id, a, 1); put(p, id, b, 1); put(q, id, b, 1);
+    for (const [i, e] of cut.entries()) {
+        if (i % 64 === 0) yield;
+        for (const [f, p, q] of [[e.f, e.p, e.q], [e.other, e.p2, e.q2]]) for (let row = 0; row < ROWS; row++) {
+            const id = owner[f], a = row / ROWS, b = (row + 1) / ROWS;
+            put(p, id, a, 1); put(p, id, b, 1); put(q, id, a, 1); put(q, id, a, 1); put(p, id, b, 1); put(q, id, b, 1);
+        }
     }
 
     // how everything moves, in Earth radii and seconds: outwards, and downwind
@@ -405,6 +415,7 @@ function makeSlabs() {
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(position, 3)); geo.setAttribute('info', new THREE.BufferAttribute(info, 4));
     return { geo, table };
 }
+export const groundwork = gradual(makeSlabs);   // the slow part of this act, which the director has done a little at a time, ahead
 
 const STREAK = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3)).setIndex([0, 1, 2, 2, 1, 3]);
 // `count` copies of a shape, each with random numbers of its own. `aim` turns the second set into a direction
@@ -474,7 +485,7 @@ export function createSupernova() {
     globe.set(east.x, north.x, out.x, east.y, north.y, out.y, east.z, north.z, out.z);
     const lens = val(new THREE.Vector3()), wind = val(0), after = val(0), fire = val(0), coreLight = val(0), heart = val(EARTH), glow = val(0), unit = val(EARTH_R), body = { center: val(EARTH), bodyR: val(EARTH_R) };
     const lit = { grain, heart, glow, unit, fire, coreLight, after, lens, ...body };
-    const slabs = makeSlabs(), ground = { ...lit, moves: val(slabs.table), swell: val(0), map: earth.uniforms.map, night: earth.uniforms.night, clouds: earth.uniforms.clouds, globe: val(globe), rise: val(RISE), dark: val(0), burn: val(0), crack: val(0), time: val(0) };
+    const slabs = groundwork.finish(), ground = { ...lit, moves: val(slabs.table), swell: val(0), map: earth.uniforms.map, night: earth.uniforms.night, clouds: earth.uniforms.clouds, globe: val(globe), rise: val(RISE), dark: val(0), burn: val(0), crack: val(0), time: val(0) };
     const crust = add(slabs.geo, new THREE.ShaderMaterial({ uniforms: ground, vertexShader: SLAB_V, fragmentShader: SLAB_F }));
     const airLight = val(0), airThick = val(1);
     const air = add(new THREE.SphereGeometry(EARTH_R * 1.06, 128, 96), new THREE.ShaderMaterial({ ...additive, uniforms: { ...body, light: airLight, thick: airThick }, vertexShader: AIR_V, fragmentShader: AIR_F }), 2); air.position.copy(EARTH);

@@ -1,7 +1,7 @@
 // director.js — notices you squeezing the Sun, and plays the film that follows, act by act.
 //
 // Each act is a file in this folder whose create function returns
-//   { scene, camera, enter(ctx), update(t, dt, ctx), leave() }
+//   { scene, camera, enter(ctx), update(t, dt, ctx), leave() }      and maybe `painting`: work the graphics card can do ahead
 // The director owns everything they share: the running order, cuts and dissolves, the lens (ctx.look),
 // your hand (ctx.hand), captions, skipping, and getting back to the app at the end.
 
@@ -18,10 +18,10 @@ import { clamp, damp, mix, reducedMotion } from '../helpers.js';
 import { setCrush, setPull, shiver } from './crush.js';
 import { bump, quality, random, smooth, stages } from './kit.js';
 import { CAPTIONS, CUES, DISSOLVE, GIVES, HOLD_DELAY, HOLD_SECONDS, LET_GO_SECONDS, ORDER } from './timeline.js';
-import { createSupernova } from './supernova.js';
+import { createSupernova, groundwork as earthInPieces } from './supernova.js';
 import { createBlackhole } from './blackhole.js';
 import { createInside } from './inside.js';
-import { createZoomout } from './zoomout.js';
+import { createZoomout, groundwork as handOfGalaxies } from './zoomout.js';
 import { createGenesis } from './genesis.js';
 import { createScore } from './score.js';
 
@@ -94,11 +94,13 @@ function apply(view) {
     if (look.shake > 0 && !reducedMotion) shake(view, look.shake);
 }
 
-// Draw the heavy pictures smaller if this computer can't keep up
+// Draw the heavy pictures smaller if this computer can't keep up. In steps, because each new size needs new buffers
+let pace = 1;
 function keepPace(dt) {
     frame = damp(frame, dt, 1.5, dt);
-    if (frame > 1 / 45) quality.scale = Math.max(.4, quality.scale * (1 - .35 * dt));
-    else if (frame < 1 / 57) quality.scale = Math.min(1, quality.scale * (1 + .08 * dt));
+    if (frame > 1 / 45) pace = Math.max(.4, pace * (1 - .35 * dt));
+    else if (frame < 1 / 57) pace = Math.min(1, pace * (1 + .08 * dt));
+    if (Math.abs(pace - quality.scale) > .07 || pace === 1) quality.scale = pace;
 }
 
 // --- Words ------------------------------------------------------------------------------
@@ -113,7 +115,7 @@ function words(t) {
     const fade = c ? Math.min(1.2, (c.to - c.from) * .22) : 1;   // the shorter the words are up, the quicker they come and go
     caption.style.opacity = c ? (bump(c.from, c.from + fade, c.to - fade, c.to, t) * (1 - smooth(0, .25, ctx.grasp)) * (1 - look.black)).toFixed(3) : 0;
     // How to get out: at the start, and whenever you move the mouse
-    skipHint.textContent = pointer.source === 'hand' ? 'Tap thumb to middle finger to skip' : 'Esc to skip';
+    const how = pointer.source === 'hand' ? 'Tap thumb to middle finger to skip' : 'Esc to skip'; if (skipHint.textContent !== how) skipHint.textContent = how;
     const early = film.first ? bump(2.8, 3.4, 7, 8, t) : 0, moved = pointer.source === 'mouse' ? 1 - smooth(900, 1900, performance.now() - pointer.lastInput) : 0;
     skipHint.style.opacity = (Math.max(early, film.total > 1.5 ? moved : 0) * (1 - look.black)).toFixed(3);
 }
@@ -197,7 +199,7 @@ export function playFinale(dt, time) {
     if (film.leaving) { film.leaving += dt / SKIP_SECONDS; look.black = Math.max(look.black, clamp(film.leaving)); }
     apply(own); own.updateProjectionMatrix(); own.updateMatrixWorld();
     grade.hold.value = Math.max(0, grade.hold.value - dt / (DISSOLVE[film.name] || 1));
-    words(t); listen().play(film.name, t, ctx);
+    words(t); listen().play(film.name, t, ctx); rehearse(dt);
 
     if (film.leaving >= 1) { finish(); back = 1; listen().stop(.4); return null; }
     if (t >= end || closed) {
@@ -250,7 +252,7 @@ export async function prepareOpening(loaded) {
     if (reducedMotion) return;
     ctx.opening = true; opening = { t: CUES.genesis.bang, going: false }; act('genesis').enter(ctx);
     waiting.splice(waiting.indexOf('genesis'), 1);
-    await Promise.all([loaded, shaders(acts.genesis)]);
+    await Promise.all([loaded, shaders(acts.genesis, true)]);
     if (!state.started) for (const t of [.6, 1.4, 2.6, 4, 5.6, 7, 8.6]) stamp(acts.genesis, t, true);
 }
 function playOpening(dt) {
@@ -268,44 +270,51 @@ function listen() { const to = score ? null : soundOutput(); if (to) score = cre
 
 // --- Getting ready ----------------------------------------------------------------------
 // Building the acts and preparing their shaders takes a moment, so it is done a piece at a time behind the
-// title, and after that while nothing is moving. If you're quicker than that, an act is built when its turn comes.
+// title, and after that while nothing is moving. If you're quicker than that, it carries on while the film plays.
 const tiny = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 }), waiting = [...ORDER];
+const GROUNDWORK = { supernova: earthInPieces, zoomout: handOfGalaxies };
 const TITLE_SECONDS = 2.2;   // how long the title has to itself first
-const breath = () => new Promise(done => setTimeout(done, 90));
+const breath = (ms = 90) => new Promise(done => setTimeout(done, ms));
 let resting = 0, busy = false;
 const still = () => !isFlying() && !surfaceMode() && !state.isSelectionMode && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_SECONDS * 1000;
 function rehearse(dt) {
     resting = !state.started || still() ? resting + dt : 0;
-    if (busy || !waiting.length || resting < (state.started ? .4 : TITLE_SECONDS) && !(squeeze > 0 && squeeze < .3)) return;
+    if (busy || !waiting.length || !film && !squeeze && resting < (state.started ? .4 : TITLE_SECONDS)) return;
     const name = waiting.shift(); busy = true;
     prepare(name).catch(err => console.warn('Could not prepare', name, err)).finally(() => { busy = false; });
 }
-// The browser prepares these on other threads if it is asked ahead of time
-function shaders(a) {
-    const was = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget2);   // the buffer everything is drawn into. (The other is never used, so it never takes up memory.)
-    const ready = [[a.scene, a.camera], ...stages.splice(0)].map(([s, c]) => renderer.compileAsync(s, c));
-    renderer.setRenderTarget(was); return Promise.all(ready);
+// Puts an act on for a moment, between two real frames, and then everything back as it was
+function aside(a, asOpening, work) {
+    const seat = camera.position.clone(), turn = camera.quaternion.clone(), fov = camera.fov, was = renderer.getRenderTarget();
+    ctx.opening = asOpening; neutral(); a.enter(ctx);
+    const result = work();
+    a.leave(); neutral(); renderer.setRenderTarget(was);
+    camera.position.copy(seat); camera.quaternion.copy(turn); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    if (opening) { ctx.opening = true; acts.genesis.enter(ctx); }   // the title goes on as it was
+    return result;
 }
+// The browser prepares these on other threads if it is asked ahead of time
+const shaders = (a, asOpening = false) => aside(a, asOpening, () => {
+    renderer.setRenderTarget(composer.renderTarget2);   // the buffer everything is drawn into. (The other is never used, so it never takes up memory.)
+    return Promise.all([[a.scene, a.camera], ...stages.splice(0)].map(([s, c]) => renderer.compileAsync(s, c)));
+});
 async function prepare(name) {
+    while (GROUNDWORK[name]?.work()) await breath(12);
     const a = act(name), long = name === 'zoomout' ? CUES.zoomout.live + 2 : CUES[name].end;
-    await breath(); await shaders(a);
+    await breath(); if (film?.act !== a) await shaders(a);
+    while (a.painting?.step()) await breath(30);
     for (const at of [.06, .2, .35, .5, .65, .8, .95]) {
         do await breath(); while (state.started && !film && !still());
-        if (film || squeeze > 0) return;
+        if (film) return;
         stamp(a, at * long);
     }
 }
-// A frame the size of a postage stamp, between two real ones, so the graphics card has met everything before it matters
-function stamp(a, t, asOpening = false) {
-    const seat = camera.position.clone(), turn = camera.quaternion.clone(), fov = camera.fov, was = renderer.getRenderTarget();
-    ctx.opening = asOpening; neutral(); a.enter(ctx);
+// A frame the size of a postage stamp, so the graphics card has met everything before it matters
+const stamp = (a, t, asOpening = false) => aside(a, asOpening, () => {
     a.camera.aspect = innerWidth / innerHeight; a.update(t, 1 / 60, ctx);
     a.camera.updateProjectionMatrix(); a.camera.updateMatrixWorld();
-    renderer.setRenderTarget(tiny); renderer.render(a.scene, a.camera); renderer.setRenderTarget(was);
-    a.leave(); neutral();
-    camera.position.copy(seat); camera.quaternion.copy(turn); camera.fov = fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-    if (opening) { ctx.opening = true; acts.genesis.enter(ctx); }   // the title goes on as it was
-}
+    renderer.setRenderTarget(tiny); renderer.render(a.scene, a.camera);
+});
 
 // Jump to a moment in the film. Used for testing
 export function seek(name, t = 0) {

@@ -23,6 +23,18 @@ export const easeInOut = t => t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2;
 export const easeOut = t => 1 - (1 - t) ** 4;
 export const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// Long work done a little at a time, so nothing on screen has to wait for it. `steps` is a generator that yields often
+// and returns the result. step() does the next piece and work() carries on for about `ms`, and both say whether there is
+// more to do. finish() does all that is left.
+export function gradual(steps) {
+    const run = steps(); let result, more = true;
+    const step = () => { if (more) { const { value, done } = run.next(); if (done) { more = false; result = value; } } return more; };
+    return {
+        step, work(ms = 4) { const from = performance.now(); while (step() && performance.now() - from < ms); return more; },
+        finish() { while (step()); return result; },
+    };
+}
+
 // Reusable radial-gradient glow sprite texture (comet head).
 export function makeGlowTexture(inner, mid) {
     const c = document.createElement('canvas'); c.width = c.height = 256;

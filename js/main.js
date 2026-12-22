@@ -9,7 +9,7 @@ import { state } from './state.js';
 import { shared, updateBodies } from './bodies.js';
 import { INTRO_SECONDS, updateCamera } from './camera.js';
 import { updateSurface } from './surface.js';
-import { prepareSound, startSound, toggleSound, updateSound } from './sound.js';
+import { startSound, toggleSound, updateSound } from './sound.js';
 import { updateHand, palm, handAlpha } from './hand.js';
 import { initInteraction, updateInteraction, pointer, on } from './interaction.js';
 import { updateUI, updateCard, updateStatus, begin, onUI, say } from './ui.js';
@@ -49,7 +49,8 @@ function animate() {
     grip = damp(grip, state.hand.grip, 9, dt);
     shared.hand.value.copy(palm); shared.handI.value = handAlpha * mix(1, 2.2, grip); shared.handR.value = depth * 0.22;
 
-    updateDock(dt); updateCard(dt, portraits); updateStatus(dt, pointer.source); updateOverlay(dt, view); updateTutorial(dt);
+    if (!film) updateDock(dt);
+    updateCard(dt, portraits); updateStatus(dt, pointer.source); updateOverlay(dt, view); updateTutorial(dt);
     updateConstellations(dt);
     // Controls step back when nobody is using them, and return on any movement
     document.body.classList.toggle('idle', state.started && !film && !tutoring() && !controlsOpen() && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_MS);
@@ -88,5 +89,5 @@ initInteraction(renderer.domElement);
 const textures = new Promise(done => { THREE.DefaultLoadingManager.onLoad = done; });
 Promise.race([prepareOpening(textures), new Promise(done => setTimeout(done, LONGEST_WAIT_MS))]).then(() => {
     document.body.classList.add('ready'); clock.start(); animate();
-    setTimeout(() => { preloadModel(); prepareSound(); }, 1500);   // after the title has faded in, so loading can't stutter that
+    setTimeout(preloadModel, 1500);   // after the title has faded in, so loading can't stutter that
 });

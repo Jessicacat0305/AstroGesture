@@ -19,6 +19,8 @@ export const renderer = new THREE.WebGLRenderer({ powerPreference: 'high-perform
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));   // full Retina costs a lot for little gain
 renderer.toneMapping = THREE.NoToneMapping;                        // the grade pass does this instead
 document.body.prepend(renderer.domElement);
+// When the graphics card is reset, everything painted on it is gone and the page would stay half empty. So it starts again
+renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
 
 // The composer draws into its own buffer, so 4x multisampling has to be set here.
 // HalfFloat keeps brightness above 1.0, which lets only the Sun and other hot spots bloom.
@@ -37,10 +39,11 @@ composer.addPass(bloom);
 });
 
 // Keeps a copy of one frame, so the next shot can dissolve in over it. Off except on the frame it copies.
+// It copies the very first frame as well, so that its shader is ready long before it's needed.
 class HoldPass extends Pass {
     constructor() {
         super();
-        this.enabled = this.needsSwap = false;
+        this.needsSwap = false;
         this.target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
         this.quad = new FullScreenQuad(new THREE.ShaderMaterial({ ...CopyShader, uniforms: THREE.UniformsUtils.clone(CopyShader.uniforms) }));
     }
