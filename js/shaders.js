@@ -10,6 +10,10 @@ float vn(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.-2.*f);
              mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z); }
 float fbm(vec3 p){ float a=.5, s=0.; for(int i=0;i<5;i++){ s+=a*vn(p); p=p*2.03+7.1; a*=.5; } return s; }`;
 
+// Before a graphics card can use a shader its compiler likes to write every round of a short loop out in full. The picture is no quicker for it, but
+// the first visit is slower: with a planet's shader it can take twice as long. It can't when it doesn't know how many rounds there are. (Nobody ever sets `nought`, so it is 0.)
+export const brief = glsl => 'uniform int nought;\n' + glsl.replace(/(for\(int \w+=\d+;\w+<=?[^;]+)/g, '$1+nought');
+
 // When the Sun gives way, a wave runs out from it and the orbits ring like strings. How far a point is lifted by it
 export const RIPPLE = `uniform vec2 jolt;
 float ripple(vec3 p){ if(jolt.x<=0.) return 0.; float r=length(p.xz), late=jolt.y-r/3400.; if(late<=0.) return 0.;

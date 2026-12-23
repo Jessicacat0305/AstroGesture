@@ -8,7 +8,7 @@ import { camera } from './scene.js';
 import { loadColor, damp, clamp, spring } from './helpers.js';
 import { buildSky } from './sky.js';
 import { state, ZOOM_MAX } from './state.js';
-import { shared, solarSystem } from './space.js';
+import { canGoDark, shared, solarSystem } from './space.js';
 import { corona, RADIUS, sunMesh, updateSun } from './sun.js';
 import { belt, cometOrbit, updateBelt } from './belt.js';
 import { onOrbit, orbitLine, orbitOf } from './orbits.js';
@@ -53,12 +53,12 @@ const planetData = [
     { name: "Neptune", look: neptune, e: 0.01, inc: 1.77, node: 131.8, peri: 273.2, dist: 2400, size: 42, speed: 0.005, tilt: 28, glow: 0x6699ff, type: "Ice giant", realDist: 4515, km: 49528, day: "16.1 hours", year: "163.7 years", temp: -200, desc: "The last planet, and the windiest." },
 ];
 
-// Dresses a world in its look and hangs it from `tilt`, a pivot that leans over like its axis. The film builds small ones with this too
+// Dresses a world in its look and hangs it from `tilt`, a pivot that leans over like its axis. The dock (js/studio.js) and the film build theirs with this too, so that all of them share their shaders
 export function dress(data, tilt, more) {
     const { mesh, halo, uniforms } = ball(data.look, data.size, more);
     const world = { data, look: data.look, tilt, mesh, halo, uniforms, size: data.size };
     tilt.add(mesh); if (halo) tilt.add(halo);
-    data.look.build?.(world);
+    data.look.build?.(world); canGoDark(tilt);
     return world;
 }
 

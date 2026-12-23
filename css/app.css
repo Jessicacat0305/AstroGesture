@@ -21,25 +21,35 @@ svg { display: block; }
 @media (prefers-reduced-transparency: reduce) { .glass { background: #191613; -webkit-backdrop-filter: none; backdrop-filter: none; } }
 @media (prefers-contrast: more) { .glass { background: #100e0c; box-shadow: inset 0 0 0 1px var(--ink-2); } }
 
-#loading { position: fixed; inset: 0; display: grid; place-items: center; color: var(--ink-3); }
-.ready #loading { display: none; }
-body:not(.ready) > :not(#loading, canvas, script) { visibility: hidden; }
+body:not(.ready) > :not(#title, #dawn, canvas, script) { visibility: hidden; }
 
 /* ---- Title ---- */
 #title { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 24px 26vh; opacity: 1; transition: opacity 280ms var(--out), visibility 0s 280ms; }
 body:not([data-mode=title]) #title { opacity: 0; visibility: hidden; }
 #title h2 { font-weight: 200; font-size: clamp(54px, 10.5vw, 168px); line-height: .95; letter-spacing: -.045em; }
 #title p { margin-top: 18px; font-size: clamp(18px, 1.7vw, 24px); font-weight: 300; color: var(--ink-2); }
-#title div { display: flex; gap: 12px; margin-top: 38px; }
+#title div { position: relative; display: flex; gap: 12px; margin-top: 38px; }
 #title small { margin-top: 20px; font-size: 14px; color: var(--ink-2); text-shadow: 0 1px 12px #000; }
 .solid, .plain { height: 52px; padding: 0 28px; border-radius: 26px; font-size: 17px; font-weight: 500; transition: transform 160ms var(--out), background-color 160ms ease; }
 .solid { background: var(--ink); color: #1a140c; }
 .plain { background: rgba(0, 0, 0, .34); box-shadow: inset 0 0 0 1px rgba(245, 239, 230, .3); font-weight: 400; }
 .solid:active, .plain:active, .is-pressed.solid { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) { .solid:hover { background: #fff; } .plain:hover { background: rgba(0, 0, 0, .55); } }
-.ready #title > * { animation: arrive 900ms var(--out) both; }
-.ready #title > :nth-child(1) { animation-delay: 700ms; } .ready #title > :nth-child(2) { animation-delay: 820ms; } .ready #title > :nth-child(3) { animation-delay: 940ms; } .ready #title > :nth-child(4) { animation-delay: 1040ms; }
-@keyframes arrive { from { opacity: 0; transform: translateY(16px); filter: blur(6px); } }
+/* The first thing you see is a photograph (textures/title.webp): the same Sun, with the same arches on it, long before the page can draw it. The real one comes in over it when everything is ready, and starts to move */
+#dawn { position: fixed; z-index: -1; left: 50%; top: 0; height: 100%; translate: -50%; opacity: 0; transition: opacity 1.4s ease-out; }
+.named #dawn.in { opacity: 1; }
+body:not([data-mode=title]) #dawn { display: none; }
+body > canvas { opacity: 0; }
+.ready > canvas { opacity: 1; transition: opacity 1.4s ease-out; }
+[data-asked].ready > canvas { transition-duration: 500ms; }   /* you have pressed a button already, and it goes off then (LIGHT_MS in js/main.js) */
+/* The words come at once as well. If you can't wait for the rest, they say what you're waiting for */
+body:not(.named) #title > * { visibility: hidden; }
+.named #title > * { animation: arrive 900ms var(--out) both; }
+.named #title > :nth-child(2) { animation-delay: 120ms; } .named #title > :nth-child(3) { animation-delay: 240ms; } .named #title > :nth-child(4) { animation-delay: 340ms; }
+#title :is(button, small, #loading) { transition: opacity 200ms ease, visibility 200ms, transform 160ms var(--out), background-color 160ms ease; }
+#loading { position: absolute; inset: 0; display: grid; place-items: center; text-wrap: balance; color: var(--ink-2); text-shadow: 0 1px 12px #000; }
+body:not([data-asked]) #loading, .ready #loading, [data-asked] #title :is(button, small) { opacity: 0; visibility: hidden; }
+@keyframes arrive { from { opacity: 0; transform: translateY(16px); } }   /* nothing else: these two go on gliding while the page is busy loading, and a blur would not */
 
 /* ---- Chrome that comes and goes ---- */
 #dock, #tools, #back_btn { transition: opacity 240ms var(--out), translate 280ms var(--out), visibility 0s; }
@@ -213,6 +223,7 @@ body:not([data-surface=landed]) #sky_names { visibility: hidden; }
 @media (max-height: 560px) and (min-width: 821px) { #planet_type, #planet_desc, #cmp { display: none; } #card { top: 51%; } #planet_name { font-size: 52px; } #card dl { gap: 8px 28px; margin-top: 10px; } }   /* a phone on its side */
 @media (prefers-reduced-motion: reduce) {
     #title > *, [data-mode=planet] #card > *, #t_body.enter > *, #hand_btn svg { animation: none !important; }
+    #dawn, body > canvas { transition: none !important; }
     #dock, #tools, #back_btn, #notice, .tip, #video_container { translate: none; transition-property: opacity, visibility; }
     #notice, .world .tip { translate: -50% 0; }
 }

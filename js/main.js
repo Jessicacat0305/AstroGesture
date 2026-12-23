@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 import { camera, composer, grade, renderer, setSharpness } from './scene.js';
 import { state } from './state.js';
-import { shared, updateBodies } from './bodies.js';
+import { shared, solarSystem, updateBodies } from './bodies.js';
+import { canGoDark } from './space.js';
 import { INTRO_SECONDS, updateCamera } from './camera.js';
 import { updateSurface } from './surface.js';
 import { startSound, toggleSound, updateSound } from './sound.js';
@@ -24,9 +25,9 @@ import { updateOverlay } from './overlay.js';
 import { startTutorial, stopTutorial, tutoring, updateTutorial, openControls, closeControls, controlsOpen } from './tutorial.js';
 import { preloadModel, startHand, stopHand } from './gestures.js';
 import { ctx, playFinale, prepareOpening, squeezeSun } from './finale/director.js';
-import { clamp, damp, easeOut, loadRest, mix, reducedMotion } from './helpers.js';
+import { clamp, damp, loadRest, mix, reducedMotion } from './helpers.js';
 
-const FADE_SECONDS = 1.6, LONGEST_WAIT_MS = 6000, IDLE_MS = 8000, TUTORIAL_DELAY_MS = INTRO_SECONDS * 900;
+const LIGHT_MS = 500, LONGEST_DOWNLOAD_MS = 6000, LONGEST_WAIT_MS = 12000, IDLE_MS = 8000, TUTORIAL_DELAY_MS = INTRO_SECONDS * 900;
 let time = 0, grip = 0, drawn = 0;
 
 // A screen that refreshes 120 times a second is more than some computers can keep up with, and sixty even frames a second look
@@ -66,7 +67,7 @@ function animate(now) {
     // Capped so nothing jumps after the tab has been in the background.
     const gap = (now - drawn) / 1000, dt = clamp(gap, 0, 0.05); drawn = now; time += dt;
     keepUp(gap);
-    grade.time.value = time; grade.fade.value = reducedMotion ? 1 : easeOut(clamp(time / FADE_SECONDS));
+    grade.time.value = time; grade.fade.value = 1;
 
     updateInteraction(dt);
     // The film that starts when you crush the Sun runs instead of the app until it's over
@@ -123,9 +124,12 @@ onUI('camera', s => {
 
 updateUI(); say('');
 initInteraction(renderer.domElement);
-// Hold the first shot until the textures are in, so nothing pops. After LONGEST_WAIT_MS the show starts anyway.
-const textures = new Promise(done => { THREE.DefaultLoadingManager.onLoad = done; });
-Promise.race([prepareOpening(textures), new Promise(done => setTimeout(done, LONGEST_WAIT_MS))]).then(() => {
+canGoDark(solarSystem);
+// Hold the first shot until the textures are in and the graphics card has met everything, so nothing pops or stutters. But not for ever:
+// on a slow line the textures get LONGEST_DOWNLOAD_MS, and after LONGEST_WAIT_MS the show starts anyway.
+const wait = ms => new Promise(done => setTimeout(done, ms)), textures = Promise.race([new Promise(done => { THREE.DefaultLoadingManager.onLoad = done; }), wait(LONGEST_DOWNLOAD_MS)]);
+Promise.race([prepareOpening(textures), wait(LONGEST_WAIT_MS)]).then(() => {
     document.body.classList.add('ready'); drawn = performance.now(); animate(drawn); loadRest();
+    const { asked } = document.body.dataset; if (asked) setTimeout(() => $(asked).click(), LIGHT_MS);   // what you pressed before it could do anything
     setTimeout(preloadModel, 1500);   // after the title has faded in, so loading can't stutter that
 });

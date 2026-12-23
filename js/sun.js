@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { camera } from './scene.js';
 import { additive, shared, solarSystem } from './space.js';
-import { NOISE } from './shaders.js';
+import { brief, NOISE } from './shaders.js';
 import { KIT, touching, WAKES } from './worlds/kit.js';
 import { clamp, damp, reducedMotion } from './helpers.js';
 import { clock, plasma, standOver, updatePlasma } from './plasma.js';
@@ -121,8 +121,9 @@ void main(){ float k=clamp(crush,0.,1.), far=length(vUv-.5)*2.; if(far>1.) disca
  if(glare>0.) c+=glare*(1.+.35*awake)*(vec3(1.7,.62,.15)*exp(-h*7.)*.62+vec3(1.,.36,.09)*exp(-h*2.6)*.12)*(.75+.5*silk)*smoothstep(1.,.4,far);   // the glow of all that light in the lens
  gl_FragColor=vec4(c,1.); }`;
 
-export const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(RADIUS, 128, 96), new THREE.ShaderMaterial({ uniforms: look, vertexShader: SUN_V, fragmentShader: SUN }));
+export const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(RADIUS, 128, 96), new THREE.ShaderMaterial({ uniforms: look, vertexShader: SUN_V, fragmentShader: brief(SUN) }));
 export const corona = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.ShaderMaterial({ ...additive, uniforms: look, vertexShader: CORONA_V, fragmentShader: CORONA }));
+for (const { material } of [sunMesh, corona]) material.userData.shines = true;   // the dark comes from here (canGoDark in space.js)
 solarSystem.add(sunMesh, corona);
 sunMesh.add(plasma);
 standOver(GROUPS.slice(0, 2).map(g => { const at = new THREE.Vector3(...g); return { at, along: new THREE.Vector3(at.z, .15, -at.x).normalize() }; }));

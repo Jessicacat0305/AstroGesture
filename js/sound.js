@@ -165,6 +165,8 @@ export function toggleSound() {
     updatePlayback();
 }
 document.addEventListener('visibilitychange', updatePlayback);
+// Safari only lets sound start while you press something. A button pressed before the app was ready comes too late for that, so the next press starts it
+document.addEventListener('click', () => { if (audio && audio.ctx.state !== 'running') updatePlayback(); });
 
 function aim(voice, value, now, seconds = FADE_PLACE) {
     if (voice.last === value) return;

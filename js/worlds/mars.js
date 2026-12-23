@@ -9,10 +9,10 @@ const KM = 1 / 3389.5, GROUND = { steep: .3, low: -8.2 * KM, high: 21.2 * KM, ta
 const PUFFS = 20, CROWD = 13, STEP = .10, LIFE = 10;   // clouds of dust: how many at once, past how many the oldest settle sooner, how far your finger moves between them (in radii), and how many seconds one lasts
 
 // Phobos and Deimos: captured-looking lumps, as dark as coal
-const lump = tone => ({
-    uniforms: {},
-    fragment: `${RUBBLE}
-vec3 world(vec3 p, vec3 N, vec3 L, vec3 V){ vec4 a=pits(p,2.6,.9), b=pits(p,6.,.8); albedo=vec3(${tone})*(.8+.4*vn(p*4.)+.25*b.w);
+const lump = (...tone) => ({
+    uniforms: { tone: { value: new THREE.Vector3(...tone) } },
+    fragment: `${RUBBLE} uniform vec3 tone;
+vec3 world(vec3 p, vec3 N, vec3 L, vec3 V){ vec4 a=pits(p,2.6,.9), b=pits(p,6.,.8); albedo=tone*(.8+.4*vn(p*4.)+.25*b.w);
   vec3 n=normalize(N-globe*(a.xyz*.9+b.xyz*.6)); return albedo*max(dot(n,L),0.)*smoothstep(-.02,.1,dot(N,L))*1.25; }`,
 });
 
@@ -79,7 +79,7 @@ vec3 world(vec3 p, vec3 N, vec3 L, vec3 V){
 
     build(w) {
         Object.assign(w.uniforms, { puffAt: { value: Array.from({ length: PUFFS }, () => new THREE.Vector4()) }, puffHow: { value: Array.from({ length: PUFFS }, () => new THREE.Vector2(.1, 0)) }, dusty: { value: 0 } });
-        moons(w, [{ look: lump('.115,.095,.080'), size: .038, far: 1.62, speed: .30, from: 1.2, lean: .10 }, { look: lump('.150,.125,.105'), size: .022, far: 2.35, speed: -.055, from: 3.6, lean: -.16 }]);
+        moons(w, [{ look: lump(.115, .095, .080), size: .038, far: 1.62, speed: .30, from: 1.2, lean: .10 }, { look: lump(.150, .125, .105), size: .022, far: 2.35, speed: -.055, from: 3.6, lean: -.16 }]);
         potato(w.moons[0].mesh, [1.22, .86, .94], 1); potato(w.moons[1].mesh, [1.15, .88, .98], 4);
         Object.assign(w, { puffs: [], last: new THREE.Vector3(), touched: 0 });
     },

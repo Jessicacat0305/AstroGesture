@@ -21,9 +21,9 @@ const AXIS = .17;         // how far the magnetic pole leans from the real one, 
 const portrait = { value: loadColor('./textures/jupiter_moons.jpg') }, jove = { value: new THREE.Vector4(0, 0, 0, 1) };
 const moon = which => {
     const seen = { value: 1 };
-    return { seen, uniforms: { portrait, jove, seen }, fragment: `uniform sampler2D portrait; uniform vec4 jove; uniform float seen;
+    return { seen, uniforms: { portrait, jove, seen, which: { value: which } }, fragment: `uniform sampler2D portrait; uniform vec4 jove; uniform float seen, which;
 vec3 world(vec3 p, vec3 N, vec3 L, vec3 V){ vec3 r=normalize(cross(vec3(0.,1.,0.),V)+1e-6); vec2 q=vec2(dot(N,r),dot(N,cross(V,r)))*.47+.5;   // the same face to you, wherever it is
-  albedo=texture2D(portrait,vec2((q.x+${which}.)*.25,q.y)).rgb; albedo=mix(albedo,vec3(grey(albedo)),.22); albedo*=albedo*1.1+.5;
+  albedo=texture2D(portrait,vec2((q.x+which)*.25,q.y)).rgb; albedo=mix(albedo,vec3(grey(albedo)),.22); albedo*=albedo*1.1+.5;
   vec3 o=jove.xyz-vWP; float b=dot(o,L), dark=b>0.?smoothstep(jove.w*.985,jove.w*1.01,length(o-L*b)):1.;   // it goes out in Jupiter's shadow
   float d=dot(N,L); return albedo*smoothstep(-.04,.9,d)*1.75*dark*seen; }` };
 };

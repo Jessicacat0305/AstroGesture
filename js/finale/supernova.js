@@ -9,7 +9,8 @@
 
 import * as THREE from 'three';
 import { BASE_FOV, camera, scene } from '../scene.js';
-import { belt, cometOrbit, corona, planets, shared, solarSystem, sun } from '../bodies.js';
+import { belt, cometOrbit, corona, planets, shared, sun } from '../bodies.js';
+import { lastLight } from '../space.js';
 import { clamp, gradual, mix, reducedMotion } from '../helpers.js';
 import { setCrush } from './crush.js';
 import { bump, bursting, path, ramp, random, screen, smooth, smoother } from './kit.js';
@@ -512,16 +513,6 @@ export function createSupernova() {
         vertexShader: `uniform vec2 rays; varying vec3 vRay; void main(){ vRay=transpose(mat3(viewMatrix))*vec3(position.xy*rays,-1.); gl_Position=vec4(position.xy,1.,1.); }` }));
     hush.frustumCulled = false; hush.renderOrder = 8; hush.visible = false; scene.add(hush);
 
-    // The app's planets, able to go dark: light leaves the Sun for the last time and the dark follows it out
-    const night = val(0), glint = val(0), dimmed = new Map();
-    solarSystem.traverse(o => {
-        const m = o.material; if (!m?.isShaderMaterial || o === sun.mesh || o === corona || !/varying[^;]*\bvWP\b/.test(m.fragmentShader)) return;
-        const copy = m.clone(); copy.uniforms = { ...m.uniforms, nightfall: night, glint };
-        copy.fragmentShader = m.fragmentShader.replace(/void\s+main\s*\(\s*\)/, 'void lit()') + `
-            uniform float nightfall, glint; void main(){ lit(); float x=length(vWP)-nightfall; gl_FragColor.rgb*=smoothstep(-90.,0.,x)*(1.+glint*exp(-x*x/16000.)); }`;
-        dimmed.set(o, { copy, was: m });
-    });
-
     // --- What `enter` finds and `leave` puts back
     const props = [...planets.flatMap(p => [p.tilt, p.path]), belt, cometOrbit, sun.mesh, corona], shown = new Map(), trails = planets.map(() => [0, 0]);
     const from = { position: new THREE.Vector3(), turn: new THREE.Quaternion(), fov: BASE_FOV, crush: 1, sun: new THREE.Vector3(), corona: new THREE.Vector3() };
@@ -558,7 +549,7 @@ export function createSupernova() {
         look.lookAt(camera.position, O, UP); aim.setFromRotationMatrix(look); camera.quaternion.slerpQuaternions(from.turn, aim, smooth(0, .35, t));
         camera.translateX(ctx.steer.x * 18 * k); camera.translateY(ctx.steer.y * 12 * k);
         // the dark follows the last light out
-        night.value = 4200 * smooth(.12, C.silence + .1, t) ** 1.5; glint.value = 2.2 * smooth(.05, .3, t);
+        lastLight.nightfall.value = 4200 * smooth(.12, C.silence + .1, t) ** 1.5; lastLight.glint.value = 2.2 * smooth(.05, .3, t);   // light leaves the Sun for the last time, and the dark follows it out
         planets.forEach((p, i) => { const f = 1 - smooth(.1, .5, t); p.look.trail.value = trails[i][0] * f; p.look.full.value = trails[i][1] * f; });
         cometOrbit.visible = t < C.silence * .8;
         const out = 1 - smooth(C.bang - .2, C.bang - .1, t), point = smooth(.3, C.silence, t) * out, burst = bursting('supernova', C.bang, t);
@@ -643,7 +634,6 @@ export function createSupernova() {
             from.sun.copy(sun.mesh.scale); from.corona.copy(corona.scale);
             shown.clear(); for (const o of props) shown.set(o, o.visible);
             planets.forEach((p, i) => { trails[i][0] = p.look.trail.value; trails[i][1] = p.look.full.value; });
-            for (const [o, { copy }] of dimmed) o.material = copy;
         },
         update(t, dt, ctx) {
             const before = t < C.bang;
@@ -652,11 +642,10 @@ export function createSupernova() {
             if (before) collapse(t, ctx); else aftermath(t, ctx);
         },
         leave() {
-            wreck.visible = hush.visible = false;
+            wreck.visible = hush.visible = false; lastLight.glint.value = 0;
             setCrush(from.crush); sun.mesh.scale.copy(from.sun); corona.scale.copy(from.corona);
             for (const [o, was] of shown) o.visible = was;
             planets.forEach((p, i) => { [p.look.trail.value, p.look.full.value] = trails[i]; });
-            for (const [o, { was }] of dimmed) o.material = was;
         },
     };
 }

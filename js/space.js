@@ -19,3 +19,15 @@ export const shared = {
 export const solarSystem = new THREE.Group();
 scene.add(solarSystem);
 export const additive = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false };
+
+// When the Sun explodes in the film (js/finale/supernova.js), light leaves it for the last time and the dark follows it out. Everything that knows
+// where it is (vWP) has that in its shader from the start. Dressing it all in shaders of its own would be simpler, but there are forty of them, and
+// on a computer that has never seen them that takes the graphics card seconds, with the picture standing still
+export const lastLight = { nightfall: { value: 0 }, glint: { value: 0 } };   // how far out the dark has come, and how bright the last of the light is: 0 = this isn't the time
+export function canGoDark(root) {
+    root.traverse(({ material: m }) => {
+        if (!m?.isShaderMaterial || m.userData.shines || m.fragmentShader.includes('void lit()') || !/varying[^;]*\bvWP\b/.test(m.fragmentShader)) return;
+        Object.assign(m.uniforms, lastLight); m.fragmentShader = m.fragmentShader.replace(/void\s+main\s*\(\s*\)/, 'void lit()') + `
+uniform float nightfall, glint; void main(){ lit(); if(glint>0.){ float x=length(vWP)-nightfall; gl_FragColor.rgb*=smoothstep(-90.,0.,x)*(1.+glint*exp(-x*x/16000.)); } }`;
+    });
+}

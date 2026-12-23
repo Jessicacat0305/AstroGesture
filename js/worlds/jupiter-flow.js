@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { renderer } from '../scene.js';
+import { early, renderer } from '../scene.js';
 import { damp, reducedMotion } from '../helpers.js';
 import { touching, WAKES } from './kit.js';
 import { NOISE } from '../shaders.js';
@@ -108,7 +108,6 @@ export function createFlow() {
         u.from.value = from.texture[0]; u.dyes.value = from.texture[1]; renderer.setRenderTarget(to); carry.render(renderer); renderer.setRenderTarget(old);
         look.flowAt.value = to.texture[0]; look.flowDye.value = to.texture[1]; look.flowPart.value = Math.abs(after % 1 * 2 - 1); look.flowing.value = 1; clean = false;
     }
-    step(0); clean = true;   // so its shaders are ready long before you get here
-    for (const m of maps) for (const t of m.texture) { t.isRenderTargetTexture = false; t.version = 0; }   // the film copies every material, and Three.js complains about copying one that wears this kind of picture
+    early.flat.push(blow.material, carry.material); early.meet.push(() => { step(0); clean = true; });
     return { look, step, hit(at, how) { hits.push(new THREE.Vector4(at.x, at.y, at.z, how)); } };
 }

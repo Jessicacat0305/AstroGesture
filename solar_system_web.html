@@ -7,9 +7,11 @@
     <title>AstroGesture: Realistic Solar System</title>
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@200;300;400;500&display=swap">
+    <link rel="preload" as="image" href="./textures/title.webp">
     <link rel="stylesheet" href="./css/app.css">
 </head>
 <body data-mode="title" data-camera="off" data-hand="none">
+    <img id="dawn" src="./textures/title.webp" alt="" onload="this.className = 'in'">
     <div id="shade"></div>
     <div id="names" aria-hidden="true"></div>
 
@@ -80,6 +82,7 @@
         <div>
             <button id="begin_hand" class="solid">Use my hand</button>
             <button id="begin_mouse" class="plain">Use a mouse</button>
+            <span id="loading">Loading the solar system</span>
         </div>
         <small>Your video never leaves this computer.</small>
     </section>
@@ -88,7 +91,15 @@
     <button id="film_skip" inert></button>
 
     <div id="cursor" aria-hidden="true"><i class="hoop"></i><svg class="spark" viewBox="-10 -10 20 20"><path d="M0-9Q.6-.6 9 0Q.6.6 0 9Q-.6.6-9 0Q-.6-.6 0-9Z"/></svg><svg id="hold_ring" viewBox="-24 -24 48 48"><circle r="21" pathLength="100"/></svg></div>
-    <div id="loading">Loading the solar system</div>
+
+    <!-- The title shows long before the rest is ready, though not in another typeface first. A button you press by then is remembered, and pressed again when it can do something (js/main.js) -->
+    <script>
+        Promise.race([Promise.all([200, 300, 400, 500].map(w => document.fonts.load(w + ' 20px Jost'))), new Promise(done => setTimeout(done, 1500))]).finally(() => document.body.classList.add('named'));
+        document.getElementById('title').addEventListener('click', e => {
+            const button = e.target.closest('button'); if (!button || document.body.classList.contains('ready')) return;
+            e.stopPropagation(); document.body.dataset.asked = button.id;
+        }, true);
+    </script>
 
     <script type="importmap">{ "imports": {
         "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
@@ -99,6 +110,6 @@
 
     <!-- App code lives in js/ as ES modules. main.js is the entry point; it imports the rest.
          README.md has a table of what each file does. -->
-    <script type="module" src="./js/main.js"></script>
+    <script type="module" src="./js/main.js" onerror="document.body.dataset.asked = ''; document.getElementById('loading').textContent = 'Part of the app didn’t load. Check your connection, then reload this page.'"></script>
 </body>
 </html>

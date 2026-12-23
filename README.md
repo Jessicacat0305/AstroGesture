@@ -74,7 +74,7 @@ flowchart TD
     ui --> screen
 ```
 
-At startup, `bodies.js` builds the Sun, planets and the rest of the scene, and `scene.js` sets up the camera lens, renderer and film look. After that, the loop above repeats on every screen refresh, at the same speed on 60Hz and 120Hz screens.
+At startup, `bodies.js` builds the Sun, planets and the rest of the scene, and `scene.js` sets up the camera lens, renderer and film look. The title is there at once, over a photograph of its own Sun (`textures/title.webp`). While you read it and the other pictures download, `prepareOpening()` in `js/finale/director.js` lets the graphics card build and try out every shader you will need, a few at a time, so that nothing stutters later. Then the real Sun comes in over the photograph and starts to move. A button you press before that is remembered. After that, the loop above repeats on every screen refresh, at the same speed on 60Hz and 120Hz screens.
 
 ---
 
@@ -133,6 +133,7 @@ Moving an open hand only ever points, so you can rest or reposition it without t
 
 ### Texture Checklist
 Ensure your `textures/` folder contains these exact filenames:
+*   **The title**: `title.webp`, a photograph of the title without its words. The Sun has the same arches every time you come, so that the two match. If you change how it looks there, take a new one, in a window 2.4 times as wide as it is high
 *   **Mercury and Mars**: `mercury_colour.webp`, `mercury_slopes.webp`, `mercury_height.webp`, `mars_colour.webp`, `mars_slopes.webp`, `mars_height.webp` (heights measured from orbit)
 *   **Venus**: `venus_clouds.jpg`, `venus.jpg` (the ground, seen by radar)
 *   **Earth and the Moon**: `earth_day.webp`, `earth_sky.webp` (the clouds), `earth_lights.webp`, `earth_relief.webp`, `moon.jpg`, `moon_relief.webp`
@@ -186,7 +187,7 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/main.js` | Starting point and the per-frame loop, `animate()` | the order things happen each frame, hand light strength |
 | `js/scene.js` | Renderer, bloom, film grade pass, window resize | render quality, glow |
 | `js/shaders.js` | The GLSL that more than one file uses (noise, the slope of a ripple), and the film grade | contrast, vignette, grain, letterbox |
-| `js/space.js` | What everything in space shares: the time, your hand's light, and the group it all hangs in | — |
+| `js/space.js` | What everything in space shares: the time, your hand's light, the dark that follows the Sun's last light in the film, and the group it all hangs in | — |
 | `js/bodies.js` | Puts the solar system together and moves it; the planet list is the `planetData` array | add or edit a planet (size, speed, tilt, facts) |
 | `js/worlds/kit.js`, `js/worlds/touch.js` | What every world is made with (air, slopes, moons), and how it feels your hand: the eddies you leave and the storm you wind up | how strongly the worlds answer your hand |
 | `js/worlds/<name>.js` | One world each. `rock.js` holds what Mars and Mercury share, `ice.js` what Uranus and Neptune share, `jupiter-flow.js` the winds of Jupiter, `moon.js` the Moon | how a world looks and what it does when you touch it |

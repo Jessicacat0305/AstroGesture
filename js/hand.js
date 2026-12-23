@@ -8,7 +8,8 @@
 
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { scene, camera, renderer, grade } from './scene.js';
+import { brief } from './shaders.js';
+import { scene, camera, early, renderer, grade } from './scene.js';
 import { state } from './state.js';
 import { pointer } from './interaction.js';
 import { worlds, sun, sky } from './bodies.js';
@@ -50,7 +51,7 @@ const uniforms = {
 const material = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, uniforms, depthTest: false, depthWrite: false,
     vertexShader: `void main(){ gl_Position=vec4(position.xy,0.,1.); }`,
-    fragmentShader: `precision highp float;
+    fragmentShader: brief(`precision highp float;
 layout(location=0) out vec4 outLight; layout(location=1) out vec4 outBend;
 uniform vec3 J[21], arm, light, glow; uniform vec4 reach, aim, tip, spark, ring; uniform vec2 origin, screen, slide;
 uniform float S, px, here, caught, torch, time; uniform sampler2D milkyWay;
@@ -196,9 +197,11 @@ void main(){
   outLight=vec4(c,hide*seen*clear);
   // Behind its edge the view bends inwards
   float w0=(4.+.055*S/px)*px; outBend=vec4(-lean*w0*.72*exp(all>0.?-all/w0:all/(w0*.6))*fade*clear*here/screen,0.,0.);
-}` });
+}`) });
 const quad = new FullScreenQuad(material);
 const target = new THREE.WebGLMultipleRenderTargets(1, 1, 2, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+function paint() { const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); quad.render(renderer); renderer.setRenderTarget(was); met = true; }
+early.flat.push(material); early.meet.push(paint);
 
 // --- The dust it sheds ---
 const dust = (() => {
@@ -214,7 +217,7 @@ const dust = (() => {
               gl_PointSize=px*(2.2+2.6*pow(fract(born.y*31.),4.)); }`,
         fragmentShader: `varying float vA; varying vec3 vC; void main(){ vec2 p=gl_PointCoord*2.-1.; gl_FragColor=vec4(vC*vA*exp(-dot(p,p)*3.),1.); }`,
     }));
-    points.frustumCulled = false; points.renderOrder = 20; points.visible = false; scene.add(points);
+    points.frustumCulled = false; points.renderOrder = 20; scene.add(points);
     return { points, at, go, born, next: 0, owed: 0, last: -99 };
 })();
 const v = new THREE.Vector3(), w = new THREE.Vector3(), smooth = Array.from({ length: 21 }, () => [0, 0, 0]);
@@ -234,7 +237,7 @@ function shed(dt, half) {
         }
         dust.last = time; at.needsUpdate = go.needsUpdate = born.needsUpdate = true;
     }
-    dust.points.visible = !met || time - dust.last < DUST_LIFE && !state.film;   // drawn once at the start, as nothing, so that the graphics card has met it before your first swipe
+    dust.points.visible = !met || time - dust.last < DUST_LIFE && !state.film;   // it is drawn at the start, as nothing, so that the graphics card has met it before your first swipe
 }
 
 // --- Every frame ---
@@ -322,7 +325,7 @@ export function updateHand(dt, depth, view = camera) {
     else if (wide < target.width * .5 && high < target.height * .5) target.setSize(wide, high);
     u.origin.value.set(l, b); u.reach.value.set(l, b, r, t); u.here.value = handAlpha;
     u.milkyWay.value = sky.children[0].material.map;
-    const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); quad.render(renderer); renderer.setRenderTarget(was); met = true;
+    paint();
     grade.handLight.value = target.texture[0]; grade.handBend.value = target.texture[1];
     grade.handBox.value.set(l / W, b / H, W / target.width, H / target.height);
 }

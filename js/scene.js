@@ -111,6 +111,20 @@ composer.addPass(gradePass);
 export const grade = gradePass.uniforms;
 grade.held.value = holdPass.target.texture; grade.glow.value = bloom.texture;
 
+// --- Getting ready ---
+// To a computer that has never been here every shader is new. It takes its time to build one, though it can build many side by side if they are asked for
+// together, and takes it again when something is first drawn with it. So what is needed early goes on these lists, and prepareOpening in
+// js/finale/director.js sees to them while the pictures are still on their way
+export const early = {
+    flat: [bloom.materialHighPassFilter, ...bloom.separableBlurMaterials, bloom.compositeMaterial, holdPass.quad.material],   // shaders for something that fills a whole picture
+    meet: [],   // draws each of the others there once
+};
+export function buildFlat() {
+    const sheet = new THREE.Scene(), shape = new THREE.PlaneGeometry(2, 2), was = renderer.getRenderTarget();
+    const build = (materials, target) => { sheet.clear(); for (const m of materials) sheet.add(new THREE.Mesh(shape, m)); renderer.setRenderTarget(target); return renderer.compileAsync(sheet, camera); };
+    const ready = [build(early.flat, holdPass.target), build([gradePass.material], null)]; renderer.setRenderTarget(was); return Promise.all(ready);
+}
+
 // Keep the render size in sync with the window.
 function resize() {
     const w = window.innerWidth, h = window.innerHeight;

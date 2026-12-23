@@ -16,7 +16,8 @@ const RISE = 8, STAY = [13, 24], BREAK = 7;                              // the 
 const WIND = 2.4, LAUNCH = 3.2, FLARE = 13;                 // hold a finger still, and after WIND seconds it lets go
 const FAR = 99;                                                          // seconds since a flare that never was
 
-const { smoothstep, randFloat } = THREE.MathUtils, V = () => new THREE.Vector3(), V4 = () => new THREE.Vector4();
+const { smoothstep, seededRandom: chance } = THREE.MathUtils, between = (a, b) => a + (b - a) * chance(), V = () => new THREE.Vector3(), V4 = () => new THREE.Vector4();
+chance(11);   // the same Sun every time you come, because a photograph of it is shown until this one can be drawn (textures/title.webp)
 export const clock = { value: 0 };                                         // the Sun's own time (sun.js moves it)
 const uniforms = {
     clock,
@@ -56,7 +57,7 @@ void main(){ float s=vAt.x, foot=abs(s-.5)*2., hot=vLook.x, id=vAt.y*37.+vAt.z*9
  gl_FragColor=vec4(c*lit*mix(1.,.05,dark),min(lit*.55,.6)*max(dark,before*.75*(1.-vBody))); }`;
 
 export const plasma = (() => {
-    const geo = new THREE.InstancedBufferGeometry(), at = new Float32Array((SEGMENTS + 1) * 6), index = [], n = STRANDS.reduce((a, b) => a + b), seed = new Float32Array(n * 4).map(() => Math.random()), slot = new Float32Array(n);
+    const geo = new THREE.InstancedBufferGeometry(), at = new Float32Array((SEGMENTS + 1) * 6), index = [], n = STRANDS.reduce((a, b) => a + b), seed = new Float32Array(n * 4).map(() => chance()), slot = new Float32Array(n);
     for (let i = 0; i <= SEGMENTS; i++) { at.set([i / SEGMENTS, -1, 0, i / SEGMENTS, 1, 0], i * 6); if (i < SEGMENTS) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 2, i * 2 + 1, i * 2 + 3); }
     let k = 0; STRANDS.forEach((count, i) => { for (let j = 0; j < count; j++, k++) { slot[k] = i; seed[k * 4] = (j + seed[k * 4]) / count; seed[k * 4 + 2] = ((j * 7) % count + .5) / count; } });   // evenly round the bundle, but never in step
     geo.setIndex(index); geo.setAttribute('position', new THREE.BufferAttribute(at, 3)); geo.setAttribute('seed', new THREE.InstancedBufferAttribute(seed, 4)); geo.setAttribute('slot', new THREE.InstancedBufferAttribute(slot, 1)); geo.instanceCount = n;
@@ -77,19 +78,19 @@ function feet(from, to, m, x, apart) { from.copy(m).multiplyScalar(Math.cos(apar
 
 // A new prominence: somewhere on the edge as you see it now, in the picture, and away from the others
 function erupt(p, sun, limb) {
-    let best = -1;
+    let best = -1; const wide = p.born ? 1 : camera.aspect / 1.5;   // the first ones stand in the same place whatever the shape of the window
     a.set(0, 1, 0).cross(eye).normalize(); b.crossVectors(eye, a);
     for (let i = 0; i < 14; i++) {
-        const round = Math.random() * Math.PI * 2, over = limb + randFloat(-.04, .14);
+        const round = chance() * Math.PI * 2, over = limb + between(-.04, .14);
         middle.copy(eye).multiplyScalar(Math.cos(over)).addScaledVector(a, Math.cos(round) * Math.sin(over)).addScaledVector(b, Math.sin(round) * Math.sin(over));
         c.copy(middle).multiplyScalar(R * 1.1).applyMatrix4(sun.matrixWorld).project(camera);
-        let score = Math.random() * .3 + Math.min(1.2, ...arches.filter(o => o !== p && o.born).map(o => o.at.distanceTo(middle))) - (Math.abs(c.x) > .92 || Math.abs(c.y) > .84 ? 2 : 0);
+        let score = chance() * .3 + Math.min(1.2, ...arches.filter(o => o !== p && o.born).map(o => o.at.distanceTo(middle))) - (Math.abs(c.x * wide) > .92 || Math.abs(c.y) > .84 ? 2 : 0);
         if (score > best || i === 0) { best = score; p.at.copy(middle); }
     }
     // Mostly side on, so you can see through the arch
-    axis.crossVectors(eye, p.at).normalize().applyAxisAngle(p.at, randFloat(-.5, .5)); const apart = randFloat(.18, .48);
+    axis.crossVectors(eye, p.at).normalize().applyAxisAngle(p.at, between(-.5, .5)); const apart = between(.18, .48);
     feet(p.from, p.to, p.at, axis, apart);
-    Object.assign(p, { age: 0, born: true, stay: randFloat(...STAY), tall: apart * randFloat(.42, .86), wide: randFloat(.030, .065), twist: randFloat(.10, .34) * (Math.random() < .5 ? -1 : 1) });
+    Object.assign(p, { age: 0, born: true, stay: between(...STAY), tall: apart * between(.42, .86), wide: between(.030, .065), twist: between(.10, .34) * (chance() < .5 ? -1 : 1) });
 }
 function put(i, from, to, tall, wide, broken, twist, hot, bright, row = 0) {
     uniforms.from.value[i].set(from.x, from.y, from.z, tall); uniforms.to.value[i].set(to.x, to.y, to.z, wide); uniforms.how.value[i].set(broken, twist, hot, bright); uniforms.row.value[i] = row;

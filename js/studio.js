@@ -110,6 +110,8 @@ export function drawRow(left, w, h, at) {
     cast.forEach((c, i) => { const { x, y, r } = at[i]; if (r < .3) return; frame(c, x + view.value.z, y, r, view.value.x, view.value.y); rig.cameras.push(c.eye); });
     rig.cameras.push(star); shoot(box.z, box.w, null);
 }
+// The line and its sparks with nothing on it, unseen: so that the graphics card meets those early too
+export function emptyRow() { lay.shown.value = 0; drawRow(0, 64, 64, cast.map(() => ({ r: 0 }))); lay.shown.value = 1; }
 // Hangs your lamp x, y from the middle of a world and z in front of it, where it is r in radius
 export function light({ lamp, at, radius }, x, y, z, r, bright) {
     if (!lamp) return; const k = radius / Math.max(r, .1); lamp.handI.value = bright;   // while the title shows they have no size yet, and a lamp endlessly far away would turn its portrait black
@@ -121,14 +123,17 @@ const PX = 256, paper = new THREE.WebGLRenderTarget(PX, PX, { depthBuffer: false
 const pause = ms => new Promise(done => setTimeout(done, ms));
 // Its pictures have to be in first, but for those only the film needs
 export const canPose = ({ ball }) => Object.values(ball.material.uniforms).every(({ value }) => !value?.isTexture || value.image || value.userData.later);
-// Takes a world's portrait and gives back where to find it. Reading from the graphics card would hold everything up until it
-// had finished, so this asks for a copy and collects it when it's ready
-export async function portrait(c) {
+// Draws a world's portrait on `paper`
+export function sit(c) {
     const { box, scale, shown, dusk } = lay, keep = [box.value.clone(), scale.value, shown.value, dusk.value], lit = c.lamp?.handI.value, awake = c.uniforms?.awake.value, r = PX / 2 * c.disc;
     box.value.set(0, 0, PX, PX); lay.canvas.value.set(PX, PX); scale.value = shown.value = 1; dusk.value = 0; if (c.lamp) { c.lamp.handI.value = 0; c.uniforms.awake.value = 0; }
     frame(c, PX / 2, PX / 2, r, PX, PX); rig.cameras.length = 0; rig.cameras.push(c.eye); shoot(PX, PX, paper);
     box.value.copy(keep[0]); [, scale.value, shown.value, dusk.value] = keep; if (c.lamp) { c.lamp.handI.value = lit; c.uniforms.awake.value = awake; }
-
+}
+// Takes one and gives back where to find it. Reading from the graphics card would hold everything up until it had finished, so
+// this asks for a copy and collects it when it's ready
+export async function portrait(c) {
+    sit(c);
     const gl = renderer.getContext(), bytes = new Uint8ClampedArray(PX * PX * 4), copy = gl.createBuffer(), was = renderer.getRenderTarget();
     renderer.setRenderTarget(paper); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, copy); gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes.length, gl.STREAM_READ); gl.readPixels(0, 0, PX, PX, gl.RGBA, gl.UNSIGNED_BYTE, 0);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); renderer.setRenderTarget(was);

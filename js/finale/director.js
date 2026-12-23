@@ -6,9 +6,10 @@
 // your hand (ctx.hand), the story (words.js), skipping, and getting back to the app at the end.
 
 import * as THREE from 'three';
-import { BASE_FOV, BLOOM, bloom, camera, composer, grade, holdPass, renderer, renderPass, scene } from '../scene.js';
+import { BASE_FOV, BLOOM, bloom, buildFlat, camera, composer, early, grade, holdPass, renderer, renderPass, scene } from '../scene.js';
 import { state, HOME } from '../state.js';
 import { planets, shared, sky, updateBodies } from '../bodies.js';
+import { cast, emptyRow, sit, warmUp } from '../studio.js';
 import { homeShot, isFlying } from '../camera.js';
 import { holdingSun, on, pointer, release } from '../interaction.js';
 import { goBack, onUI, updateUI } from '../ui.js';
@@ -251,17 +252,30 @@ export function squeezeSun(dt) {
 }
 
 // Behind the title the planets don't exist yet. When you begin, they are born while the camera pulls back.
-// `loaded` resolves once the textures are in; what this returns resolves once the opening can play without a hitch
+// `loaded` resolves once the textures are in; what this returns resolves once the opening can play without a hitch.
+// The graphics card meets everything it needs, the worlds in the dock as well, while the pictures are still on their way: a first visit has enough to wait for
 export async function prepareOpening(loaded) {
-    if (!reducedMotion) try {
-        const a = act('genesis'); ctx.opening = true; opening = { t: CUES.genesis.bang, going: false }; a.enter(ctx);
-        waiting.splice(waiting.indexOf('genesis'), 1);
-        await Promise.all([loaded, shaders(a, true)]);
-        if (!state.started) {
-            for (const t of [.6, 1.4, 2.6, 4, 5.6, 7, 8.6]) stamp(a, t, true);
-            // Each planet's pictures are big enough to hold up the frame it first appears in
-            for (const { uniforms } of planets) for (const { value } of Object.values(uniforms)) if (value?.isTexture) renderer.initTexture(value);
+    try {
+        // What to draw so that it has been met. Each is done again for as long as it says there is more, and `meet` adds some once their shaders are built
+        const plan = [() => small(scene, camera, true)], stamps = []; let building = 0, built;
+        const meet = (built, ...draw) => { building++; built.then(() => { plan.push(...draw); }).catch(console.error).finally(() => { building--; }); };
+        meet(buildFlat(), ...early.meet);
+        if (reducedMotion) built = build([scene, camera]);
+        else {
+            const a = act('genesis'); ctx.opening = true; opening = { t: CUES.genesis.bang, going: false }; a.enter(ctx);
+            waiting.splice(waiting.indexOf('genesis'), 1);
+            built = shaders(a, true); stamps.push(...[.6, 1.4, 2.6, 4, 5.6, 7, 8.6].map(t => () => stamp(a, t, true)));
         }
+        meet(built, ...stamps); meet(Promise.all([built, warmUp()]), ...cast.map(c => () => sit(c)), emptyRow);
+        for (let heard = false, last = performance.now(); !state.started && (building || plan.length);) {
+            const idle = !plan.length; if (!plan[0]?.()) plan.shift();
+            const press = !heard && 'asked' in document.body.dataset; heard ||= press;   // you pressed a button already: time to say what it is waiting for
+            if (press || idle || performance.now() - last > 12) { await breath(press ? 200 : 0); last = performance.now(); }
+        }
+        if (!state.started) composer.render(0);
+        await loaded;
+        // Each planet's pictures are big enough to hold up the frame it first appears in
+        if (!state.started) for (const { uniforms } of planets) for (const { value } of Object.values(uniforms)) if (value?.isTexture) renderer.initTexture(value);
     } catch (err) { console.error('The app starts without its opening.', err); endOpening(); }
     return loaded;
 }
@@ -306,27 +320,43 @@ function aside(a, asOpening, work) {
     }
 }
 // The browser prepares these on other threads if it is asked ahead of time
-const shaders = (a, asOpening = false) => aside(a, asOpening, () => {
-    renderer.setRenderTarget(composer.renderTarget2);   // the buffer everything is drawn into. (The other is never used, so it never takes up memory.)
-    return Promise.all([[a.scene, a.camera], ...stages.splice(0)].map(([s, c]) => renderer.compileAsync(s, c)));
-});
+function build(...list) {
+    const was = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget2);   // the buffer everything is drawn into. (The other is never used, so it never takes up memory.)
+    const built = list.map(([s, c]) => renderer.compileAsync(s, c)); renderer.setRenderTarget(was); return Promise.all(built);
+}
+const shaders = (a, asOpening = false) => aside(a, asOpening, () => build([a.scene, a.camera], ...stages.splice(0)));
 async function prepare(name) {
     while (GROUNDWORK[name]?.work()) await breath(12);
     const a = act(name), long = name === 'zoomout' ? CUES.zoomout.live + 2 : CUES[name].end;
     await breath(); if (film?.act !== a) await shaders(a);
     while (a.painting?.step()) await breath(30);
-    for (const at of [.06, .2, .35, .5, .65, .8, .95]) {
+    for (const at of [.06, .2, .35, .5, .65, .8, .95]) for (let more = true; more;) {
         do await breath(); while (state.started && !film && !still());
         if (film) return;
-        stamp(a, at * long);
+        more = stamp(a, at * long);
     }
 }
-// A frame the size of a postage stamp, so the graphics card has met everything before it matters
 const stamp = (a, t, asOpening = false) => aside(a, asOpening, () => {
     a.camera.aspect = innerWidth / innerHeight; a.update(t, 1 / 60, ctx);
     a.camera.updateProjectionMatrix(); a.camera.updateMatrixWorld();
-    renderer.setRenderTarget(tiny); renderer.render(a.scene, a.camera);
+    return small(a.scene, a.camera);
 });
+// A frame the size of a postage stamp, so the graphics card has met everything before it matters, whichever way the camera happens to look. It takes its
+// time over each shader it hasn't met, and nothing else gets done meanwhile, so there are only a FEW of those in one go. Gives back whether there are more.
+// `all`: only what it hasn't met, but also what is hidden, because that comes out when you touch something
+const FEW = 3, met = new WeakSet();
+function small(scene, camera, all = false) {
+    const was = renderer.getRenderTarget(), before = []; let few = FEW, more = false;
+    scene.traverse(o => { before.push([o, o.visible, o.frustumCulled, o.layers.mask]); o.frustumCulled = false; if (all) o.visible = true; });
+    scene.traverseVisible(o => {
+        const program = o.material && renderer.properties.get(o.material).currentProgram; if (!program) return;
+        const known = met.has(program), now = !known && few > 0 && program.isReady(); if (now) { few--; met.add(program); }
+        if (!known && !now) more = true; if (known ? all : !now) o.layers.mask = 0;
+    });
+    renderer.setRenderTarget(tiny); renderer.render(scene, camera); renderer.setRenderTarget(was);
+    for (const [o, visible, choosy, mask] of before) { o.visible = visible; o.frustumCulled = choosy; o.layers.mask = mask; }
+    return more;
+}
 
 // Jump to a moment in the film. Used for testing
 export function seek(name, t = 0) {

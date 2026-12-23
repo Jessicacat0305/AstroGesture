@@ -10,7 +10,7 @@
 
 import * as THREE from 'three';
 import { additive, shared } from '../space.js';
-import { NOISE, VERT } from '../shaders.js';
+import { brief, NOISE, VERT } from '../shaders.js';
 
 export const WAKES = 16;   // how many marks your hand can leave at once
 export const LET_GO = .02;   // the marks belong to one world at a time. One you leave keeps them until its `visited` is down to this, and only then does the next begin to feel your hand
@@ -107,7 +107,7 @@ export function ball(look, size, more = {}) {
     const uniforms = { ...shared, ...touching, size: { value: size }, near: { value: 0 }, awake: { value: 0 }, visited: { value: 0 }, molten: { value: 0 },
         center: { value: new THREE.Vector3() }, globe: { value: new THREE.Matrix3() },
         airTint: { value: new THREE.Vector3(...air.tint) }, airGlow: { value: new THREE.Vector3(...air.glow) }, airThick: { value: air.thick }, airHigh: { value: air.high }, ...more, ...look.uniforms };
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(size, 128, 96), new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: KIT + look.fragment + MAIN }));
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(size, 128, 96), new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: brief(KIT + look.fragment + MAIN) }));
     const halo = air.thick ? new THREE.Mesh(new THREE.SphereGeometry(size * (1 + SHELL_HEIGHTS * air.high), 128, 96), new THREE.ShaderMaterial({ ...additive, side: THREE.BackSide, uniforms, vertexShader: VERT, fragmentShader: SHELL })) : null;
     // Its shaders are told where it is and which way it is turned at the last moment, so they are right whoever moved it
     mesh.onBeforeRender = () => tell(mesh, uniforms, size); if (halo) halo.onBeforeRender = mesh.onBeforeRender;
