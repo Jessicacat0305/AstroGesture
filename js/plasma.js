@@ -17,7 +17,7 @@ const WIND = 2.4, LAUNCH = 3.2, FLARE = 13;                 // hold a finger sti
 const FAR = 99;                                                          // seconds since a flare that never was
 
 const { smoothstep, seededRandom: chance } = THREE.MathUtils, between = (a, b) => a + (b - a) * chance(), V = () => new THREE.Vector3(), V4 = () => new THREE.Vector4();
-chance(11);   // the same Sun every time you come, because a photograph of it is shown until this one can be drawn (textures/title.webp)
+chance(10);   // the same Sun every time you come, because a photograph of it is shown until this one can be drawn (textures/title.webp)
 export const clock = { value: 0 };                                         // the Sun's own time (sun.js moves it)
 const uniforms = {
     clock,
