@@ -15,7 +15,7 @@ Crush the Sun in your hand and this film plays, drawn live:
 *   **Crush the Sun**: Pinch the Sun and keep holding. It buckles and gives way in jolts, tearing streams of light off every planet, until it collapses in your hand and a half-minute film plays, drawn live by the graphics card. The Sun explodes and takes Earth, Jupiter and Saturn with it; what is left falls into a black hole, and you go in after it. Then you pull back from the Sun, past the Milky Way and past every galaxy, until the whole universe turns out to be a hand: yours, moving as you move. Close it, and everything begins again. One short story runs through it all, told in the picture a line at a time: *Once there was a star. Then you closed your hand.* Let go early and the Sun springs back.
 *   **The Solar System in Your Hand**: The page opens in the dark. The Sun lights in the palm of a hand made of night sky, and its light runs out over the planets that circle it. Move the mouse and they lean with it.
 *   **Planets Born in Front of You**: Press start and the hand closes on the Sun until its light bursts out between the fingers. Out of the flash come sparks, dust falls into a spinning disc, and the eight planets form in it one by one, each where it belongs.
-*   **A Score Made Live**: The film's music and sound are made in the browser as it plays, with no recordings, and follow the picture.
+*   **A Score Made Live**: The music and sound of the title and the film are made in the browser as they play, with no recordings, and follow the picture. On the title a slow tune of bells rings over low voices. When the hand closes, the planets sound one by one, quicker and quicker, as they are pulled in, and it all swells into the flash. Most browsers keep a page silent until you press something, so on a first visit the music starts with your first click, tap or key.
 *   **One Simple Control**: Point, pinch to choose, hold and move to look around. Hand, mouse and touch all work the same way.
 *   **Worlds You Can Touch**: Visit a world and draw your hand (or the mouse) across it, then hold still.
     *   **Sun**: a loop of plasma rises after your finger. Hold still and it lets go a flare.
@@ -93,7 +93,7 @@ There is one rule: **point, pinch to choose, hold to move.**
 | Crush the Sun | Pinch it (or make a fist) and keep holding, about three seconds | Hold the button down on it |
 | Next / previous planet (the Sun comes after Neptune) | Flick your open hand left or right and bring it back (not while you're on a planet's surface, so looking around there can't throw you off) | `←` `→`, or the dock |
 | Land (any planet) | Pinch the planet you're visiting again, or keep pushing in | Click it again, or keep scrolling in |
-| Sound on or off | Pinch the speaker button | `M`, or click the speaker button |
+| Sound on or off | Pinch the speaker button | `M` (on the title too), or click the speaker button |
 | See a constellation | Point at empty sky and hold still | Rest the mouse on empty sky |
 | Go back | Tap your thumb to your middle finger, once, keeping your first finger up (flicking your open hand up and back down, pinching the Sun in the dock, or pulling a held pinch away also work) | Click the Sun, scroll out, or `Esc` |
 
@@ -171,7 +171,7 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 *   **Change the planet card or buttons** → `js/ui.js`; all styling is in `css/app.css`.
 *   **Change the dock** → `js/dock.js`. **Change the tutorial's lessons** → `js/tutorial.js`.
 *   **Change camera flights or framing** → `js/camera.js`.
-*   **Change the title** (the shot, how the hand is held, where the planets are) → `LOOK` in `js/title.js`; its photographs have to be taken again then. How the light comes on is in `css/app.css`.
+*   **Change the title** (the shot, how the hand is held, where the planets are) → `LOOK` in `js/title.js`; its photographs have to be taken again then. How the light comes on is in `css/app.css`, and its music is `TITLE_TUNE` and `title()` in `js/finale/score.js`.
 *   **Change a landing site** (readings, caption, landmarks, how far down you can look) → the `worlds` list near the top of `js/surface.js`; Earth's coast is in `js/surface-earth.js`.
 *   **Change the look of a planet, or what your hand does to it** → its own file in `js/worlds/`. What they all share (air, eddies, the slope of the ground) is in `js/worlds/kit.js`.
 *   **Change the look of the Sun** → `js/sun.js`, and `js/plasma.js` for the arches of plasma on it.
@@ -216,7 +216,7 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/finale/inside.js` | Act 3: a tunnel made of the planets' own maps, then worlds within worlds | |
 | `js/finale/zoomout.js` | Act 4: from the Sun to the galaxy, the cosmic web and your hand | |
 | `js/finale/genesis.js` | Act 5, and the app's opening: the planets are born | |
-| `js/finale/score.js` | The film's music and sound | how loud it is, the tune |
+| `js/finale/score.js` | The music and sound of the title, the opening and the film | how loud they are, the tunes |
 | `js/finale/kit.js` | What the acts share: easing, camera moves that never stop short, noise, the sky as a cube map, and pictures worked out for every pixel | |
 | `js/hand.js` | Draws your hand as a window onto a deeper sky, and finds it in 3D | how the hand looks |
 | `js/gestures.js` | Hand tracking: `read()` works out pointing, pinch, fist, back tap and flick | how a pose is recognised, or its sensitivity (the "Sensitivity knobs" block at the top) |

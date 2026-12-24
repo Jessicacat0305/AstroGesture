@@ -16,7 +16,7 @@ import { holdingSun, on, pointer, release } from '../interaction.js';
 import { goBack, onUI, updateUI } from '../ui.js';
 import { surfaceMode } from '../surface.js';
 import { tryOut } from '../tryout.js';
-import { handReady, title, updateTitle } from '../title.js';
+import { CLOSE_SECONDS, handReady, title, updateTitle } from '../title.js';
 import { soundOutput } from '../sound.js';
 import { clamp, damp, gradual, mix, reducedMotion } from '../helpers.js';
 import { setCrush, setPull, shiver } from './crush.js';
@@ -251,7 +251,7 @@ export function squeezeSun(dt) {
     if (back > 0) { back = Math.max(0, back - dt / RETURN_SECONDS); look.black = smooth(0, 1, back); }
     tell(pushing && !reducedMotion ? story(STORY, 'squeeze', squeeze) : null, dt, 1 - look.black);
     apply(camera);
-    listen().crush(Math.max(squeeze, title.up ? title.closing : 0), pushing || title.up && title.closing > 0);
+    if (title.up) listen().play('title', ctx.time, { closing: title.closing, left: (1 - title.closing) * CLOSE_SECONDS }); else listen().crush(squeeze, pushing);
     if (squeeze >= 1) begin(); else if (!opening?.going) rehearse(dt);
 }
 

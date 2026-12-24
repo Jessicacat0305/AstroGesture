@@ -100,17 +100,17 @@ function animate(now) {
 
 const $ = id => document.getElementById(id);
 const toggleHand = () => (state.hand.camera === 'on' ? stopHand() : startHand());
-// The hand on the title closes, and behind its flash the opening begins. The sound may only start with the press itself
+// The hand on the title closes, and behind its flash the opening begins. Most browsers only let sound start with a press
 const enter = () => { startSound(); closeHand(begin); };
 $('begin_hand').addEventListener('click', () => { enter(); startHand(); });
 $('begin_mouse').addEventListener('click', enter);
 $('hand_btn').addEventListener('click', toggleHand);
 $('sound_btn').addEventListener('click', toggleSound);
-// C switches the camera and M switches the sound.
+// C switches the camera and M switches the sound, which there is on the title too.
 addEventListener('keydown', e => {
-    if (!state.started || e.repeat || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
     const key = e.key.toLowerCase();
-    if (key === 'c') toggleHand();
+    if (key === 'c' && state.started) toggleHand();
     if (key === 'm') toggleSound();
 });
 $('help_btn').addEventListener('click', () => openControls());
@@ -135,6 +135,7 @@ Promise.race([prepareOpening(pictures), wait(LONGEST_WAIT_MS)]).then(async () =>
     loadRest(); preloadModel();
     await tryOut(() => !('asked' in dataset) && performance.now() < LONGEST_WAIT_MS);   // the title's photograph hides every hitch, so this is the time, as long as you aren't waiting for it
     for (const { animationName, effect, currentTime } of $('dawn').getAnimations()) if (animationName === 'settle') renderer.domElement.animate(effect.getKeyframes(), effect.getTiming()).currentTime = currentTime;   // if the photograph is still settling, the real one settles with it
+    startSound();   // most browsers keep it silent until you press something, but then it is there at once
     classList.add('ready'); drawn = performance.now(); animate(drawn);
     if (dataset.asked) setTimeout(() => $(dataset.asked).click(), LIGHT_MS);   // what you pressed before it could do anything
 });

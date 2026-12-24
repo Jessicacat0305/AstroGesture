@@ -75,8 +75,8 @@ export function titleShot(time, look) {
 }
 
 const v = new THREE.Vector3(), size = new THREE.Vector2(), begins = document.querySelectorAll('#title button');
-// Close the hand, and call back behind the flash
-export function closeHand(done) { if (then) return; if (reducedMotion || !title.up) return done(); then = done; document.body.classList.add('closing'); }
+// Close the hand, and call back behind the flash. With Reduce Motion on it is simply gone
+export function closeHand(done) { if (then) return; if (reducedMotion || !title.up) { leave(); return done(); } then = done; document.body.classList.add('closing'); }
 
 export function updateTitle(dt, time, look) {
     if (!title.up) return;

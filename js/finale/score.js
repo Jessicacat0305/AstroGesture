@@ -1,4 +1,4 @@
-// score.js — the film's music and sound, made live with Web Audio. No recordings.
+// score.js — the music and sound of the title, the opening and the film, made live with Web Audio. No recordings.
 //
 // Key of D. One motif, D A G D and then a last note that keeps changing: E after the supernova (a question),
 // F natural at the black hole (grief), and F sharp, for the first time, when the universe turns out to be your hand.
@@ -19,6 +19,7 @@ const TAIL = [.293, .371, .433, .541];           // seconds: the echoes that car
 const LEAD = .012;                    // seconds. Sounds are placed this far ahead so none begins in the past
 const JUMP = .4, GRACE = .3;          // a bigger step than this is a seek; events this recent are still played after one
 const SEEK_FADE = .2, REST_SECONDS = 7;
+const TITLE_LEVEL = .6;               // the title: something to read by
 const OPENING_LEVEL = .5;             // the app's opening is the first thing anyone hears: smaller than the film
 const REVOLUTIONS = 2;                // how often the falling gas goes round your head as the ring lights
 const HEART_SECONDS = .98;            // a calm human pulse
@@ -71,6 +72,12 @@ const DAWN_CHOIR = [...chord('D4 F#4 A4', dawn.bang + .15, dawn.births[0], .9), 
 // Mercury to Neptune: D A G D F#, the motif, and then A E D to bring it home. [bell, note, loudness, pan, second note]
 const BELLS = [['bell', 'D7', .42, -.5], ['bell', 'A5', .46, .35], ['bell', 'G5', .5, -.2], ['bell', 'D6', .44, .5],
     ['bronze', 'D2', .95, 0, 'F#3'], ['bronze', 'A2', .6, -.35, 'A3'], ['bell', 'E4', .5, .45], ['bronze', 'D3', .62, -.1, 'D4']];
+
+// The title. The motif again, but open: no F sharp, major or minor, until the hand has closed and the planets are born.
+// A bell every so often, seven and a rest, so it never quite repeats; and what the planets play as they are pulled in, quicker and quicker
+const TITLE_PAD = chord('D2 A2 D3', 0, forever), TITLE_CHOIR = [...chord('A3 D4', 0, forever, .7), ...chord('E4', 0, forever, .45)];
+const TITLE_TUNE = ['D5', 'A5', 'G5', 'D6', null, 'E6', null, 'A5', 'G5', 'E5', null, 'D5', null, null], TITLE_BEAT = 1.35;
+const PULLED = ['D4', 'A4', 'G4', 'D5', 'E5', 'A5', 'G5', 'D6', 'E6', 'A6'], pulledAt = i => .03 + .85 * (1 - (1 - i / PULLED.length) ** 2);
 
 // --- Instruments, made before they're needed --------------------------------------------------
 // Each is played once into a buffer on the browser's audio thread: a whole section of slightly different players then
@@ -410,7 +417,7 @@ export function createScore({ ctx, out, noise }) {
 
     // --- The acts, held sounds ---
     const LAMPS = ['A3', 'E4', 'D3', 'A4', 'E3', 'A2', 'D2'], lampOut = i => mix(nova.lightsOut, nova.hit, i * .125);
-    let lastHand = [0, 0], stir = 0;
+    let lastHand = [0, 0], stir = 0, tuneAt = null, rung = -1, pulled = 0;   // the last three: when the title's tune began, which beat of it this is, and how many planets the hand has pulled in
     // A giant going past: lower as it leaves, across from one ear to the other
     function pass(name, t, at, width, side, f, level) {
         const x = (t - at) / width; if (Math.abs(x) > 2.4) return;
@@ -546,6 +553,21 @@ export function createScore({ ctx, out, noise }) {
             const rush = [far.planets, far.stars, far.galaxy, far.galaxies, far.web].reduce((s, at) => s + bump(at - .55, at, at + .1, at + .9, t), 0);
             blow(wind('pull', { q: .8, echo: .4 }), .2 * rush + .1 * stir, 300 + 420 * rush + 900 * stir, .7 * live.hand.x * here, .08);
         },
+        // The title, for as long as you read it. `closing` goes from 0 to 1 as the hand closes on the Sun, which takes another `left` seconds
+        title(t, { closing: c, left }) {
+            volume = TITLE_LEVEL;
+            const sky = filterBus('sky'), breath = .5 + .5 * Math.sin(t * .37), k = c * c; sky.fall = .12;
+            aim(sky.level, .8, 1.2); aim(sky.tune, glide(mix(620, 1150, breath), 7000, k), c ? .03 : .4);
+            sing('title', 'organ', TITLE_PAD, t, { to: sky.in, level: .5, rise: 1.6, fall: .12 }); sing('title voices', 'choir', TITLE_CHOIR, t, { to: sky.in, level: mix(.42 + .2 * breath, 1.1, c), rise: c ? .1 : 1.4, fall: .12 });
+            blow(wind('fire', { type: 'lowpass', q: .5, gusts: 2.2, echo: .1 }), .3 + .9 * c, glide(150, 700, c), 0, c ? .04 : 1);   // the Sun, close by
+            tuneAt ??= t + .4; const n = Math.floor((t - tuneAt) / TITLE_BEAT), note = TITLE_TUNE[n % TITLE_TUNE.length];   // from its first note, whenever you let it sound
+            if (n > rung && note && !c) ring('bell', note, .62, [-.5, .4, -.15, .55, -.35][n % 5], { echo: 1.1 }); rung = Math.max(rung, n);
+            if (!c) { pulled = 0; return; }
+            if (!pulled) { boom(.2, { from: 88, to: hz('D1'), seconds: 1, drop: .5, echo: .4 }); crash(.7, 1, left); }
+            while (pulled < PULLED.length && c >= pulledAt(pulled)) { ring(pulled % 5 ? 'ping' : 'bell', PULLED[pulled], .42 + .04 * pulled, (pulled % 2 ? .9 : -.9) * (1 - c), { echo: .7, seconds: 1.2 }); pulled++; }
+            pull(drone('grip', { q: 1.6 }), .3 * k, hz('D1') * 2 ** k, glide(90, 1300, c), 5 + 15 * k, .1 + .3 * k); blow(wind('inhale', { q: 1.1, echo: .3 }), 1.1 * k, glide(380, 5600, c), 0, .03);
+            for (const name of ['grip', 'inhale', 'fire']) room.held.get(name).fall = .1;
+        },
         genesis(t, live) {
             if (t < dawn.bang || t >= dawn.end) return;
             const small = live.opening ? OPENING_LEVEL : 1, first = dawn.births[0], last = dawn.births.at(-1);
@@ -563,6 +585,7 @@ export function createScore({ ctx, out, noise }) {
     // --- The acts, things that strike: [seconds, what] ---
     function clunk(i) { burst(.4, { from: 2400, to: 300, seconds: .09, echo: .5, pan: i / 3 - 1, out: here().clear }); boom(.13, { from: 95, to: 48, seconds: .3, drop: .1, echo: .5 }); }
     const events = {
+        title: [],
         supernova: [
             [0, () => crash(1.5, 1, howLong('supernova', 0, nova.silence), .1)], [nova.silence, () => cut(.006)], [nova.bang, () => explode(false)],
             ...LAMPS.map((_, i) => [lampOut(i), () => clunk(i)]),
