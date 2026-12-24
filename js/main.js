@@ -26,6 +26,7 @@ import { startTutorial, stopTutorial, tutoring, updateTutorial, openControls, cl
 import { preloadModel, startHand, stopHand } from './gestures.js';
 import { ctx, playFinale, prepareOpening, squeezeSun } from './finale/director.js';
 import { tryOut } from './tryout.js';
+import { closeHand } from './title.js';
 import { clamp, damp, firstPictures, loadRest, mix, reducedMotion } from './helpers.js';
 
 const LIGHT_MS = 500, LONGEST_DOWNLOAD_MS = 6000, LONGEST_WAIT_MS = 12000, IDLE_MS = 8000, TUTORIAL_DELAY_MS = INTRO_SECONDS * 900;
@@ -99,11 +100,12 @@ function animate(now) {
 
 const $ = id => document.getElementById(id);
 const toggleHand = () => (state.hand.camera === 'on' ? stopHand() : startHand());
-$('begin_hand').addEventListener('click', () => { begin(); startHand(); });
-$('begin_mouse').addEventListener('click', begin);
+// The hand on the title closes, and behind its flash the opening begins. The sound may only start with the press itself
+const enter = () => { startSound(); closeHand(begin); };
+$('begin_hand').addEventListener('click', () => { enter(); startHand(); });
+$('begin_mouse').addEventListener('click', enter);
 $('hand_btn').addEventListener('click', toggleHand);
 $('sound_btn').addEventListener('click', toggleSound);
-onUI('begin', startSound);
 // C switches the camera and M switches the sound.
 addEventListener('keydown', e => {
     if (!state.started || e.repeat || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
@@ -132,6 +134,7 @@ const wait = ms => new Promise(done => setTimeout(done, ms)), pictures = Promise
 Promise.race([prepareOpening(pictures), wait(LONGEST_WAIT_MS)]).then(async () => {
     loadRest(); preloadModel();
     await tryOut(() => !('asked' in dataset) && performance.now() < LONGEST_WAIT_MS);   // the title's photograph hides every hitch, so this is the time, as long as you aren't waiting for it
+    for (const { animationName, effect, currentTime } of $('dawn').getAnimations()) if (animationName === 'settle') renderer.domElement.animate(effect.getKeyframes(), effect.getTiming()).currentTime = currentTime;   // if the photograph is still settling, the real one settles with it
     classList.add('ready'); drawn = performance.now(); animate(drawn);
     if (dataset.asked) setTimeout(() => $(dataset.asked).click(), LIGHT_MS);   // what you pressed before it could do anything
 });

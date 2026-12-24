@@ -121,13 +121,15 @@ void main(){ float k=clamp(crush,0.,1.), far=length(vUv-.5)*2.; if(far>1.) disca
  if(glare>0.) c+=glare*(1.+.35*awake)*(vec3(1.7,.62,.15)*exp(-h*7.)*.62+vec3(1.,.36,.09)*exp(-h*2.6)*.12)*(.75+.5*silk)*smoothstep(1.,.4,far);   // the glow of all that light in the lens
  gl_FragColor=vec4(c,1.); }`;
 
+const halo = { value: 0 };   // the corona's own glare
 export const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(RADIUS, 128, 96), new THREE.ShaderMaterial({ uniforms: look, vertexShader: SUN_V, fragmentShader: brief(SUN) }));
-export const corona = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.ShaderMaterial({ ...additive, uniforms: look, vertexShader: CORONA_V, fragmentShader: CORONA }));
+export const corona = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.ShaderMaterial({ ...additive, uniforms: { ...look, glare: halo }, vertexShader: CORONA_V, fragmentShader: CORONA }));
 for (const { material } of [sunMesh, corona]) material.userData.shines = true;   // the dark comes from here (canGoDark in space.js)
 solarSystem.add(sunMesh, corona);
 sunMesh.add(plasma);
 standOver(GROUPS.slice(0, 2).map(g => { const at = new THREE.Vector3(...g); return { at, along: new THREE.Vector3(at.z, .15, -at.x).normalize() }; }));
 
+export const lamp = { glare: 1 };   // how much of its glare it has from afar. On the title (js/title.js) less, so that you see its face
 const turned = new THREE.Matrix4(), { smoothstep } = THREE.MathUtils;
 // Every frame. `visited` is true while you're visiting the Sun, and `found` while you're pointing at it in the whole system. Gives how far the visit has come, 0 to 1
 export function updateSun(dt, time, visited, found) {
@@ -137,6 +139,7 @@ export function updateSun(dt, time, visited, found) {
     sunMesh.rotation.y += dt * TURN * CALM; sunMesh.updateMatrixWorld(); look.globe.value.setFromMatrix4(turned.extractRotation(sunMesh.matrixWorld));
     // How far its edge is from its middle, in halves of the picture's shorter side. Squeezed or still being born, it is lit as the film wants it
     const size = RADIUS / camera.position.length() / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / Math.min(1, camera.aspect);
-    look.glare.value = (1 - smoothstep(size, .17, .47)) * (1 - smoothstep(shared.crush.value, 0, .1)) * smoothstep(sunMesh.scale.x, .85, 1);
+    halo.value = (1 - smoothstep(size, .17, .47)) * (1 - smoothstep(shared.crush.value, 0, .1)) * smoothstep(sunMesh.scale.x, .85, 1);
+    look.glare.value = halo.value * lamp.glare;
     updatePlasma(dt, look, sunMesh); return look.visited.value;
 }

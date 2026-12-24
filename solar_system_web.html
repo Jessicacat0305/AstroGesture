@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#000000">
     <title>AstroGesture: Realistic Solar System</title>
-    <link rel="preload" as="image" href="./textures/title.webp">
+    <link rel="preload" as="image" href="./textures/title.webp" media="(min-aspect-ratio: 18/25)">
+    <link rel="preload" as="image" href="./textures/title-tall.webp" media="(max-aspect-ratio: 18/25)">
     <link rel="preload" as="font" type="font/woff2" href="./lib/jost/jost.woff2" crossorigin>
     <link rel="stylesheet" href="./css/app.css">
     <!-- Everything the page starts with comes from this folder. A site that goes silent would leave you at the title for ever -->
@@ -18,7 +19,7 @@
     <link rel="modulepreload" href="./lib/three/three.module.min.js">
 </head>
 <body data-mode="title" data-camera="off" data-hand="none">
-    <img id="dawn" src="./textures/title.webp" alt="" onload="this.className = 'in'">
+    <picture><source media="(max-aspect-ratio: 18/25)" srcset="./textures/title-tall.webp"><img id="dawn" src="./textures/title.webp" alt="" onload="this.classList.add('in')"></picture>
     <div id="shade"></div>
     <div id="names" aria-hidden="true"></div>
 
@@ -93,15 +94,18 @@
         </div>
         <small>Your video never leaves this computer.</small>
     </section>
+    <div id="night" aria-hidden="true"></div>
+    <div id="spark" aria-hidden="true"></div>
 
     <p id="film_caption" aria-live="polite"></p>
     <button id="film_skip" inert></button>
 
     <div id="cursor" aria-hidden="true"><i class="hoop"></i><svg class="spark" viewBox="-10 -10 20 20"><path d="M0-9Q.6-.6 9 0Q.6.6 0 9Q-.6.6-9 0Q-.6-.6 0-9Z"/></svg><svg id="hold_ring" viewBox="-24 -24 48 48"><circle r="21" pathLength="100"/></svg></div>
 
-    <!-- The title shows long before the rest is ready, though not in another typeface first. A button you press by then is remembered, and pressed again when it can do something (js/main.js) -->
+    <!-- The title shows long before the rest is ready, though not in another typeface first, nor without its picture if that is nearly here. A button you press by then is remembered, and pressed again when it can do something (js/main.js) -->
     <script>
-        Promise.race([Promise.all([200, 300, 400, 500].map(w => document.fonts.load(w + ' 20px Jost'))), new Promise(done => setTimeout(done, 1500))]).finally(() => document.body.classList.add('named'));
+        const by = (ms, ...all) => Promise.race([Promise.allSettled(all), new Promise(done => setTimeout(done, ms))]), dawn = document.getElementById('dawn');
+        by(1500, ...[200, 300, 400, 500].map(w => document.fonts.load(w + ' 20px Jost')), by(900, dawn.decode())).then(() => { if (dawn.complete && dawn.naturalWidth) dawn.classList.add('lit'); document.body.classList.add('named'); });
         document.getElementById('title').addEventListener('click', e => {
             const button = e.target.closest('button'); if (!button || document.body.classList.contains('ready')) return;
             e.stopPropagation(); document.body.dataset.asked = button.id;

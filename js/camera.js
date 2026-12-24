@@ -7,6 +7,7 @@ import { state, HOME } from './state.js';
 import { planets, worlds } from './bodies.js';
 import { clamp, damp, mix, easeInOut, narrow, reducedMotion } from './helpers.js';
 import { CUES, howLong } from './finale/timeline.js';
+import { titleShot } from './title.js';
 
 // The opening shot. The planets are born while it plays (js/finale/genesis.js), and it lands just after they settle
 export const INTRO_SECONDS = howLong('opening', CUES.genesis.bang, CUES.genesis.settled + .5);
@@ -18,12 +19,12 @@ const BREATH = 3.5, WIDER = 13;   // the lens leans in by this many degrees befo
 const BANK = 0.13, MOST_BANK = 0.3;   // how far it leans into a turn, in radians for each radian a second
 const UP = new THREE.Vector3(0, 1, 0);
 const SUN_WIDE = 1.35;   // the Sun stands further back than a planet, so its glow fits beside the card
-// The title shot: the Sun rising into the bottom of the frame
+// The opening shot starts close, with the Sun rising into the bottom of the frame
 const from = new THREE.Vector3(0, 62, 330), fromLook = new THREE.Vector3(0, 152, 0), look = fromLook.clone();
 const end = new THREE.Vector3(), endLook = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), last = new THREE.Vector3();
 let t = reducedMotion ? 1 : 0, seconds = INTRO_SECONDS, intro = !reducedMotion, target = null;
 let yaw = state.cameraAngleY, pitch = state.cameraAngleX, dist = state.freeZoom, fYaw = 0, fPitch = 0, fZoom = 1, bars = 0, flare = 0;
-camera.position.copy(from); last.copy(from);
+let first = true;
 // Which way it faces, how fast that and its place are changing, and what each was when this flight began
 const facing = { yaw: 0, pitch: 0, dy: 0, dp: 0 }, began = { yaw: 0, pitch: 0, dy: 0, dp: 0, move: new THREE.Vector3() }, faced = { yaw: 0, pitch: 0 }, move = new THREE.Vector3(), centre = new THREE.Vector3(), detour = [new THREE.Vector3(), new THREE.Vector3()];
 let bank = 0, round = null, heading = null;   // round, heading: angles that have to run on past half a turn without a jump
@@ -63,13 +64,6 @@ export function homeShot(time, position, lookAt) {
     target = null; t = 1; intro = false; yaw = HOME.cameraAngleY; pitch = HOME.cameraAngleX; dist = HOME.freeZoom; bars = bank = flight.rush = 0; flight.t = 1; flight.to = null;
     aim(time); position.copy(end); lookAt.copy(endLook);
     last.copy(end); look.copy(endLook); move.set(0, 0, 0); face(0, end);   // a cut is not a movement: a flight from here starts from still
-}
-
-// Before you begin: almost still, breathing slightly
-function titleShot(time) {
-    const s = reducedMotion ? 0 : 1;
-    camera.position.set(Math.sin(time * 0.13) * 9 * s, 62 + Math.sin(time * 0.17) * 3 * s, 330); look.copy(fromLook);
-    camera.lookAt(look); camera.updateMatrixWorld(); from.copy(camera.position);
 }
 
 const wrap = x => x - Math.round(x / (Math.PI * 2)) * Math.PI * 2;
@@ -119,7 +113,8 @@ function fly() {
 }
 
 export function updateCamera(dt, time) {
-    if (!state.started) { titleShot(time); last.copy(camera.position); face(0); updateFlare(dt); return; }
+    if (!state.started) { titleShot(time, look); updateFlare(dt); return; }
+    if (first) { first = false; last.copy(from); look.copy(fromLook); face(0, from); }   // behind the flash (js/title.js)
     const k = state.follow;
     yaw = damp(yaw, state.cameraAngleY, k, dt); pitch = damp(pitch, state.cameraAngleX, k, dt); dist = Math.exp(damp(Math.log(dist), Math.log(state.freeZoom), Math.min(k, 8), dt));
     fYaw = damp(fYaw, state.focusYaw, k, dt); fPitch = damp(fPitch, state.focusPitch, k, dt); fZoom = damp(fZoom, state.focusZoom, Math.min(k, 8), dt);

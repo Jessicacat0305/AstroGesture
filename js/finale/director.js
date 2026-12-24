@@ -16,6 +16,7 @@ import { holdingSun, on, pointer, release } from '../interaction.js';
 import { goBack, onUI, updateUI } from '../ui.js';
 import { surfaceMode } from '../surface.js';
 import { tryOut } from '../tryout.js';
+import { handReady, title, updateTitle } from '../title.js';
 import { soundOutput } from '../sound.js';
 import { clamp, damp, gradual, mix, reducedMotion } from '../helpers.js';
 import { setCrush, setPull, shiver } from './crush.js';
@@ -225,6 +226,7 @@ export function squeezeSun(dt) {
     pointer.crush = squeeze; jolt.y += dt; sprung += dt;
     neutral();
     if (opening) playOpening(dt);
+    if (title.up) holdTitle(dt); else if (state.started && flash > 0) { flash = Math.max(0, flash - dt / FLASH_SECONDS); whiten(flash, 6); }
     if (squeeze > 0) {
         const k = squeeze * squeeze, steps = GIVES.filter(g => squeeze >= g).length;
         if (steps > given && pushing && !reducedMotion) jolt.set(mix(.45, 1, squeeze), 0);
@@ -249,7 +251,7 @@ export function squeezeSun(dt) {
     if (back > 0) { back = Math.max(0, back - dt / RETURN_SECONDS); look.black = smooth(0, 1, back); }
     tell(pushing && !reducedMotion ? story(STORY, 'squeeze', squeeze) : null, dt, 1 - look.black);
     apply(camera);
-    listen().crush(squeeze, pushing);
+    listen().crush(Math.max(squeeze, title.up ? title.closing : 0), pushing || title.up && title.closing > 0);
     if (squeeze >= 1) begin(); else if (!opening?.going) rehearse(dt);
 }
 
@@ -268,7 +270,7 @@ export async function prepareOpening(loaded) {
             waiting.splice(waiting.indexOf('genesis'), 1);
             built = shaders(a, true); stamps.push(...[.6, 1.4, 2.6, 4, 5.6, 7, 8.6].map(t => () => stamp(a, t, true)));
         }
-        meet(built, ...stamps); meet(Promise.all([built, warmUp()]), ...cast.map(c => () => sit(c)), emptyRow);
+        meet(built, ...stamps); meet(Promise.all([built, handReady]), plan[0]); meet(Promise.all([built, warmUp()]), ...cast.map(c => () => sit(c)), emptyRow);
         for (let heard = false, last = performance.now(); !state.started && (building || plan.length);) {
             const idle = !plan.length; if (!plan[0]?.()) plan.shift();
             const press = !heard && 'asked' in document.body.dataset; heard ||= press;   // you pressed a button already: time to say what it is waiting for
@@ -288,6 +290,17 @@ function playOpening(dt) {
     ctx.opening = true; acts.genesis.update(Math.min(opening.t, CUES.genesis.end), dt, ctx);
     if (opening.going) listen().play('genesis', opening.t, ctx);
     if (opening.t >= CUES.genesis.end) endOpening();
+}
+// The title's hand closing on the Sun: the light breaks out between its fingers, and then it is all there is
+const FLASH_SECONDS = .45; let flash = 0;
+const whiten = (k, power) => { look.flash.set(9, mix(3.4, 7.8, k), mix(.7, 6.2, k), k ** power); };   // it goes out through gold and orange
+function holdTitle(dt) {
+    updateTitle(dt, ctx.time); const c = title.closing, k = smooth(.25, .95, c);
+    if (!title.up) { setCrush(0); setPull(0); }
+    if (c > 0) {
+        if (title.up) { setCrush(.92 * smooth(.1, .8, c)); setPull(k * .9); } look.shake = .8 * k; look.bloom = mix(BLOOM.strength, .6, k); look.glow = mix(BLOOM.radius, .8, k);
+        look.pinch.set(.5, .5, .10 * k); flash = smooth(.84, 1, c); look.bloom += 1.6 * flash; look.glow = mix(look.glow, 1, flash); whiten(flash, 4);
+    }
 }
 function endOpening() { if (!opening) return; opening = null; acts.genesis.leave(); ctx.opening = false; }
 
@@ -353,6 +366,7 @@ function small(scene, camera, all = false, few = FEW) {
     scene.traverse(o => { before.push([o, o.visible, o.frustumCulled, o.layers.mask]); o.frustumCulled = false; if (all) o.visible = true; });
     scene.traverseVisible(o => {
         const program = o.material && renderer.properties.get(o.material).currentProgram; if (!program) return;
+        if (!o.geometry.attributes.position) { o.layers.mask = 0; return; }   // the title's hand, still on its way
         const known = met.has(program), now = !known && few > 0 && program.isReady(); if (now) { few--; met.add(program); }
         if (!known && !now) more = true; if (known ? all : !now) { o.layers.mask = 0; return; }
         const g = o.geometry; if (whole.has(g)) return;

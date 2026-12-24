@@ -2,7 +2,7 @@
 
 An immersive, high-fidelity 3D solar system visualisation powered by **Three.js** and **MediaPipe Hand Tracking**. Control your journey through the galaxy using only your hand gestures—developed and optimised for **macOS**.
 
-![The AstroGesture title — the Sun rising under the name, with buttons to use your hand or a mouse](screenshots/hero.jpg)
+![The AstroGesture title — a hand made of night sky holds the burning Sun, and the planets go round it](screenshots/hero.jpg)
 
 Crush the Sun in your hand and this film plays, drawn live:
 
@@ -13,7 +13,8 @@ Crush the Sun in your hand and this film plays, drawn live:
 ## 🚀 Features
 
 *   **Crush the Sun**: Pinch the Sun and keep holding. It buckles and gives way in jolts, tearing streams of light off every planet, until it collapses in your hand and a half-minute film plays, drawn live by the graphics card. The Sun explodes and takes Earth, Jupiter and Saturn with it; what is left falls into a black hole, and you go in after it. Then you pull back from the Sun, past the Milky Way and past every galaxy, until the whole universe turns out to be a hand: yours, moving as you move. Close it, and everything begins again. One short story runs through it all, told in the picture a line at a time: *Once there was a star. Then you closed your hand.* Let go early and the Sun springs back.
-*   **Planets Born in Front of You**: Press start and the Sun flares, its dust falls into a spinning disc, and the eight planets form in it one by one, each where it belongs.
+*   **The Solar System in Your Hand**: The page opens in the dark. The Sun lights in the palm of a hand made of night sky, and its light runs out over the planets that circle it. Move the mouse and they lean with it.
+*   **Planets Born in Front of You**: Press start and the hand closes on the Sun until its light bursts out between the fingers. Out of the flash come sparks, dust falls into a spinning disc, and the eight planets form in it one by one, each where it belongs.
 *   **A Score Made Live**: The film's music and sound are made in the browser as it plays, with no recordings, and follow the picture.
 *   **One Simple Control**: Point, pinch to choose, hold and move to look around. Hand, mouse and touch all work the same way.
 *   **Worlds You Can Touch**: Visit a world and draw your hand (or the mouse) across it, then hold still.
@@ -74,7 +75,7 @@ flowchart TD
     ui --> screen
 ```
 
-At startup, `bodies.js` builds the Sun, planets and the rest of the scene, and `scene.js` sets up the camera lens, renderer and film look. The title is there at once, over a photograph of its own Sun (`textures/title.webp`). While you read it, a small copy of every other picture comes in (`textures/small/`, about 1.5 MB in all, so the worlds have their looks even on a slow line), the pictures themselves follow and take over one by one, and `prepareOpening()` in `js/finale/director.js` lets the graphics card build and try out every shader you will need, a few at a time, so that nothing stutters later. After that, `js/tryout.js` has the browser draw each kind of glass, soft shadow and blurred word on the page once, too faint to see, for as long as you haven't pressed a button. Then the real Sun comes in over the photograph and starts to move. A button you press before that is remembered. Everything up to here comes from this folder (the libraries and the typeface are in `lib/`), so no other site can hold it up. Only MediaPipe and its hand model, about 10 MB, come from other sites, and if one of those goes silent for ten seconds you carry on with the mouse. The model brings dozens of shaders of its own, so its thread waits for each one instead of making the graphics card, and the picture, wait. The five acts of the film are built a little at a time as well, whenever nothing is moving. After that, the loop above repeats on every screen refresh, at the same speed on 60Hz and 120Hz screens.
+At startup, `bodies.js` builds the Sun, planets and the rest of the scene, and `scene.js` sets up the camera lens, renderer and film look. The title is there at once, over a photograph of itself (`textures/title.webp`): the Sun lighting up in the dark is only a few layers of CSS that grow and fade, so it glides however busy the page is. While you read it, a small copy of every other picture comes in (`textures/small/`, about 1.5 MB in all, so the worlds have their looks even on a slow line), the pictures themselves follow and take over one by one, and `prepareOpening()` in `js/finale/director.js` lets the graphics card build and try out every shader you will need, a few at a time, so that nothing stutters later. After that, `js/tryout.js` has the browser draw each kind of glass, soft shadow and blurred word on the page once, too faint to see, for as long as you haven't pressed a button. Then the real hand, Sun and planets come in over the photograph and start to move. A button you press before that is remembered. Everything up to here comes from this folder (the libraries and the typeface are in `lib/`), so no other site can hold it up. Only MediaPipe and its hand model, about 10 MB, come from other sites, and if one of those goes silent for ten seconds you carry on with the mouse. The model brings dozens of shaders of its own, so its thread waits for each one instead of making the graphics card, and the picture, wait. The five acts of the film are built a little at a time as well, whenever nothing is moving. After that, the loop above repeats on every screen refresh, at the same speed on 60Hz and 120Hz screens.
 
 ---
 
@@ -133,7 +134,7 @@ Moving an open hand only ever points, so you can rest or reposition it without t
 
 ### Texture Checklist
 Ensure your `textures/` folder contains these exact filenames. Each `.webp` used in space also has a small copy of the same name in `textures/small/`, 1024 pixels wide (the Milky Way 2048), which is shown until the big one is in. If you change a picture, make its small copy again:
-*   **The title**: `title.webp`, a photograph of the title without its words. The Sun has the same arches every time you come, so that the two match. If you change how it looks there, take a new one, in a window 2.4 times as wide as it is high
+*   **The title**: `title.webp`, a photograph of the title without its words, and `title-tall.webp`, the same for a phone held upright. Everything is in the same place every time you come, so that they match the real thing. If you change how it looks there, take new ones, in a window 2.4 times as wide as it is high, and in one 0.42 times as wide
 *   **Mercury and Mars**: `mercury_colour.webp`, `mercury_slopes.webp`, `mercury_height.webp`, `mars_colour.webp`, `mars_slopes.webp`, `mars_height.webp` (heights measured from orbit)
 *   **Venus**: `venus_clouds.webp`, `venus.webp` (the ground, seen by radar)
 *   **Earth and the Moon**: `earth_day.webp`, `earth_sky.webp` (the clouds), `earth_lights.webp`, `earth_relief.webp`, `moon.webp`, `moon_relief.webp`
@@ -170,6 +171,7 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 *   **Change the planet card or buttons** → `js/ui.js`; all styling is in `css/app.css`.
 *   **Change the dock** → `js/dock.js`. **Change the tutorial's lessons** → `js/tutorial.js`.
 *   **Change camera flights or framing** → `js/camera.js`.
+*   **Change the title** (the shot, how the hand is held, where the planets are) → `LOOK` in `js/title.js`; its photographs have to be taken again then. How the light comes on is in `css/app.css`.
 *   **Change a landing site** (readings, caption, landmarks, how far down you can look) → the `worlds` list near the top of `js/surface.js`; Earth's coast is in `js/surface-earth.js`.
 *   **Change the look of a planet, or what your hand does to it** → its own file in `js/worlds/`. What they all share (air, eddies, the slope of the ground) is in `js/worlds/kit.js`.
 *   **Change the look of the Sun** → `js/sun.js`, and `js/plasma.js` for the arches of plasma on it.
@@ -193,11 +195,12 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/worlds/kit.js`, `js/worlds/touch.js` | What every world is made with (air, slopes, moons), and how it feels your hand: the eddies you leave and the storm you wind up | how strongly the worlds answer your hand |
 | `js/worlds/<name>.js` | One world each. `rock.js` holds what Mars and Mercury share, `ice.js` what Uranus and Neptune share, `jupiter-flow.js` the winds of Jupiter, `moon.js` the Moon | how a world looks and what it does when you touch it |
 | `js/sun.js`, `js/plasma.js` | The Sun: its surface, spots and corona, and the arches of plasma that stand on it | the Sun's colour, how often it flares |
+| `js/title.js`, `js/title-hand.js` | The title: the shot, the planets drawn in close, the dust and the fist that starts it all; and the hand itself, its joints and the night sky it is made of | how the hand is held, how fast it closes, its colours |
 | `js/orbits.js`, `js/belt.js`, `js/fabric.js` | The paths of the planets, the asteroid belt and the comet, and the grid that shows space bending | how bright the paths and the grid are, how many rocks |
 | `js/flight.js` | The dust you fly through | how much dust, how long its streaks are |
 | `js/sky.js`, `js/sky-data.js` | The real stars (positions, brightness, colour) and the Milky Way, turned so the zodiac lies along the planets' path | how bright the stars and Milky Way are, which way the sky faces |
 | `js/constellations.js`, `js/constellation-facts.js` | Finds the constellation under the pointer and draws it in, with its name and a fact for the famous ones | how quickly figures appear, line colour, the facts |
-| `js/camera.js` | Opening shot, flights, framing, lens flare, `planetAt()` | how the camera moves |
+| `js/camera.js` | The opening shot, flights, framing, lens flare, `planetAt()` | how the camera moves |
 | `js/surface.js` | Dive and lift-off, head-look, the nine landing sites (eight planets and the Sun) and their landmarks, and the landscapes for every world but Earth | landing timing, readings, terrain, clouds |
 | `js/surface-skies.js` | The skies of Venus, Jupiter, Uranus, Neptune and the Sun (its surface of granules, sunspot and prominence), including Jupiter's faint ring and Uranus's rings seen from below | sky colours, rings |
 | `js/surface-weather.js` | Wind and weather for each landing: the `WIND` table, Mars's dust gusts, dust devils and storm, Venus's haze, the cloud wisps and ice crystals on the giant planets | how windy each world is, how often gusts and lightning come |
@@ -240,3 +243,4 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 *   The clouds of Venus, Uranus and Neptune are our own, made for this project.
 *   Sources for the constellation facts are listed in `data/sky-sources.md` too.
 *   In `lib/`, each with its licence: [Three.js](https://threejs.org) 0.160.0, [NumberFlow](https://number-flow.barvian.me) 0.6.2 and [torph](https://torph.lochie.me) 0.1.4 (all MIT), and the typeface [Jost](https://github.com/indestructible-type/Jost) (SIL Open Font License).
+*   The hand on the title began as the generic hand of the [WebXR Input Profiles](https://github.com/immersive-web/webxr-input-profiles) (© 2019 Amazon, MIT; `lib/hand/`).
