@@ -21,7 +21,7 @@ const MIRROR = place(26.13, 3.63), LASERS = [place(32.78, -105.82), place(43.75,
 const data = url => { const t = loadColor(url, true); t.colorSpace = THREE.NoColorSpace; t.format = THREE.RedFormat; return t; };
 
 const look = {
-    uniforms: { map: { value: loadColor('./textures/moon.jpg', true) }, relief: { value: data('./textures/moon_relief.webp') } },
+    uniforms: { map: { value: loadColor('./textures/moon.webp', true) }, relief: { value: data('./textures/moon_relief.webp') } },
     fragment: `uniform sampler2D map, relief; uniform vec3 home;
 vec3 world(vec3 p, vec3 N, vec3 L, vec3 V){
   albedo=pow(max(mapAt(map,p).rgb,1e-4),vec3(1.25))*1.15; float w=max(.0022,length(fwidth(p))*.8); vec3 e=normalize(vec3(p.z,0.,-p.x)+1e-6), u=cross(p,e);

@@ -134,7 +134,7 @@ const PASS = 'varying vec3 vWP; void main(){ vec4 w=modelMatrix*vec4(position,1.
 
 export default {
     // map, night and clouds are the film's (js/finale/supernova.js, inside.js). The other four are what you see here
-    uniforms: { map: { value: loadColor('./textures/earth.jpg', true, true) }, night: { value: loadColor('./textures/earth_night.png', true, true) }, clouds: { value: loadColor('./textures/earth_clouds.png', true, true) },
+    uniforms: { map: { value: loadColor('./textures/earth.webp', true, true) }, night: { value: loadColor('./textures/earth_night.webp', true, true) }, clouds: { value: loadColor('./textures/earth_clouds.webp', true, true) },
         day: { value: loadColor('./textures/earth_day.webp', true) }, lamps: { value: data('./textures/earth_lights.webp') }, sky: { value: data('./textures/earth_sky.webp') }, relief: { value: data('./textures/earth_relief.webp') } },
     fragment: GROUND,
     build(w) {

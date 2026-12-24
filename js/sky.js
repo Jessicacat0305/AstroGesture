@@ -60,7 +60,7 @@ export function buildSky() {
     // NASA's map has RA 0 in the middle and increases to the left.
     for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
     const milkyWay = new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({
-        map: loadColor('./textures/milky_way_celestial.jpg', true),
+        map: loadColor('./textures/milky_way_celestial.webp', true),
         side: THREE.BackSide, color: new THREE.Color().setScalar(MAP_LIGHT), depthWrite: false,
     }));
     milkyWay.material.onBeforeCompile = shader => {

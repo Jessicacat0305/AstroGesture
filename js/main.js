@@ -25,7 +25,7 @@ import { updateOverlay } from './overlay.js';
 import { startTutorial, stopTutorial, tutoring, updateTutorial, openControls, closeControls, controlsOpen } from './tutorial.js';
 import { preloadModel, startHand, stopHand } from './gestures.js';
 import { ctx, playFinale, prepareOpening, squeezeSun } from './finale/director.js';
-import { clamp, damp, loadRest, mix, reducedMotion } from './helpers.js';
+import { clamp, damp, firstPictures, loadRest, mix, reducedMotion } from './helpers.js';
 
 const LIGHT_MS = 500, LONGEST_DOWNLOAD_MS = 6000, LONGEST_WAIT_MS = 12000, IDLE_MS = 8000, TUTORIAL_DELAY_MS = INTRO_SECONDS * 900;
 let time = 0, grip = 0, drawn = 0;
@@ -125,10 +125,10 @@ onUI('camera', s => {
 updateUI(); say('');
 initInteraction(renderer.domElement);
 canGoDark(solarSystem);
-// Hold the first shot until the textures are in and the graphics card has met everything, so nothing pops or stutters. But not for ever:
-// on a slow line the textures get LONGEST_DOWNLOAD_MS, and after LONGEST_WAIT_MS the show starts anyway.
-const wait = ms => new Promise(done => setTimeout(done, ms)), textures = Promise.race([new Promise(done => { THREE.DefaultLoadingManager.onLoad = done; }), wait(LONGEST_DOWNLOAD_MS)]);
-Promise.race([prepareOpening(textures), wait(LONGEST_WAIT_MS)]).then(() => {
+// Hold the first shot until every world has a picture and the graphics card has met everything, so nothing pops or stutters. But not for ever:
+// on a slow line the pictures get LONGEST_DOWNLOAD_MS, and after LONGEST_WAIT_MS the show starts anyway.
+const wait = ms => new Promise(done => setTimeout(done, ms)), pictures = Promise.race([firstPictures, wait(LONGEST_DOWNLOAD_MS)]);
+Promise.race([prepareOpening(pictures), wait(LONGEST_WAIT_MS)]).then(() => {
     document.body.classList.add('ready'); drawn = performance.now(); animate(drawn); loadRest();
     const { asked } = document.body.dataset; if (asked) setTimeout(() => $(asked).click(), LIGHT_MS);   // what you pressed before it could do anything
     setTimeout(preloadModel, 1500);   // after the title has faded in, so loading can't stutter that

@@ -5,7 +5,7 @@ import { loadColor } from '../helpers.js';
 
 const chart = url => { const t = loadColor(url, true); t.colorSpace = THREE.NoColorSpace; t.format = THREE.RedFormat; t.wrapT = THREE.MirroredRepeatWrapping; return t; };   // these hold heights, not colours
 // Combed streaks of high cloud, and the soft grain of the deck far below. Both were drawn by a small simulation of the wind
-export const winds = { streaks: { value: chart('./textures/ice_streaks.jpg') }, deck: { value: chart('./textures/ice_deck.jpg') } };
+export const winds = { streaks: { value: chart('./textures/ice_streaks.webp') }, deck: { value: chart('./textures/ice_deck.webp') } };
 
 const SQ = 'float sq(float x){ return x*x; }';   // pow() of anything below zero is a broken pixel on some graphics cards
 

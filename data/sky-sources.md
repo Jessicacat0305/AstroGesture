@@ -18,7 +18,7 @@ All of these are in the public domain. We cropped, resized and recoloured them, 
 - **Jupiter**, `jupiter_clouds.webp`: painted from Cassini’s map [PIA07782](https://photojournal.jpl.nasa.gov/catalog/PIA07782) (NASA/JPL/Space Science Institute). The poles, which that map doesn’t show, are ours.
 - **Jupiter’s moons**, `jupiter_moons.jpg`: NASA’s family portrait [PIA01299](https://photojournal.jpl.nasa.gov/catalog/PIA01299).
 - **Saturn’s rings**, `saturn_ice.png` and `saturn_ice_through.png`: Cassini’s scans of the lit side, [PIA11142](https://photojournal.jpl.nasa.gov/catalog/PIA11142), and the dark side, [PIA08389](https://photojournal.jpl.nasa.gov/catalog/PIA08389) (NASA/JPL/Space Science Institute).
-- **The clouds of Venus, Uranus and Neptune**, `venus_clouds.jpg`, `ice_streaks.jpg` and `ice_deck.jpg`: our own, made for this project.
+- **The clouds of Venus, Uranus and Neptune**, `venus_clouds.webp`, `ice_streaks.webp` and `ice_deck.webp`: our own, made for this project.
 
 ## Constellation notes
 

@@ -19,7 +19,22 @@ export const renderer = new THREE.WebGLRenderer({ powerPreference: 'high-perform
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));   // full Retina costs a lot for little gain
 renderer.toneMapping = THREE.NoToneMapping;                        // the grade pass does this instead
 document.body.prepend(renderer.domElement);
-card.take = picture => renderer.initTexture(picture);
+card.take = tex => renderer.initTexture(tex);
+// A big picture sent in one go holds everything up for 90 ms, but a strip of it takes less than one. So the strips go to a place of their own, a few at a
+// time, and the texture goes on showing what it did until they are all there. Two textures with the same Source share one place on the graphics card
+const STRIP = 128, BUSY_MS = 2, REST_MS = 6;   // how many rows to a strip; work for so long, then let the page draw
+card.change = async (tex, picture) => {
+    const { width, height } = picture, full = tex.clone(), at = new THREE.Vector2(); let from = performance.now();
+    full.source = new THREE.Source({ width, height }); full.isFramebufferTexture = true;   // that is, make room for it and send nothing yet
+    full.flipY = false; full.needsUpdate = true; renderer.initTexture(full);
+    for (; at.y < height; at.y += STRIP) {
+        const image = await createImageBitmap(picture, 0, at.y, width, Math.min(STRIP, height - at.y), { premultiplyAlpha: 'none' });
+        if (performance.now() - from > BUSY_MS) { await new Promise(done => setTimeout(done, REST_MS)); from = performance.now(); }
+        full.generateMipmaps = at.y + STRIP >= height;   // its smaller copies, once, after the last strip
+        renderer.copyTextureToTexture(at, { image }, full); image.close();
+    }
+    picture.close(); tex.dispose(); tex.flipY = false; tex.source = full.source; tex.version++; renderer.initTexture(tex);
+};
 // When the graphics card is reset, everything painted on it is gone and the page would stay half empty. So it starts again
 renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());
 

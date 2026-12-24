@@ -74,7 +74,7 @@ flowchart TD
     ui --> screen
 ```
 
-At startup, `bodies.js` builds the Sun, planets and the rest of the scene, and `scene.js` sets up the camera lens, renderer and film look. The title is there at once, over a photograph of its own Sun (`textures/title.webp`). While you read it and the other pictures download, `prepareOpening()` in `js/finale/director.js` lets the graphics card build and try out every shader you will need, a few at a time, so that nothing stutters later. Then the real Sun comes in over the photograph and starts to move. A button you press before that is remembered. Everything up to here comes from this folder (the libraries and the typeface are in `lib/`), so no other site can hold it up. Only MediaPipe and its hand model, about 10 MB, come from other sites, and if one of those goes silent for ten seconds you carry on with the mouse. After that, the loop above repeats on every screen refresh, at the same speed on 60Hz and 120Hz screens.
+At startup, `bodies.js` builds the Sun, planets and the rest of the scene, and `scene.js` sets up the camera lens, renderer and film look. The title is there at once, over a photograph of its own Sun (`textures/title.webp`). While you read it, a small copy of every other picture comes in (`textures/small/`, about 1.5 MB in all, so the worlds have their looks even on a slow line), the pictures themselves follow and take over one by one, and `prepareOpening()` in `js/finale/director.js` lets the graphics card build and try out every shader you will need, a few at a time, so that nothing stutters later. Then the real Sun comes in over the photograph and starts to move. A button you press before that is remembered. Everything up to here comes from this folder (the libraries and the typeface are in `lib/`), so no other site can hold it up. Only MediaPipe and its hand model, about 10 MB, come from other sites, and if one of those goes silent for ten seconds you carry on with the mouse. After that, the loop above repeats on every screen refresh, at the same speed on 60Hz and 120Hz screens.
 
 ---
 
@@ -132,16 +132,16 @@ Moving an open hand only ever points, so you can rest or reposition it without t
 4.  If using Windows, you may need to adjust the `startHand()` code in `js/gestures.js` to match your specific webcam label.
 
 ### Texture Checklist
-Ensure your `textures/` folder contains these exact filenames:
+Ensure your `textures/` folder contains these exact filenames. Each `.webp` used in space also has a small copy of the same name in `textures/small/`, 1024 pixels wide (the Milky Way 2048), which is shown until the big one is in. If you change a picture, make its small copy again:
 *   **The title**: `title.webp`, a photograph of the title without its words. The Sun has the same arches every time you come, so that the two match. If you change how it looks there, take a new one, in a window 2.4 times as wide as it is high
 *   **Mercury and Mars**: `mercury_colour.webp`, `mercury_slopes.webp`, `mercury_height.webp`, `mars_colour.webp`, `mars_slopes.webp`, `mars_height.webp` (heights measured from orbit)
-*   **Venus**: `venus_clouds.jpg`, `venus.jpg` (the ground, seen by radar)
-*   **Earth and the Moon**: `earth_day.webp`, `earth_sky.webp` (the clouds), `earth_lights.webp`, `earth_relief.webp`, `moon.jpg`, `moon_relief.webp`
+*   **Venus**: `venus_clouds.webp`, `venus.webp` (the ground, seen by radar)
+*   **Earth and the Moon**: `earth_day.webp`, `earth_sky.webp` (the clouds), `earth_lights.webp`, `earth_relief.webp`, `moon.webp`, `moon_relief.webp`
 *   **Jupiter**: `jupiter_clouds.webp`, `jupiter_moons.jpg`
 *   **Saturn**: `saturn_ice.png`, `saturn_ice_through.png` (its rings, lit from the front and from behind)
-*   **Uranus and Neptune**: `ice_streaks.jpg`, `ice_deck.jpg`
-*   **The sky**: `stars_milky_way.jpg` (on the landing sites), `milky_way_celestial.jpg` (behind the real stars in space)
-*   **For the film and the landing sites**: `mercury.jpg`, `venus_atmosphere.jpg`, `earth.jpg`, `earth_clouds.png`, `earth_night.png`, `mars.jpg`, `saturn.jpg`, `saturn_ring.png`, `uranus.jpg`, `neptune.jpg`. `sun.jpg` and `jupiter.jpg` are no longer used
+*   **Uranus and Neptune**: `ice_streaks.webp`, `ice_deck.webp`
+*   **The sky**: `stars_milky_way.webp` (on the landing sites), `milky_way_celestial.webp` (behind the real stars in space)
+*   **For the film and the landing sites**: `mercury.webp`, `venus_atmosphere.webp`, `earth.webp`, `earth_clouds.webp`, `earth_night.webp`, `mars.webp`, `saturn.webp`, `saturn_ring.png`, `uranus.webp`, `neptune.webp`. `sun.jpg` and `jupiter.jpg` are no longer used
 
 ---
 

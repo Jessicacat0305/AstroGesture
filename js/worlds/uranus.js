@@ -11,7 +11,7 @@ const RINGS = [[1.52, .001, .14], [1.637, .0004, .34], [1.652, .0004, .36], [1.6
 
 export default {
     air: { tint: [.62, .92, 1], thick: .075, high: .0080, glow: [.36, .84, .98] },
-    uniforms: { map: { value: loadColor('./textures/uranus.jpg', true, true) }, deck: winds.deck, pole: { value: new THREE.Vector3(.5, .5, .7) } },
+    uniforms: { map: { value: loadColor('./textures/uranus.webp', true, true) }, deck: winds.deck, pole: { value: new THREE.Vector3(.5, .5, .7) } },
     fragment: `uniform sampler2D deck; uniform vec3 pole;
 ${ICE}
 // Every second mark your finger left is a drop in a pond: a ring runs out from it, right round the world. xyz = which way the surface leans, w = how high it stands

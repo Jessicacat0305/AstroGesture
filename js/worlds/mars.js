@@ -18,7 +18,7 @@ vec3 world(vec3 p, vec3 N, vec3 L, vec3 V){ vec4 a=pits(p,2.6,.9), b=pits(p,6.,.
 
 export default {
     air: { tint: [1, .84, .70], thick: .020, high: .0042, glow: [1, .84, .72] },
-    uniforms: { map: { value: loadColor('./textures/mars.jpg', true, true) }, colour: { value: loadColor('./textures/mars_colour.webp', true) }, slopes: { value: loadNumbers('./textures/mars_slopes.webp') }, heights: { value: loadNumbers('./textures/mars_height.webp') } },
+    uniforms: { map: { value: loadColor('./textures/mars.webp', true, true) }, colour: { value: loadColor('./textures/mars_colour.webp', true) }, slopes: { value: loadNumbers('./textures/mars_slopes.webp') }, heights: { value: loadNumbers('./textures/mars_height.webp') } },
     fragment: `uniform sampler2D colour; uniform vec4 puffAt[${PUFFS}]; uniform vec2 puffHow[${PUFFS}]; uniform float dusty;
 ${ground(GROUND)}
 ${moonShade(2)}

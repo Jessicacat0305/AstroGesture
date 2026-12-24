@@ -40,7 +40,7 @@ void main(){ float x=vAt.x, y=vAt.y, body=exp(-x*x*5.5)*smoothstep(1.,.6,abs(x))
   gl_FragColor=vec4(vec3(1.,.55,.13)*body*fall*(.7+.5*strands)*(.75+.4*gust)*.034*near*(1.-molten),1.); }`;
 
 export default {
-    uniforms: { map: { value: loadColor('./textures/mercury.jpg', true, true) }, colour: { value: loadColor('./textures/mercury_colour.webp', true) }, slopes: { value: loadNumbers('./textures/mercury_slopes.webp') }, heights: { value: loadNumbers('./textures/mercury_height.webp') }, hitAt, hitHow, struck: { value: 0 } },
+    uniforms: { map: { value: loadColor('./textures/mercury.webp', true, true) }, colour: { value: loadColor('./textures/mercury_colour.webp', true) }, slopes: { value: loadNumbers('./textures/mercury_slopes.webp') }, heights: { value: loadNumbers('./textures/mercury_height.webp') }, hitAt, hitHow, struck: { value: 0 } },
     fragment: `uniform sampler2D colour; uniform vec4 hitAt[${HITS}], hitHow[${HITS}]; uniform float struck;
 ${ground(GROUND)}
 vec3 heat(float t){ return vec3(1.,.09,.008)*smoothstep(0.,.35,t)*1.1+vec3(.9,.42,.05)*smoothstep(.25,.8,t)*1.6+vec3(.7,.8,.65)*smoothstep(.7,1.,t)*3.; }   // red, orange, white

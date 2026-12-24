@@ -12,7 +12,7 @@ const NARROW = .088, WIDE = .235, SLOW = .16;                      // how wide a
 const { smoothstep } = THREE.MathUtils, move = new THREE.Vector3(), side = new THREE.Vector3();
 
 // The clouds as made by hand from her winds: red is the cloud tops in ultraviolet, green is where heat gets out from below, blue is the high haze
-const clouds = loadColor('./textures/venus_clouds.jpg', true); clouds.colorSpace = THREE.NoColorSpace;
+const clouds = loadColor('./textures/venus_clouds.webp', true); clouds.colorSpace = THREE.NoColorSpace;
 
 // The air past the edge: the haze on the cloud tops, and a thin line of more haze standing off above it. It scatters light far round into the night: her horns
 const SHELL = `uniform float size, awake, molten; uniform vec3 center; varying vec3 vWP;
@@ -23,7 +23,7 @@ void main(){ vec3 o=cameraPosition-center, d=normalize(vWP-cameraPosition), q=o-
 
 export default {
     air: { tint: [.50, .74, 1], thick: .13, high: .011, glow: [1.15, 1, .76] },
-    uniforms: { map: { value: loadColor('./textures/venus_atmosphere.jpg', true, true) }, clouds: { value: clouds }, ground: { value: loadColor('./textures/venus.jpg', true) } },
+    uniforms: { map: { value: loadColor('./textures/venus_atmosphere.webp', true, true) }, clouds: { value: clouds }, ground: { value: loadColor('./textures/venus.webp', true) } },
     fragment: `uniform sampler2D clouds, ground; uniform vec4 holeAt[${HOLES}], bolt; uniform float holeWide[${HOLES}]; uniform int holes;   // holeAt: where, and how far open. bolt: where lightning strikes, and how bright
 const float DEEP=.062;   // from the cloud tops to the ground, as a share of the radius. Really it is a hundredth
 vec2 gx, gy, fx, fy; vec3 bent;   // how fast the picture passes from pixel to pixel, for the clouds and for the ground; how far your finger has dragged the cloud here

@@ -6,8 +6,8 @@
 import * as THREE from 'three';
 import { loadPicture } from '../helpers.js';
 
-// A picture of numbers rather than colours
-export function loadNumbers(url) { const t = loadPicture(url); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; return t; }
+// A picture of numbers rather than colours, one to a pixel
+export function loadNumbers(url) { const t = loadPicture(url); t.format = THREE.RedFormat; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; return t; }
 
 // Ground too fine for any map: small craters and broken rock
 export const RUBBLE = `

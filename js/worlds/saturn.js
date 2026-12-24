@@ -208,7 +208,7 @@ function blow(w, dt) {
 
 export default {
     air: { tint: [.55, .72, 1], thick: .046, high: .0075, glow: [1.10, .98, .78] },
-    uniforms: { map: { value: loadColor('./textures/saturn.jpg', true) }, ringMap: { value: ringMap }, ice: { value: ice }, through: { value: through } },
+    uniforms: { map: { value: loadColor('./textures/saturn.webp', true) }, ringMap: { value: ringMap }, ice: { value: ice }, through: { value: through } },
     fragment: GLOBE,
     build(w) {
         const { size } = w.data, u = Object.assign(w.uniforms, { rings: { value: 1 }, ringN: { value: new THREE.Vector3() }, ringX: { value: new THREE.Vector3() }, ringZ: { value: new THREE.Vector3() },

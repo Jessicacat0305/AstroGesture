@@ -17,7 +17,7 @@ vec3 world(vec3 p, vec3 N, vec3 L, vec3 V){
 
 export default {
     air: { tint: [.50, .74, 1], thick: .080, high: .0080, glow: [.14, .38, 1.15] },
-    uniforms: { map: { value: loadColor('./textures/neptune.jpg', true, true) }, ...winds, spot: { value: new THREE.Vector3(0, -.34, .94) }, pole: { value: new THREE.Vector3(.5, .6, .6) }, gale: { value: reducedMotion ? .25 : 1 } },
+    uniforms: { map: { value: loadColor('./textures/neptune.webp', true, true) }, ...winds, spot: { value: new THREE.Vector3(0, -.34, .94) }, pole: { value: new THREE.Vector3(.5, .6, .6) }, gale: { value: reducedMotion ? .25 : 1 } },
     fragment: `uniform sampler2D streaks, deck; uniform vec3 spot, pole; uniform float gale;
 ${ICE}${moonShade(1)}
 const float TURN=20.;   // seconds before a streak has thinned out and another has formed
