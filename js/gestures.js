@@ -11,6 +11,7 @@ import { cyclePlanet, goBack, setCamera, showHold } from './ui.js';
 import { clamp } from './helpers.js';
 
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9';
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const video = document.getElementById('webcam'), canvas = document.getElementById('hand_canvas'), ctx = canvas.getContext('2d');
 let stream = null;
 
@@ -39,7 +40,7 @@ const DRAWN_SIZE = 0.6;                // how big your hand is drawn, compared w
 // ─────────────────────────────────────────────────────────────────────────────
 
 const options = {
-    baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: 'GPU' },
+    baseOptions: { delegate: 'GPU' },   // the model itself joins these once it has been downloaded
     runningMode: 'VIDEO', numHands: 1,
     // How certain MediaPipe has to be before it decides something is a hand, 0 to 1.
     // Higher = pickier, so it ignores things that aren't really hands.
@@ -66,11 +67,29 @@ async function onPage() {
     return async () => model.detectForVideo(video, performance.now()).landmarks?.[0];
 }
 
+// Downloads a file for as long as it keeps coming. MediaPipe would wait for ever for a site that has gone silent, and you with it
+const SILENT_MS = 10000;               // nothing heard for this long: carry on with the mouse. Pressing C tries again
+async function download(url) {
+    const stop = new AbortController(), parts = []; let timer;
+    const heard = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(new Error('Nothing heard from ' + url)), SILENT_MS); };
+    try {
+        heard();
+        const from = await fetch(url, { signal: stop.signal }); if (!from.ok) throw new Error(from.status + ' from ' + url);
+        const reader = from.body.getReader();
+        for (let part; heard(), !(part = await reader.read()).done;) parts.push(part.value);
+        return new Uint8Array(await new Blob(parts).arrayBuffer());
+    } finally { clearTimeout(timer); }
+}
+
 // Fetch the hand model early so switching it on feels instant.
 export function preloadModel() { return loadModel().catch(() => {}); }
 let loading = null;
 function loadModel() {
-    return loading ??= inWorker().catch(onPage).then(way => { find = way; }).catch(err => { loading = null; throw err; });
+    return loading ??= fetchAll().then(() => inWorker().catch(onPage)).then(way => { find = way; }).catch(err => { loading = null; throw err; });
+}
+// The model is handed over. The rest is left in the browser's cache, where MediaPipe finds it a moment later
+async function fetchAll() {
+    [options.baseOptions.modelAssetBuffer] = await Promise.all([MODEL, CDN, ...['js', 'wasm'].map(kind => CDN + '/wasm/vision_wasm_internal.' + kind)].map(download));
 }
 
 export async function startHand() {

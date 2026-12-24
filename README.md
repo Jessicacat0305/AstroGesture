@@ -74,7 +74,7 @@ flowchart TD
     ui --> screen
 ```
 
-At startup, `bodies.js` builds the Sun, planets and the rest of the scene, and `scene.js` sets up the camera lens, renderer and film look. The title is there at once, over a photograph of its own Sun (`textures/title.webp`). While you read it and the other pictures download, `prepareOpening()` in `js/finale/director.js` lets the graphics card build and try out every shader you will need, a few at a time, so that nothing stutters later. Then the real Sun comes in over the photograph and starts to move. A button you press before that is remembered. After that, the loop above repeats on every screen refresh, at the same speed on 60Hz and 120Hz screens.
+At startup, `bodies.js` builds the Sun, planets and the rest of the scene, and `scene.js` sets up the camera lens, renderer and film look. The title is there at once, over a photograph of its own Sun (`textures/title.webp`). While you read it and the other pictures download, `prepareOpening()` in `js/finale/director.js` lets the graphics card build and try out every shader you will need, a few at a time, so that nothing stutters later. Then the real Sun comes in over the photograph and starts to move. A button you press before that is remembered. Everything up to here comes from this folder (the libraries and the typeface are in `lib/`), so no other site can hold it up. Only MediaPipe and its hand model, about 10 MB, come from other sites, and if one of those goes silent for ten seconds you carry on with the mouse. After that, the loop above repeats on every screen refresh, at the same speed on 60Hz and 120Hz screens.
 
 ---
 
@@ -151,6 +151,7 @@ Ensure your `textures/` folder contains these exact filenames:
 *   **MediaPipe**: Real-time AI hand tracking.
 *   **JavaScript (ES6+)**: Custom gesture recognition & orbital physics.
 *   **NumberFlow** and **torph**: rolling numbers and morphing titles. If they can't load, plain text is used.
+*   Three.js, NumberFlow, torph and the typeface, Jost, are kept in `lib/`, at the versions the app was tested with, so there is nothing to install.
 *   **CSS3**: Film-title style overlay.
 
 ---
@@ -237,3 +238,4 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 *   Mars and Mercury: USGS Astrogeology and NASA (Viking, MOLA, MESSENGER). Earth and the Moon: NASA (Blue Marble, VIIRS, Black Marble, LOLA) and NOAA (ETOPO5). Jupiter and Saturn's rings: NASA/JPL/Space Science Institute (Cassini). All public domain; each picture is listed in `data/sky-sources.md`.
 *   The clouds of Venus, Uranus and Neptune are our own, made for this project.
 *   Sources for the constellation facts are listed in `data/sky-sources.md` too.
+*   In `lib/`, each with its licence: [Three.js](https://threejs.org) 0.160.0, [NumberFlow](https://number-flow.barvian.me) 0.6.2 and [torph](https://torph.lochie.me) 0.1.4 (all MIT), and the typeface [Jost](https://github.com/indestructible-type/Jost) (SIL Open Font License).

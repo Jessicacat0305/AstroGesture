@@ -100,7 +100,7 @@ export function setCamera(s) {
     if (s !== 'off') cameraNote = 0;
     state.hand.camera = s; document.body.dataset.camera = s;
     $('hand_btn').setAttribute('aria-pressed', s === 'on');
-    $('hand_tip').textContent = { off: 'Turn the camera on (C)', loading: 'Starting camera', on: 'Turn the camera off (C)', blocked: 'Camera blocked. Try again' }[s];
+    $('hand_tip').textContent = { off: 'Turn the camera on (C)', loading: 'Starting camera', on: 'Turn the camera off (C)', blocked: 'Couldn’t start the camera. Try again (C)' }[s];
     tell('camera', s);
 }
 export function say(message) { if (message && notice.textContent !== message) notice.textContent = message; notice.classList.toggle('open', !!message); }

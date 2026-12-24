@@ -1,3 +1,4 @@
+@font-face { font-family: Jost; font-weight: 200 500; font-display: swap; src: url(../lib/jost/jost.woff2) format('woff2'); }
 :root {
     --ink: #f5efe6; --ink-2: rgba(245, 239, 230, .66); --ink-3: rgba(245, 239, 230, .46); --lamp: #ffb066;
     --out: cubic-bezier(.23, 1, .32, 1);
