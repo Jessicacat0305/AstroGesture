@@ -76,12 +76,13 @@ export function orbitLine(orbit, color) {
     path.frustumCulled = sparks.frustumCulled = false; path.add(sparks); solarSystem.add(path);
 
     // `full` leaps up when you point at the world: that sends the light round, and the ring behind it is lit. What was
-    // still glowing from the last time stays until the light has passed. A slow rise, as you zoom out, just fades in
+    // still glowing from the last time stays until the light has passed. A slow rise, as you zoom out, just fades in,
+    // and so does everything on the title (js/title.js), where the path is `quiet`
     let then = 0, was = 0, armed = true;
     path.onBeforeRender = () => {
         const dt = clamp(shared.time.value - then, 0, .05), { full, run, base } = look; then = shared.time.value; if (!dt) return;
         const rate = (full.value - was) / dt;
-        if (armed && rate > 1 && !reducedMotion) { base.value = was; run.value = 0; armed = false; } else if (rate < -.05) armed = true;
+        if (armed && rate > 1 && !reducedMotion && !path.userData.quiet) { base.value = was; run.value = 0; armed = false; } else if (rate < -.05) armed = true;
         run.value = Math.min(run.value + dt / RUN_SECONDS, 2); base.value = Math.min(base.value, full.value); was = full.value;
     };
     return { path, look };

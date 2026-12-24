@@ -89,7 +89,7 @@ export function updateTitle(dt, time, look) {
     planets.forEach((p, i) => {
         const [out, big] = LOOK.places[i], k = out / p.orbit.a, u = p.uniforms, M = START[i] + (reducedMotion ? 0 : clock * SPIN * (out / 160) ** -1.5) + pull * pull * (2.4 + i * .12), in1 = 1 - pull ** 2.2 * .97;
         onOrbit(p.orbit, M, p.tilt.position).multiplyScalar(k * in1); p.position.copy(p.tilt.position);
-        p.tilt.visible = p.path.visible = true; p.tilt.scale.setScalar(big / p.mesh.userData.size * mix(1, .25, pull ** 3)); p.path.scale.setScalar(k * in1);
+        p.tilt.visible = p.path.visible = p.path.userData.quiet = true; p.tilt.scale.setScalar(big / p.mesh.userData.size * mix(1, .25, pull ** 3)); p.path.scale.setScalar(k * in1);
         u.molten.value = 0; if (p.moonOrbit) p.moonOrbit.scale.setScalar(1); if (p.ring) { p.ring.scale.setScalar(1); u.rings.value = 1; } u.near.value = smooth(8, 40, big);
         p.look.head.value = (M / TAU % 1 + 1) % 1; p.look.trail.value = .62 * (1 - pull); p.look.full.value = p.look.base.value = .30 * (1 - pull);
     });
@@ -110,7 +110,7 @@ export function updateTitle(dt, time, look) {
 // Everything back where it belongs
 export function leave() {
     if (!title.up) return; title.up = false; lamp.glare = 1; setTimeout(() => document.body.classList.remove('closing'), 500);   // the buttons wait until the flash is over
-    for (const p of planets) { p.path.scale.setScalar(1); p.tilt.scale.setScalar(1); }
+    for (const p of planets) { p.path.scale.setScalar(1); p.tilt.scale.setScalar(1); p.path.userData.quiet = false; }
     if (reducedMotion) belt.visible = cometOrbit.visible = true;
     camera.fov = BASE_FOV; camera.updateProjectionMatrix(); scene.remove(cradle);
     for (const o of [mesh, dust]) { o.geometry.dispose(); o.material.dispose(); }
