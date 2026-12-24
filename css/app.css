@@ -22,7 +22,11 @@ svg { display: block; }
 @media (prefers-reduced-transparency: reduce) { .glass { background: #191613; -webkit-backdrop-filter: none; backdrop-filter: none; } }
 @media (prefers-contrast: more) { .glass { background: #100e0c; box-shadow: inset 0 0 0 1px var(--ink-2); } }
 
-body:not(.ready) > :not(#title, #dawn, canvas, script) { visibility: hidden; }
+body:not(.ready) > :not(#title, #dawn, #film_caption, canvas, script) { visibility: hidden; }
+/* On the page for a frame or two, too faint to see, so that the browser has drawn it once before you need it (js/tryout.js) */
+.trying, .trying .tip { opacity: .004 !important; pointer-events: none !important; transition: none !important; }
+.trying, .trying * { visibility: visible !important; }
+.trying .hoop, .trying.glass::before, .trying .glass::before { opacity: 1 !important; transition: none !important; }
 
 /* ---- Title ---- */
 #title { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 24px 26vh; opacity: 1; transition: opacity 280ms var(--out), visibility 0s 280ms; }

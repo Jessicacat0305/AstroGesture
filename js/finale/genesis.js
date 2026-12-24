@@ -241,7 +241,7 @@ void main(){ int i=int(which+.5); vec4 g=glow[i]; vC=glowColor[i]; vAt=position.
 const GLOW_F = `varying vec2 vAt; varying vec4 vC;
 void main(){ float r=length(vAt); if(r>=1.) discard; float e=1.-r; gl_FragColor=vec4(vC.rgb*(exp(-r*r*900.)*3.+.028*e*e*e/(r*r*7.+.012)),1.); }`;
 
-export function createGenesis() {
+export function* createGenesis() {
     // --- What the shaders need to know about the planets
     const v = new THREE.Vector3(), home = new THREE.Vector3(), homeLook = new THREE.Vector3();
     const four = () => Array.from({ length: 8 }, () => new THREE.Vector4());

@@ -2,6 +2,7 @@
 //
 // Each act is a file in this folder whose create function returns
 //   { scene, camera, enter(ctx), update(t, dt, ctx), leave() }      and maybe `painting`: work the graphics card can do ahead
+// It is a generator that yields often, so that an act can be built a little at a time (`gradual` in helpers.js).
 // The director owns everything they share: the running order, cuts and dissolves, the lens (ctx.look),
 // your hand (ctx.hand), the story (words.js), skipping, and getting back to the app at the end.
 
@@ -14,26 +15,27 @@ import { homeShot, isFlying } from '../camera.js';
 import { holdingSun, on, pointer, release } from '../interaction.js';
 import { goBack, onUI, updateUI } from '../ui.js';
 import { surfaceMode } from '../surface.js';
+import { tryOut } from '../tryout.js';
 import { soundOutput } from '../sound.js';
-import { clamp, damp, mix, reducedMotion } from '../helpers.js';
+import { clamp, damp, gradual, mix, reducedMotion } from '../helpers.js';
 import { setCrush, setPull, shiver } from './crush.js';
 import { bump, quality, random, smooth, stages } from './kit.js';
 import { CUES, DISSOLVE, GIVES, HOLD_DELAY, HOLD_SECONDS, LET_GO_SECONDS, later, ORDER, SHORT_STORY, STORY } from './timeline.js';
 import { story, tell } from './words.js';
-import { createSupernova, groundwork as earthInPieces } from './supernova.js';
+import { createSupernova } from './supernova.js';
 import { createBlackhole } from './blackhole.js';
 import { createInside } from './inside.js';
-import { createZoomout, groundwork as handOfGalaxies } from './zoomout.js';
+import { createZoomout } from './zoomout.js';
 import { createGenesis } from './genesis.js';
 import { createScore } from './score.js';
 
-const MAKE = { supernova: createSupernova, blackhole: createBlackhole, inside: createInside, zoomout: createZoomout, genesis: createGenesis };
+const making = Object.fromEntries(Object.entries({ supernova: createSupernova, blackhole: createBlackhole, inside: createInside, zoomout: createZoomout, genesis: createGenesis }).map(([name, make]) => [name, gradual(make)]));
 // With Reduce Motion on, the film leaves out the explosion, the fall and the tunnel, and fades between still shots
 const QUIET = [{ act: 'blackhole', from: CUES.blackhole.hero, to: CUES.blackhole.cross }, { act: 'zoomout', from: CUES.zoomout.live, to: Infinity }];
 const QUIET_SPEED = 0.7;   // and slowly, so there is time to read
 const SKIP_SECONDS = 0.35, RETURN_SECONDS = 0.9, IDLE_SECONDS = 1.5;
 const acts = {};
-const act = name => acts[name] ??= MAKE[name]();
+const act = name => acts[name] ??= making[name].finish();
 
 let film = null;      // what's playing: { name, act, t, last }, or null
 let opening = null;   // the planets being born behind the title and the opening shot: { t, going }
@@ -273,6 +275,7 @@ export async function prepareOpening(loaded) {
             if (press || idle || performance.now() - last > 12) { await breath(press ? 200 : 0); last = performance.now(); }
         }
         if (!state.started) composer.render(0);
+        let come = false; const now = () => { come = true; }; loaded.then(now, now); await tryOut(() => !come);   // there is time while they are still coming in
         await loaded;
         // Each planet's pictures are big enough to hold up the frame it first appears in
         if (!state.started) for (const { uniforms } of planets) for (const { value } of Object.values(uniforms)) if (value?.isTexture) renderer.initTexture(value);
@@ -296,7 +299,6 @@ function listen() { const to = score ? null : soundOutput(); if (to) score = cre
 // Building the acts and preparing their shaders takes a moment, so it is done a piece at a time behind the
 // title, and after that while nothing is moving. If you're quicker than that, it carries on while the film plays.
 const tiny = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 }), waiting = reducedMotion ? QUIET.map(shot => shot.act) : [...ORDER];
-const GROUNDWORK = { supernova: earthInPieces, zoomout: handOfGalaxies };
 const TITLE_SECONDS = 2.2;   // how long the title has to itself first
 const PHONE = matchMedia('(pointer: coarse)').matches;   // short of memory, so nothing is built until you squeeze the Sun
 const breath = (ms = 90) => new Promise(done => setTimeout(done, ms));
@@ -304,10 +306,12 @@ let resting = 0, busy = false;
 const still = () => !opening?.going && !isFlying() && !surfaceMode() && !state.isSelectionMode && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_SECONDS * 1000;
 function rehearse(dt) {
     resting = !state.started || still() ? resting + dt : 0;
-    if (busy || !waiting.length || !film && !squeeze && (PHONE || resting < (state.started ? .4 : TITLE_SECONDS))) return;
+    const idle = !film && !squeeze, rested = resting >= (state.started ? .4 : TITLE_SECONDS); if (idle && rested) tryOut(() => calm(30));
+    if (busy || !waiting.length || idle && (PHONE || !rested)) return;
     const name = waiting.shift(); busy = true;
     prepare(name).catch(err => console.warn('Could not prepare', name, err)).finally(() => { busy = false; });
 }
+const calm = async ms => { do await breath(ms); while (state.started && !film && !still()); return !film; };   // waits until nothing is moving. No: the film has begun
 // Puts an act on for a moment, between two real frames, and then everything back as it was
 function aside(a, asOpening, work) {
     const seat = camera.position.clone(), turn = camera.quaternion.clone(), fov = camera.fov, was = renderer.getRenderTarget();
@@ -325,36 +329,38 @@ function build(...list) {
     const built = list.map(([s, c]) => renderer.compileAsync(s, c)); renderer.setRenderTarget(was); return Promise.all(built);
 }
 const shaders = (a, asOpening = false) => aside(a, asOpening, () => build([a.scene, a.camera], ...stages.splice(0)));
+// From here on you may be looking, so each new thing gets a moment of its own: one that takes the card a frame or two is hard to see, but five in a row are not
 async function prepare(name) {
-    while (GROUNDWORK[name]?.work()) await breath(12);
-    const a = act(name), long = name === 'zoomout' ? CUES.zoomout.live + 2 : CUES[name].end;
+    while (making[name].work()) await breath(12);
+    const a = act(name), long = name === 'zoomout' ? CUES.zoomout.live + 2 : CUES[name].end, flat = [...stages];
     await breath(); if (film?.act !== a) await shaders(a);
     while (a.painting?.step()) await breath(30);
-    for (const at of [.06, .2, .35, .5, .65, .8, .95]) for (let more = true; more;) {
-        do await breath(); while (state.started && !film && !still());
-        if (film) return;
-        more = stamp(a, at * long);
-    }
+    for (const [stage, eye, target] of flat) if (target) { if (!await calm()) return; const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.render(stage, eye); renderer.setRenderTarget(was); }
+    for (const at of [.06, .2, .35, .5, .65, .8, .95]) for (let more = true; more;) { if (!await calm()) return; more = stamp(a, at * long, false, 1); }
 }
-const stamp = (a, t, asOpening = false) => aside(a, asOpening, () => {
+const stamp = (a, t, asOpening = false, few = FEW) => aside(a, asOpening, () => {
     a.camera.aspect = innerWidth / innerHeight; a.update(t, 1 / 60, ctx);
     a.camera.updateProjectionMatrix(); a.camera.updateMatrixWorld();
-    return small(a.scene, a.camera);
+    return small(a.scene, a.camera, false, few);
 });
 // A frame the size of a postage stamp, so the graphics card has met everything before it matters, whichever way the camera happens to look. It takes its
 // time over each shader it hasn't met, and nothing else gets done meanwhile, so there are only a FEW of those in one go. Gives back whether there are more.
-// `all`: only what it hasn't met, but also what is hidden, because that comes out when you touch something
-const FEW = 3, met = new WeakSet();
-function small(scene, camera, all = false) {
-    const was = renderer.getRenderTarget(), before = []; let few = FEW, more = false;
+// `all`: only what it hasn't met, but also what is hidden, because that comes out when you touch something.
+// SOME of each thing will do: half a million grains on a postage stamp are drawn on top of each other thousands of times over, and that takes the card longer than a whole frame
+const FEW = 3, SOME = 96, met = new WeakSet();
+function small(scene, camera, all = false, few = FEW) {
+    const was = renderer.getRenderTarget(), before = [], whole = new Map(); let more = false;
     scene.traverse(o => { before.push([o, o.visible, o.frustumCulled, o.layers.mask]); o.frustumCulled = false; if (all) o.visible = true; });
     scene.traverseVisible(o => {
         const program = o.material && renderer.properties.get(o.material).currentProgram; if (!program) return;
         const known = met.has(program), now = !known && few > 0 && program.isReady(); if (now) { few--; met.add(program); }
-        if (!known && !now) more = true; if (known ? all : !now) o.layers.mask = 0;
+        if (!known && !now) more = true; if (known ? all : !now) { o.layers.mask = 0; return; }
+        const g = o.geometry; if (whole.has(g)) return;
+        whole.set(g, [g.drawRange.count, g.instanceCount]); g.drawRange.count = Math.min(g.drawRange.count, SOME); if (g.isInstancedBufferGeometry) g.instanceCount = Math.min(g.instanceCount, SOME);
     });
     renderer.setRenderTarget(tiny); renderer.render(scene, camera); renderer.setRenderTarget(was);
     for (const [o, visible, choosy, mask] of before) { o.visible = visible; o.frustumCulled = choosy; o.layers.mask = mask; }
+    for (const [g, [count, copies]] of whole) { g.drawRange.count = count; if (g.isInstancedBufferGeometry) g.instanceCount = copies; }
     return more;
 }
 

@@ -172,7 +172,7 @@ vec3 picture(vec3 ro,vec3 rd,vec2 uv){
   return col;
 }`;
 
-export function createInside() {
+export function* createInside() {
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 0.01, 100);
     const color = v => `vec3(${v.r.toFixed(4)},${v.g.toFixed(4)},${v.b.toFixed(4)})`;
     const maps = Object.fromEntries(planets.map((p, i) => ['map' + i, p.uniforms.map]));

@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { BASE_FOV, camera, scene } from '../scene.js';
 import { belt, cometOrbit, corona, planets, shared, sun } from '../bodies.js';
 import { lastLight } from '../space.js';
-import { clamp, gradual, mix, reducedMotion } from '../helpers.js';
+import { clamp, mix, reducedMotion } from '../helpers.js';
 import { setCrush } from './crush.js';
 import { bump, bursting, path, ramp, random, screen, smooth, smoother } from './kit.js';
 import { CUES } from './timeline.js';
@@ -299,16 +299,19 @@ const direction = (next, out = new THREE.Vector3()) => { const y = next() * 2 - 
 function* makeSlabs() {
     const next = random(5), plates = Array.from({ length: PLATES }, () => ({ at: direction(next) }));
     for (let round = 0; round < 3; round++) for (const p of plates) {   // push them apart a little, so none is a sliver
+        yield;
         const push = new THREE.Vector3(); for (const q of plates) if (q !== p) push.addScaledVector(p.at.clone().sub(q.at), .012 / Math.max(p.at.distanceToSquared(q.at), .02));
         p.at.add(push).normalize();
     }
     const pieces = []; while (pieces.length < PIECES) {   // uneven: some corners are shattered small
+        yield;
         const at = direction(next); pieces.push({ at }); if (next() < .3) for (let k = 0; k < 3 && pieces.length < PIECES; k++) {
             const near = at.clone().add(direction(next).multiplyScalar(.14)).normalize(); if (pieces.every(p => p.at.distanceTo(near) > THINNEST)) pieces.push({ at: near });
         }
     }
     const nearest = (list, v) => list.reduce((best, p) => p.at.distanceToSquared(v) < best.at.distanceToSquared(v) ? p : best, list[0]);
     for (const p of pieces) p.plate = nearest(plates, p.at);
+    yield;
 
     // crumple: a few random waves are enough
     const waves = Array.from({ length: 27 }, (_, i) => ({ k: direction(next).multiplyScalar([5, 13, 34][i / 9 | 0]), to: direction(next).multiplyScalar([.060, .018, .0050][i / 9 | 0]), at: next() * 6.283 }));
@@ -323,7 +326,7 @@ function* makeSlabs() {
         near.edge = (two - one) / (2 * pieces[near.a].at.distanceTo(pieces[near.b].at));
         return near;
     }
-    const REACH = 1.6 / DETAIL;   // further than the next corner there is no border to find
+    yield; const REACH = 1.6 / DETAIL;   // further than the next corner there is no border to find
     const ball = new THREE.IcosahedronGeometry(1, DETAIL).attributes.position, corners = new Map(), index = new Uint32Array(ball.count), points = [];
     const v = new THREE.Vector3(), slide = new THREE.Vector3();
     yield;
@@ -416,7 +419,6 @@ function* makeSlabs() {
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(position, 3)); geo.setAttribute('info', new THREE.BufferAttribute(info, 4));
     return { geo, table };
 }
-export const groundwork = gradual(makeSlabs);   // the slow part of this act, which the director has done a little at a time, ahead
 
 const STREAK = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0], 3)).setIndex([0, 1, 2, 2, 1, 3]);
 // `count` copies of a shape, each with random numbers of its own. `aim` turns the second set into a direction
@@ -458,7 +460,7 @@ const clock = t => { const x = clamp(t / C.end) * TICKS, i = Math.min(TICKS - 1,
 
 // ------------------------------------------------------------------------------------- the act
 
-export function createSupernova() {
+export function* createSupernova() {
     const additive = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }, val = value => ({ value });
     const [, , earth, , jupiter, saturn] = planets, grain = val(makeGrain()), px = val(new THREE.Vector2()), eye = val(new THREE.Vector3()), eyeBefore = val(new THREE.Vector3());
     const wreck = new THREE.Group(); wreck.visible = false; scene.add(wreck);
@@ -472,21 +474,21 @@ export function createSupernova() {
     globe.set(east.x, north.x, out.x, east.y, north.y, out.y, east.z, north.z, out.z);
     const lens = val(new THREE.Vector3()), wind = val(0), after = val(0), fire = val(0), coreLight = val(0), heart = val(EARTH), glow = val(0), unit = val(EARTH_R), body = { center: val(EARTH), bodyR: val(EARTH_R) };
     const lit = { grain, heart, glow, unit, fire, coreLight, after, lens, ...body };
-    const slabs = groundwork.finish(), ground = { ...lit, moves: val(slabs.table), swell: val(0), map: earth.uniforms.map, night: earth.uniforms.night, clouds: earth.uniforms.clouds, globe: val(globe), rise: val(RISE), dark: val(0), burn: val(0), crack: val(0), time: val(0) };
+    const slabs = yield* makeSlabs(), ground = { ...lit, moves: val(slabs.table), swell: val(0), map: earth.uniforms.map, night: earth.uniforms.night, clouds: earth.uniforms.clouds, globe: val(globe), rise: val(RISE), dark: val(0), burn: val(0), crack: val(0), time: val(0) };
     const crust = add(slabs.geo, new THREE.ShaderMaterial({ uniforms: ground, vertexShader: SLAB_V, fragmentShader: SLAB_F }));
-    const airLight = val(0), airThick = val(1);
+    yield; const airLight = val(0), airThick = val(1);
     const air = add(new THREE.SphereGeometry(EARTH_R * 1.06, 128, 96), new THREE.ShaderMaterial({ ...additive, uniforms: { ...body, light: airLight, thick: airThick }, vertexShader: AIR_V, fragmentShader: AIR_F }), 2); air.position.copy(EARTH);
     const rocks = add(many(new THREE.IcosahedronGeometry(1, 0), ROCKS, 21, ['seed', 'way'], true), new THREE.ShaderMaterial({ uniforms: lit, vertexShader: ROCK_V, fragmentShader: ROCK_F }));
-    const streaks = (count, seedValue, place, wide, extra, aim, order) => {
+    yield; const streaks = (count, seedValue, place, wide, extra, aim, order) => {
         const uniforms = { grain, px, eye, eyeBefore, now: val(0), before: val(0), wide: val(wide), ...extra };
         const mesh = add(many(STREAK, count, seedValue, ['seed', 'more'], aim), new THREE.ShaderMaterial({ ...additive, uniforms, vertexShader: streakV(place), fragmentShader: STREAK_F, side: THREE.DoubleSide }), order); return { mesh, uniforms };
     };
     const chips = streaks(CHIPS, 31, CHIP, .10, { ...body, lens }, true, 5);
-    const sparks = streaks(SPARKS, 41, SPARK, .9, { crowd: val(0), box: val(new THREE.Vector3(2400, 1700, 2600)) }, false, 6);
-    const embers = streaks(EMBERS, 51, EMBER, 9, { size: val(REMNANT_R), lit: val(0) }, true, 6);
+    yield; const sparks = streaks(SPARKS, 41, SPARK, .9, { crowd: val(0), box: val(new THREE.Vector3(2400, 1700, 2600)) }, false, 6);
+    yield; const embers = streaks(EMBERS, 51, EMBER, 9, { size: val(REMNANT_R), lit: val(0) }, true, 6);
 
     // The giants
-    const giant = (planet, at, r, tilt) => {
+    yield; const giant = (planet, at, r, tilt) => {
         const turnTo = new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationZ(tilt).invert()), shared_ = { grain, map: planet.uniforms.map, globe: val(turnTo), strip: val(0), light: val(1.15), flow: wind };
         const mesh = add(new THREE.SphereGeometry(r, 96, 64), new THREE.ShaderMaterial({ uniforms: shared_, vertexShader: GIANT_V, fragmentShader: GIANT_F })); mesh.position.copy(at);
         return { mesh, uniforms: shared_, at, r };
@@ -500,7 +502,7 @@ export function createSupernova() {
     const disc = add(new THREE.RingGeometry(RING_IN, RING_OUT, 160), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: ringLook, vertexShader: DISC_V, fragmentShader: DISC_F, defines: { RING_IN, RING_OUT } }), 1);
 
     // The pictures worked out per pixel
-    const veil = new THREE.Mesh(STREAK, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { cover: val(0) }, vertexShader: 'void main(){ gl_Position=vec4(position.xy,1.,1.); }', fragmentShader: 'uniform float cover; void main(){ gl_FragColor=vec4(0.,0.,0.,cover); }' }));
+    yield; const veil = new THREE.Mesh(STREAK, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { cover: val(0) }, vertexShader: 'void main(){ gl_Position=vec4(position.xy,1.,1.); }', fragmentShader: 'uniform float cover; void main(){ gl_FragColor=vec4(0.,0.,0.,cover); }' }));
     veil.frustumCulled = false; veil.renderOrder = -8; wreck.add(veil);   // eyes used to a star going off can't see the Milky Way
     const blaze = laid({ scale: .55, fragment: BLAZE, uniforms: { ...body, grain, heart, glow, unit, flow: val(0), star: val(.02), starGain: val(1), wall: val(0), wallGain: val(0), core: val(0), coreGain: val(1) } }, -5);
     const remnant = laid({ scale: .55, fragment: REMNANT, defines: { STEPS: 64 }, uniforms: { grain, size: val(1), gain: val(1), sink: val(0), heat: val(0), steps: val(64) } }, -4);

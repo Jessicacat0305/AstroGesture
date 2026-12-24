@@ -11,8 +11,8 @@ import * as THREE from 'three';
 import { camera as appCamera, renderer } from '../scene.js';
 import { sky } from '../bodies.js';
 import { SKY_LOOK } from '../sky.js';
-import { clamp, mix } from '../helpers.js';
-import { BLACKBODY, NOISE, bump, path, quality, ramp, random, screen, smooth, smoother } from './kit.js';
+import { clamp, gradual, mix } from '../helpers.js';
+import { BLACKBODY, NOISE, bump, path, quality, ramp, random, screen, smooth, smoother, stages } from './kit.js';
 import { CUES } from './timeline.js';
 
 const C = CUES.blackhole;
@@ -174,14 +174,15 @@ void main(){
   float bands=n2(v*vec2(2,9),vec2(2,9),71.)*.5+n2(v*vec2(3,21),vec2(3,21),83.)*.32+n2(v*vec2(4,47),vec2(4,47),97.)*.18;
   float knots=n2(v*vec2(38,60),vec2(38,60),101.)*.5+n2(v*vec2(90,140),vec2(90,140),113.)*.5;
   gl_FragColor=vec4(line,smoothstep(.2,.8,bands),knots,1.); }`;
-function weave() {
+function threads() {
     const target = new THREE.WebGLRenderTarget(1024, 2048, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8 });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: WEAVE, depthTest: false }));
-    quad.frustumCulled = false; const stage = new THREE.Scene(); stage.add(quad);
-    const was = renderer.getRenderTarget();
-    renderer.setRenderTarget(target); renderer.render(stage, new THREE.Camera()); renderer.setRenderTarget(was);
-    quad.geometry.dispose(); quad.material.dispose();
-    return target.texture;
+    quad.frustumCulled = false; const stage = new THREE.Scene(), flat = new THREE.Camera(); stage.add(quad); stages.push([stage, flat]);
+    return { texture: target.texture, painting: gradual(function* () {
+        const was = renderer.getRenderTarget();
+        renderer.setRenderTarget(target); renderer.render(stage, flat); renderer.setRenderTarget(was);
+        quad.geometry.dispose(); quad.material.dispose();
+    }) };
 }
 
 // --- The stars --------------------------------------------------------------------------
@@ -376,20 +377,20 @@ function lowDown(sky) {
     return r;
 }
 
-export function createBlackhole() {
+export function* createBlackhole() {
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, .1, 100);
-    const bend = bendTable(), [milkyWay] = sky.children, own = {
+    const bend = bendTable(), woven = threads(), [milkyWay] = sky.children, own = {
         hole: { value: 0 }, squash: { value: 1 }, rim: { value: 0 }, lit: { value: 0 }, blue: { value: 0 },
         pixel2: { value: new THREE.Vector2() }, table: { value: bend.texture }, toFilm: { value: new THREE.Matrix3() }, boost: { value: 1 },
     };
     const view = screen({
         fragment: FRAGMENT, scale: SCALE, uniforms: {
             ...own, time: { value: 0 }, pixel: { value: .001 }, dense: { value: 1 }, veil: { value: 0 }, heat: { value: HEAT }, spark: { value: 0 }, sparkAge: { value: 0 }, skyLight: { value: 1 }, gain: { value: 1 },
-            threads: { value: weave() }, milky: { value: milkyWay.material.map }, toMap: { value: new THREE.Matrix3() },
+            threads: { value: woven.texture }, milky: { value: milkyWay.material.map }, toMap: { value: new THREE.Matrix3() },
         },
     });
     const u = view.uniforms;
-    const stars = buildStars(own), wreck = buildWreck(), embers = buildEmbers(own.pixel2);
+    yield; const stars = buildStars(own); yield; const wreck = buildWreck(); yield; const embers = buildEmbers(own.pixel2); yield;
     scene.add(view.mesh, stars, wreck.mesh, embers.mesh);
 
     const film = new THREE.Quaternion(), turn = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), O = new THREE.Vector3();
@@ -406,7 +407,7 @@ export function createBlackhole() {
     }
     const still = { x: 0, y: 0 }, middle = new THREE.Vector3();
     return {
-        scene, camera,
+        scene, camera, painting: woven.painting,
         enter() {
             // Turn the sky so that our first frame looks at the same stars as the app's camera
             appCamera.updateMatrixWorld(); place(0, still);
@@ -415,6 +416,7 @@ export function createBlackhole() {
             u.toMap.value.setFromMatrix4(turn.makeRotationFromQuaternion(film.multiply(milkyWay.quaternion).invert()));
         },
         update(t, dt, ctx) {
+            woven.painting.finish();
             // Where the camera was when the shutter opened, for the streaks
             place(t - .05, ctx.steer); camera.updateProjectionMatrix(); camera.updateMatrixWorld(); embers.uniforms.before.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
             const r = place(t, ctx.steer), look = ctx.look; camera.updateProjectionMatrix();

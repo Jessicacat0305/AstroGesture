@@ -26,6 +26,16 @@ function pose(el, here, up, blur) {
     el.style.transform = `translateY(${up.toFixed(4)}em) rotate(.03deg)`; el.style.filter = blur > .004 ? `blur(${blur.toFixed(3)}em)` : '';
 }
 
+// These lines as they are on their way in, too faint to see, so that the browser has met them (tryout.js). `come`: 1 as they set out, 0 once they are there.
+// Every strength of a blur is something new to it, so it has to see many
+export function ghosts(lines, come) {
+    const all = lines.map(line => {
+        const { el, words, note } = write(line); el.ariaHidden = 'true'; note.textContent = line.how?.mouse ?? '';
+        for (const w of [...words, note]) pose(w, .004, come * RISE, come * BLUR); return el;
+    });
+    return () => { for (const el of all) el.remove(); };
+}
+
 // Every frame: the line for this moment or null, how bright the picture is (0..1), and a smaller note to go under the line
 export function tell(line, dt, light = 1, note = '') {
     if (line !== telling) { telling = line; if (line) lines.push(write(line)); }

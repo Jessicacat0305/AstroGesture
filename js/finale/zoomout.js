@@ -376,7 +376,6 @@ function* buildCloud() {
     geometry.setAttribute('facing', new THREE.BufferAttribute(normal, 4, true)); geometry.setAttribute('bones', new THREE.BufferAttribute(bones, 4)); geometry.setAttribute('tint', new THREE.BufferAttribute(tint, 4, true));
     return geometry;
 }
-export const groundwork = gradual(buildCloud);   // the slow part of this act, which the director has done a little at a time, ahead
 
 // Carries a point of the relaxed hand to where that part of your hand was `row` steps ago
 const POSE = `uniform sampler2D pose;
@@ -446,7 +445,7 @@ function buildFlesh() {
 }
 
 // ==== The act =============================================================================
-export function createZoomout() {
+export function* createZoomout() {
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, .02, 4000), rnd = random(1977), v = [0, 0, 0];
     const height = { value: 1 }, clock = { value: 0 }, buffer = new THREE.Vector2();
     const add = object => { scene.add(unseen(object)); return object; };
@@ -467,11 +466,11 @@ export function createZoomout() {
     const PASSING = [.55, -.42, .17, -1.5, -.12, .35, -.5, .62];   // how far to the side of our path each one is, in radians
     const PLANET_SCALE = .01;                                     // the app's units to Suns
     const from = WAY(CUE.planets + .4)[1];
-    planets.forEach(({ data }, i) => {
-        const { dist, tilt } = data, a = from + PASSING[i], group = new THREE.Group();
+    for (const [i, { data }] of planets.entries()) {
+        yield; const { dist, tilt } = data, a = from + PASSING[i], group = new THREE.Group();
         group.position.set(Math.sin(a) * dist * PLANET_SCALE, 0, Math.cos(a) * dist * PLANET_SCALE); group.rotation.z = THREE.MathUtils.degToRad(tilt); system.add(group);
         dress(data, group, { time: clock, handI: { value: 0 }, near: { value: 1 } }).mesh.rotation.y = i * 1.3 + 2; group.scale.setScalar(PLANET_SCALE);
-    });
+    }
     const radii = planets.map(p => p.mesh.userData.dist * PLANET_SCALE), WIDEST = 27;
     const orbits = new THREE.Mesh(new THREE.PlaneGeometry(WIDEST * 2, WIDEST * 2), new THREE.ShaderMaterial({ ...ADD, side: THREE.DoubleSide, uniforms: { gain: { value: 1 }, radii: { value: radii }, heads: { value: PASSING.map(a => from + a) } },
         vertexShader: 'varying vec2 p; void main(){ p=vec2(position.x,-position.y); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -486,6 +485,7 @@ export function createZoomout() {
     const STARS = 26000, NEAREST = GALAXY - 6.6, FURTHEST = GALAXY - .9, THICK = .03;
     const starAt = new Float32Array(STARS * 3), starTint = new Float32Array(STARS * 4), HEAT = [[1, .55, .30], [1, .78, .55], [1, .95, .88], [.72, .84, 1], [.50, .68, 1]];
     for (let i = 0; i < STARS; i++) {
+        if (i % 1024 === 0) yield;
         direction(rnd, v); const r = Math.exp(mix(NEAREST, FURTHEST, rnd()) - GALAXY), flat = Math.min(1, THICK * (.3 + rnd()) / (Math.abs(v[2]) * r + 1e-9));
         starAt.set([v[0] * r, v[2] * r * flat, v[1] * r], i * 3);
         const c = HEAT[Math.min(4, rnd() * 5 | 0)]; starTint.set([c[0], c[1], c[2], .05 + .16 / (.05 + rnd() * 1.6) * rnd()], i * 4);
@@ -543,6 +543,7 @@ export function createZoomout() {
     // Its brightest stars and clusters, sharp, on top. The map says how bright each one may be
     const SPARKS = 90000, sparkAt = new Float32Array(SPARKS * 3), sparkSeed = new Float32Array(SPARKS);
     for (let i = 0; i < SPARKS; i++) {
+        if (i % 4096 === 0) yield;
         const r = Math.sqrt(rnd()) * .98, a = rnd() * TAU; sparkAt.set([Math.cos(a) * r, bell(rnd) * .012, Math.sin(a) * r], i * 3); sparkSeed[i] = rnd();
     }
     const sparkShape = new THREE.BufferGeometry(); sparkShape.setAttribute('position', new THREE.BufferAttribute(sparkAt, 3)); sparkShape.setAttribute('seed', new THREE.BufferAttribute(sparkSeed, 1));
@@ -557,6 +558,7 @@ export function createZoomout() {
     const OTHERS = 5200, RANGE = [7, 3400], place = new Float32Array(OTHERS * 4), axis = new Float32Array(OTHERS * 4), kind = new Float32Array(OTHERS * 4);
     const clusters = Array.from({ length: 260 }, () => { direction(rnd, v); const r = RANGE[0] * Math.exp(Math.log(RANGE[1] / RANGE[0]) * rnd() ** .5); return [v[0] * r, v[1] * r, v[2] * r, r]; });
     for (let i = 0; i < OTHERS; i++) {
+        if (i % 512 === 0) yield;
         const c = clusters[rnd() * clusters.length | 0], loose = .16 + rnd() * .5; direction(rnd, v);
         const x = c[0] + v[0] * c[3] * loose, y = c[1] + v[1] * c[3] * loose, z = c[2] + v[2] * c[3] * loose, r = Math.hypot(x, y, z), push = Math.max(1, RANGE[0] * 1.3 / r);
         place.set([x * push, y * push, z * push, (.22 + rnd() ** 3 * .75) ], i * 4);
@@ -589,8 +591,8 @@ export function createZoomout() {
     // --- The web, and the hand
     const poseData = new Float32Array(FRAMES * 12 * LAGS), pose = new THREE.DataTexture(poseData, FRAMES * 3, LAGS, THREE.RGBAFormat, THREE.FloatType); pose.needsUpdate = true;
     const handUnit = { value: 1 }, grasp = { value: 0 };
-    const cloud = add(new THREE.Points(groundwork.finish(), new THREE.ShaderMaterial({ ...ADD, uniforms: { pose: { value: pose }, unit: handUnit, time: clock, height, web: { value: 0 }, hand: { value: 0 }, amber: { value: 0 }, grasp, shimmer: { value: 0 } }, vertexShader: CLOUD_V, fragmentShader: DOT_F })));
-    const flesh = add(new THREE.Mesh(buildFlesh(), new THREE.ShaderMaterial({ colorWrite: false, side: THREE.DoubleSide, uniforms: { pose: { value: pose }, unit: handUnit }, vertexShader: `attribute float bone; uniform float unit; ${POSE} void main(){ gl_Position=projectionMatrix*viewMatrix*vec4(carried(vec4(position,1.),int(bone+.5),0)*unit,1.); }`, fragmentShader: 'void main(){ gl_FragColor=vec4(0.); }' })));
+    const cloud = add(new THREE.Points(yield* buildCloud(), new THREE.ShaderMaterial({ ...ADD, uniforms: { pose: { value: pose }, unit: handUnit, time: clock, height, web: { value: 0 }, hand: { value: 0 }, amber: { value: 0 }, grasp, shimmer: { value: 0 } }, vertexShader: CLOUD_V, fragmentShader: DOT_F })));
+    yield; const flesh = add(new THREE.Mesh(buildFlesh(), new THREE.ShaderMaterial({ colorWrite: false, side: THREE.DoubleSide, uniforms: { pose: { value: pose }, unit: handUnit }, vertexShader: `attribute float bone; uniform float unit; ${POSE} void main(){ gl_Position=projectionMatrix*viewMatrix*vec4(carried(vec4(position,1.),int(bone+.5),0)*unit,1.); }`, fragmentShader: 'void main(){ gl_FragColor=vec4(0.); }' })));
     flesh.renderOrder = -10;
 
     // What everything falls into

@@ -84,7 +84,7 @@ export function updateOverlay(dt, view) {
             const arrives = aimed && !t.aimed; t.aimed = aimed; t.since = 0;
             t.el.classList.toggle('aimed', aimed); if (t.help !== help) { t.help = help; t.el.lastChild.textContent = help; } measure(t);
             t.side = t.want = bestSide(i, at, left);   // now that its real size is known
-            if (arrives && !reducedMotion) t.el.animate({ letterSpacing: ['.2em', '.015em'], filter: ['blur(3px)', 'none'] }, { duration: 420, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+            if (arrives && !reducedMotion) t.el.animate({ letterSpacing: ['.2em', '.015em'] }, { duration: 420, easing: 'cubic-bezier(.23, 1, .32, 1)' });
         } else if (aimed && t.aimed && t.help !== help) { t.help = help; t.el.lastChild.textContent = help; measure(t); }
         const [x, y] = spotOf(p, t, SIDES[t.side]), box = boxOf(x, y, t);
         const onScreen = p.ahead && !behindSun(i) && p.x > left && p.x < innerWidth - 20 && (aimed || y > 60) && (aimed || y < innerHeight - 120);

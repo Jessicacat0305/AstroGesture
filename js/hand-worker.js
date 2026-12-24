@@ -5,6 +5,24 @@
 
 let model = null;
 
+// The page is drawn by the same graphics card, and MediaPipe brings it dozens of new shaders. Ask it for one that isn't ready and it stops until it is, a tenth of a
+// second at a time, and the page stops with it. So this thread does the waiting: until each shader is ready, and after its first use, if that took long, for a frame
+const card = WebGL2RenderingContext.prototype, { linkProgram, useProgram, drawArrays, drawElements } = card, READY = 0x91B1, LONGEST_MS = 2000, FRAME_MS = 17, SHORT_MS = 6;
+let clock = null; try { clock = new Int32Array(new WebAssembly.Memory({ initial: 1, maximum: 1, shared: true }).buffer); } catch { /* then rest() counts */ }
+function rest(ms) { try { Atomics.wait(clock, 0, 0, ms); } catch { for (const until = performance.now() + ms; performance.now() < until;); } }
+card.linkProgram = function (program) {
+    const canTell = this.getExtension('KHR_parallel_shader_compile'), latest = performance.now() + LONGEST_MS; linkProgram.call(this, program); this.flush();
+    if (canTell) while (!this.getProgramParameter(program, READY) && performance.now() < latest) rest(1);
+};
+const met = new WeakSet(); let using = null, busy = 0;
+card.useProgram = function (program) { using = program; useProgram.call(this, program); };
+const gently = draw => function (...how) {
+    draw.apply(this, how); if (!using || met.has(using)) return;
+    const from = performance.now(); met.add(using); this.checkFramebufferStatus(this.FRAMEBUFFER);   // the answer comes once it has drawn
+    busy += performance.now() - from; if (busy > SHORT_MS) { busy = 0; rest(FRAME_MS); }
+};
+card.drawArrays = gently(drawArrays); card.drawElements = gently(drawElements);
+
 // The first message also says where MediaPipe is and how to set it up
 onmessage = async ({ data: { picture, now, CDN, options } }) => {
     try {
