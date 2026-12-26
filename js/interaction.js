@@ -8,6 +8,7 @@
 // Mouse, touch and hand all call pointTo / press / release / zoomBy, so they always behave
 // the same. What's under the pointer is kept in `pointer.over`.
 
+import * as THREE from 'three';
 import { state, resetView, ZOOM_MIN, ZOOM_MAX } from './state.js';
 import { grade } from './scene.js';
 import { planets, SUN_INDEX } from './bodies.js';
@@ -17,7 +18,9 @@ import { clamp, damp, mix } from './helpers.js';
 import { FOCUS_NEAR, clearDive, pushDive, beginDive, canLand, surfaceMode, turnSurface, recentreSurface } from './surface.js';
 import { GIVES } from './finale/timeline.js';
 
+const { smoothstep } = THREE.MathUtils;
 const TURN_X = 3.2, TURN_Y = 1.4;          // radians per screen half
+const TIGHT = { mouse: 14, hand: 22 };     // how closely the view follows. A mouse moves in little steps, which it smooths over; a hand has been smoothed already
 const PITCH_MIN = -1.2, PITCH_MAX = 1.3, FOCUS_PITCH = 0.9;
 const SPIN_FRICTION = 2.4;                 // how quickly a thrown view comes to rest
 const THROW = 1.1;                         // fastest you can throw it, in screen halves per second
@@ -35,7 +38,7 @@ const events = new EventTarget();
 export const on = (type, fn) => events.addEventListener(type, e => { if (fn(e.detail) === true) e.preventDefault(); });
 const emit = (type, detail) => !events.dispatchEvent(new CustomEvent(type, { detail, cancelable: true }));   // true if a listener claimed it
 
-let drag = null, spin = { x: 0, y: 0 }, recent = null, recentAt = 0, closing = false, tx = 0, ty = 0, overUI = false;
+let drag = null, spin = { x: 0, y: 0 }, recent = null, recentAt = 0, closing = false, overUI = false;
 
 const turn = (dx, dy) => {
     if (state.film || !state.allow.turn || turnSurface(dx, dy)) return;
@@ -57,20 +60,43 @@ const slop = (source, now) => pointer.crush > 0 ? CRUSH_SLOP[source] : (source =
 export function wake() { pointer.lastInput = performance.now(); }
 export const onControls = () => pointer.source === 'mouse' ? overUI : pointer.over?.type === 'ui';   // it's on a button, not on what is behind it
 
-export function pointTo(x, y, source) {
+// How fast a holding hand went between so many milliseconds ago, in screen halves per second. Opening your fingers moves your hand a little by itself, so whether you are throwing the view shows in what it did before that
+const BEFORE = [130, 300];
+function lately(trail, from, to) { const now = performance.now(); let x = 0, y = 0; for (const [t, dx, dy] of trail) if (now - t >= from && now - t < to) { x += dx; y += dy; } return [x * 1000 / (to - from), y * 1000 / (to - from)]; }
+function thrown(d) {
+    if (!d.trail.length) return [d.vx, d.vy];
+    const a = lately(d.trail, ...BEFORE), b = lately(d.trail, 0, BEFORE[0]); if (a[0] * b[0] + a[1] * b[1] <= 0) return [0, 0];
+    return Math.hypot(...a) < Math.hypot(...b) ? a : b;
+}
+
+// moved = how far a hand really went, for it goes on past the edge of the screen and the view goes with it
+export function pointTo(x, y, source, moved = null) {
     wake(); pointer.source = source; pointer.visible = true;
-    if (source === 'mouse') { pointer.x = x; pointer.y = y; }   // the mouse is exact; the hand is smoothed in updateInteraction
-    tx = x; ty = y;
+    pointer.x = x; pointer.y = y;   // a hand has been smoothed before it gets here (js/follow.js)
     if (!drag || state.sheet) return;
-    const dx = x - drag.x, dy = y - drag.y, now = performance.now(), dt = Math.max((now - drag.t) / 1000, 1e-3);
+    const [dx, dy] = moved ?? [x - drag.x, y - drag.y], now = performance.now(), dt = Math.max((now - drag.t) / 1000, 1e-3);
     drag.travel = Math.max(drag.travel, Math.hypot(x - drag.x0, y - drag.y0));
     // A hand that caught a button (the dock pulls it in from far) and then moves well away meant to look around, not to press it
     if (source === 'hand' && !pointer.dragging && drag.over?.type === 'ui' && drag.travel > (now - drag.t0 < GRAB_MS ? GRAB_SLOP : PLANET_SLOP)) { drag.over.el.classList.remove('is-pressed'); drag.over = null; }
-    if (!pointer.dragging && drag.over?.type !== 'ui' && state.allow.turn && drag.travel > slop(source, now)) { pointer.dragging = true; drag.x = x; drag.y = y; drag.t = now; return; }
+    let give = 0, calm = 1;
+    if (!pointer.dragging && drag.over?.type !== 'ui' && state.allow.turn) {
+        give = drag.travel / slop(source, now); if (give > 1) pointer.dragging = true;
+        if (source === 'mouse' || drag.over?.index === SUN_INDEX) give = 0;
+    }
     drag.x = x; drag.y = y; drag.t = now;
+    if (source === 'mouse') drag.give = 1;
+    else {
+        // The view begins to give as soon as a holding hand moves, and more and more until it is sure you aren't choosing something. So it never tears itself loose.
+        // And as your fingers open it stays where you left it, unless you are throwing it
+        drag.trail.push([now, dx, dy]); while (now - drag.trail[0][0] > BEFORE[1]) drag.trail.shift();
+        drag.firm = damp(drag.firm, pointer.strength, 3, dt);   // how firmly you hold it: loosely is fine
+        const opening = smoothstep(drag.firm - pointer.strength, 0.04, 0.2) * (1 - smoothstep(Math.hypot(...lately(drag.trail, ...BEFORE)), 0.25, 0.7)), want = pointer.dragging ? 1 - opening : Math.min(give, 1) ** 2;
+        drag.give = damp(drag.give, want, want < drag.give ? 40 : 14, dt);
+        calm = smoothstep(Math.hypot(...lately(drag.trail, 0, BEFORE[0])), 0.008, 0.04);   // no hand is ever quite still, but the view is
+    }
+    if (pointer.zooming) { drag.vx = drag.vy = 0; drag.trail = []; return; }   // pushing or pulling: hold the view still
+    if (pointer.dragging || give) turn(dx * drag.give * calm, dy * drag.give * calm);
     if (!pointer.dragging) return;
-    if (pointer.zooming) { drag.vx = drag.vy = 0; return; }   // pushing or pulling: hold the view still
-    turn(dx, dy);
     const k = Math.min(1, dt * 18);   // a short memory of speed, for the throw
     drag.vx += (dx / dt - drag.vx) * k; drag.vy += (dy / dt - drag.vy) * k;
     emit('drag', Math.hypot(dx, dy));
@@ -78,11 +104,11 @@ export function pointTo(x, y, source) {
 
 export function press() {
     if (drag || !state.started && pointer.source === 'mouse') return;
-    wake(); spin.x = spin.y = 0; state.follow = 14;   // catching a moving view stops it
+    wake(); spin.x = spin.y = 0; state.follow = TIGHT[pointer.source];   // catching a moving view stops it
     const remembered = surfaceMode() && recent?.type === 'planet' ? null : recent;
     const over = pointer.over ?? (pointer.source === 'hand' && performance.now() - recentAt < (closing ? CLOSING_MEMORY_MS : PINCH_MEMORY_MS) && !remembered?.el?.disabled ? remembered : null);
     pointer.pressed = true;
-    drag = { x: tx, y: ty, x0: tx, y0: ty, t: performance.now(), t0: performance.now(), vx: 0, vy: 0, travel: 0, zoomed: 0, over };
+    drag = { x: pointer.x, y: pointer.y, x0: pointer.x, y0: pointer.y, t: performance.now(), t0: performance.now(), vx: 0, vy: 0, travel: 0, give: 0, firm: pointer.strength, trail: [], zoomed: 0, over };
     over?.el?.classList.add('is-pressed');
 }
 
@@ -92,7 +118,7 @@ export function release(cancelled = false) {
     drag = null; pointer.pressed = false; d.over?.el?.classList.remove('is-pressed'); wake();
     if (pointer.dragging) {
         pointer.dragging = false;
-        if (!cancelled && !still && !surfaceMode()) { spin.x = clamp(d.vx, -THROW, THROW); spin.y = clamp(d.vy, -THROW, THROW) * 0.6; }   // let go while moving and it keeps turning
+        if (!cancelled && !still && !surfaceMode()) { const [x, y] = thrown(d); spin.x = clamp(x, -THROW, THROW); spin.y = clamp(y, -THROW, THROW) * 0.6; }   // let go while moving and it keeps turning
     } else if (pointer.crush > GIVES[0] && d.over?.index === SUN_INDEX) {   // the Sun had begun to give way, and you let it go: that wasn't a tap
     } else if (!cancelled && held < TAP_MS[pointer.source] && d.zoomed < 0.15 && d.over) {
         if (d.over.type === 'ui') d.over.el.click();
@@ -100,6 +126,9 @@ export function release(cancelled = false) {
         else selectPlanet(d.over.index);
     } else if (!cancelled && d.zoomed < 0.15) emit('miss');
 }
+
+// There is something under the pinch that you could be choosing
+export const choosing = () => !!drag?.over;
 
 // How long the Sun has been held without moving, in seconds, or 0. Holding it is what crushes it (js/finale/director.js)
 export function holdingSun() {
@@ -112,7 +141,7 @@ let pulled = 0, leftAt = -1e9;
 export function zoomBy(k) {
     wake(); if (state.film || !state.allow.zoom || state.sheet || performance.now() - leftAt < LEAVE_REST_MS) return;
     if (surfaceMode()) return;
-    state.follow = 14; if (drag) drag.zoomed += Math.abs(Math.log(k));
+    state.follow = TIGHT[pointer.source]; if (drag) drag.zoomed += Math.abs(Math.log(k));
     if (state.isSelectionMode) {
         // Keep pulling back past the limit and you let go of the planet
         const want = state.focusZoom * k, past = Math.log(want / FOCUS_FAR);
@@ -242,7 +271,6 @@ export function initInteraction(element) {
 }
 
 export function updateInteraction(dt) {
-    if (pointer.source === 'hand') { pointer.x = damp(pointer.x, tx, 28, dt); pointer.y = damp(pointer.y, ty, 28, dt); }
     look();
     // A thrown view coasts; a view past its limit springs back
     if (!pointer.dragging) {

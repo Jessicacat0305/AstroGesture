@@ -61,8 +61,9 @@ Every frame flows from the webcam to the screen like this:
 
 ```mermaid
 flowchart TD
-    cam["Webcam video"] --> mp["hand-worker.js<br/>finds the hand with MediaPipe,<br/>on a thread of its own"]
-    mp -->|"21 hand points"| g["gestures.js<br/>reads poses and motion"]
+    cam["Webcam video"] --> mp["webcam.js, hand-worker.js<br/>find the hand with MediaPipe,<br/>on a thread of its own"]
+    mp -->|"21 hand points,<br/>15 to 30 times a second"| g["gestures.js<br/>reads poses and motion"]
+    g <-->|"where is the hand now?"| f["follow.js<br/>fills in between the pictures"]
     g -->|"hand shape"| s[("state.js<br/>shared values")]
     mouse["Mouse and keyboard"] --> p["interaction.js<br/>point, press, release, zoom"]
     g -->|"point, pinch"| p
@@ -107,7 +108,9 @@ While the film plays, Go back leaves it at once, and so does pressing the words 
 
 Moving an open hand only ever points, so you can rest or reposition it without turning the view. Let go while moving and the view keeps turning, like a globe.
 
-> The cursor ring closes as your fingers do, so you can see a pinch coming. Buttons pull the cursor in. Rings of light open round the planet nearest your hand, with threads to it from your fingertips. They close as you pinch, its whole orbit appears, and the planets slow down while you choose. Otherwise each planet leaves only a fading trail; zoom right out to see every orbit. Orbits are the real shapes: tilted, slightly oval, faster near the Sun. Detection is **distance-invariant** and **smoothed** with a One-Euro filter. Your video never leaves the computer.
+> The cursor ring closes as your fingers do, so you can see a pinch coming. Buttons pull the cursor in. Rings of light open round the planet nearest your hand, with threads to it from your fingertips. They close as you pinch, its whole orbit appears, and the planets slow down while you choose. Otherwise each planet leaves only a fading trail; zoom right out to see every orbit. Orbits are the real shapes: tilted, slightly oval, faster near the Sun. The star in the middle of the ring lies between your thumb and first finger, where a pinch closes. Your hand is as sensitive sideways as up and down, near the camera or far from it, and you never run out of room: reach past the edge of the screen and the space you point in comes along. A webcam only sees your hand 15 to 30 times a second, each time a little late, so the app keeps working out where it must be by now, and draws that in every frame (a Kalman filter, in `js/follow.js`). Your video never leaves the computer.
+
+> **If it doesn't follow you well:** turn on a light. In the dark a webcam takes half as many pictures, and a moving hand is a blur in them. On a Mac, switch off Center Stage (the video button in the menu bar), which moves the picture while you move your hand.
 
 ![The whole system, with a hand pointing at Earth and the dock of worlds below](screenshots/free-exploration.jpg)
 
@@ -130,7 +133,7 @@ Moving an open hand only ever points, so you can rest or reposition it without t
 1.  Open the project folder in **VS Code**.
 2.  Install the **"Live Server"** extension.
 3.  Click the **"Go Live"** button at the bottom right.
-4.  If using Windows, you may need to adjust the `startHand()` code in `js/gestures.js` to match your specific webcam label.
+4.  If you have several cameras and the app uses the wrong one, change `pickCamera()` in `js/webcam.js`. It prefers the computer's own to an iPhone nearby.
 
 ### Texture Checklist
 Ensure your `textures/` folder contains these exact filenames. Each `.webp` used in space also has a small copy of the same name in `textures/small/`, 1024 pixels wide (the Milky Way 2048), which is shown until the big one is in. If you change a picture, make its small copy again:
@@ -166,7 +169,8 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 *   **Add or change a planet** → the `planetData` array in `js/bodies.js`, and a file in `js/worlds/` for its look.
 *   **Make things orbit or spin faster** → the speed constants at the top of `js/bodies.js`.
 *   **Make gestures harder/easier to trigger** → the "Sensitivity knobs" block at the top of `js/gestures.js`.
-*   **Change how a hand pose is read** → `read()` in `js/gestures.js`.
+*   **Change how a hand pose is read** → `see()` in `js/gestures.js`.
+*   **Make the pointer calmer, or quicker to follow your hand** → `KNOBS` in `js/follow.js`. How far your hand has to move to cross the screen is `REACH` in `js/gestures.js`.
 *   **Change what pointing, pinching or dragging does** → `js/interaction.js`.
 *   **Change the planet card or buttons** → `js/ui.js`; all styling is in `css/app.css`.
 *   **Change the dock** → `js/dock.js`. **Change the tutorial's lessons** → `js/tutorial.js`.
@@ -219,7 +223,9 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/finale/score.js` | The music and sound of the title, the opening and the film | how loud they are, the tunes |
 | `js/finale/kit.js` | What the acts share: easing, camera moves that never stop short, noise, the sky as a cube map, and pictures worked out for every pixel | |
 | `js/hand.js` | Draws your hand as a window onto a deeper sky, and finds it in 3D | how the hand looks |
-| `js/gestures.js` | Hand tracking: `read()` works out pointing, pinch, fist, back tap and flick | how a pose is recognised, or its sensitivity (the "Sensitivity knobs" block at the top) |
+| `js/webcam.js` | Picks and opens the camera, and has the hand found in each picture | which camera is used, how sure it must be that it sees a hand |
+| `js/gestures.js` | What your hand means: `see()` works out pointing, pinch, fist, back tap and flick in each picture, and `followHand()` moves the pointer and the hand you see in every frame | how a pose is recognised, or its sensitivity (the "Sensitivity knobs" block at the top) |
+| `js/follow.js` | Where your hand is at this moment, worked out from pictures that are already old | how closely and how calmly the pointer follows |
 | `js/hand-worker.js` | Finds the hand in each webcam picture with MediaPipe, on a thread of its own so the picture on screen never waits for it, not even while the graphics card builds the model's shaders | — |
 | `js/interaction.js` | One control layer for hand, mouse, touch and keys | turn speed, throw, tap distance, keys |
 | `js/lock.js` | The rings of light round the world you point at, the threads to it, the star that flies when you choose, and the mark where you would land | how aiming and choosing look |

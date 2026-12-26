@@ -115,9 +115,9 @@ function fly() {
 export function updateCamera(dt, time) {
     if (!state.started) { titleShot(time, look); updateFlare(dt); return; }
     if (first) { first = false; last.copy(from); look.copy(fromLook); face(0, from); }   // behind the flash (js/title.js)
-    const k = state.follow;
-    yaw = damp(yaw, state.cameraAngleY, k, dt); pitch = damp(pitch, state.cameraAngleX, k, dt); dist = Math.exp(damp(Math.log(dist), Math.log(state.freeZoom), Math.min(k, 8), dt));
-    fYaw = damp(fYaw, state.focusYaw, k, dt); fPitch = damp(fPitch, state.focusPitch, k, dt); fZoom = damp(fZoom, state.focusZoom, Math.min(k, 8), dt);
+    const k = state.follow, near = k > 14 ? 13 : Math.min(k, 8);   // near: how closely the zoom follows. A wheel's steps are bigger than a hand's
+    yaw = damp(yaw, state.cameraAngleY, k, dt); pitch = damp(pitch, state.cameraAngleX, k, dt); dist = Math.exp(damp(Math.log(dist), Math.log(state.freeZoom), near, dt));
+    fYaw = damp(fYaw, state.focusYaw, k, dt); fPitch = damp(fPitch, state.focusPitch, k, dt); fZoom = damp(fZoom, state.focusZoom, near, dt);
     if (state.targetPlanet !== target) {
         target = state.targetPlanet;
         from.copy(camera.position); began.move.copy(move); Object.assign(began, facing); round = heading = null;

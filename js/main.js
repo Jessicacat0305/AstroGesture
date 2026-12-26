@@ -23,7 +23,8 @@ import { drawDock, updateDock, portraits } from './dock.js';
 import { updateConstellations } from './constellations.js';
 import { updateOverlay } from './overlay.js';
 import { startTutorial, stopTutorial, tutoring, updateTutorial, openControls, closeControls, controlsOpen } from './tutorial.js';
-import { preloadModel, startHand, stopHand } from './gestures.js';
+import { followHand, startHand, stopHand } from './gestures.js';
+import { preloadModel } from './webcam.js';
 import { ctx, playFinale, prepareOpening, squeezeSun } from './finale/director.js';
 import { tryOut } from './tryout.js';
 import { closeHand } from './title.js';
@@ -71,7 +72,7 @@ function animate(now) {
     keepUp(gap);
     grade.time.value = time; grade.fade.value = 1;
 
-    updateInteraction(dt);
+    followHand(now, dt); updateInteraction(dt);
     // The film that starts when you crush the Sun runs instead of the app until it's over
     const film = playFinale(dt, time);
     if (!film) {

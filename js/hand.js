@@ -17,8 +17,6 @@ import { onUI } from './ui.js';
 import { clamp, damp, mix, reducedMotion } from './helpers.js';
 
 const APPEAR = 1 / 3;                // seconds it takes to come or go
-const FOLLOW = 45, REST = 10;        // how closely it follows a webcam hand, per second: tightly when it moves, loosely when it only trembles, so a hand held still is still
-const SMOOTH_DEEP = 14;              // the camera's guess at depth shakes more, so that follows less
 const NEARBY = .25;                  // a hand lost for a moment that comes back this close is still the same one
 const DEEP = 1.4;                    // how much of the camera's guess at depth to believe
 const WRIST = .8;                    // how far the arm goes on past the wrist before it has faded away, in palm lengths
@@ -220,7 +218,7 @@ const dust = (() => {
     points.frustumCulled = false; points.renderOrder = 20; scene.add(points);
     return { points, at, go, born, next: 0, owed: 0, last: -99 };
 })();
-const v = new THREE.Vector3(), w = new THREE.Vector3(), smooth = Array.from({ length: 21 }, () => [0, 0, 0]);
+const v = new THREE.Vector3(), w = new THREE.Vector3(), here = Array.from({ length: 21 }, () => [0, 0, 0]);   // here: where the hand shown is on screen. Once it is leaving, that stays
 const [before, were] = [0, 1].map(() => Array.from({ length: 21 }, () => new THREE.Vector3()));   // where the joints were a frame ago, on screen and in space
 function shed(dt, half) {
     const time = uniforms.time.value, J = uniforms.J.value, H = uniforms.screen.value.y, speed = J[9].distanceTo(before[9]) / H / dt;
@@ -241,7 +239,7 @@ function shed(dt, half) {
 }
 
 // --- Every frame ---
-let snap = true, real = false, leaving = true, lastView = null, met = false, spent = false, pinched = 0, burning = 0, ringAt = 9, held = false, caught = 0, aimed = 0, aimIndex = -1;   // snap: after an absence, jump to the hand instead of flying in from where it left. real: the one shown is the webcam's
+let snap = true, real = false, leaving = true, lastView = null, met = false, spent = false, meeting = 0, pinched = 0, burning = 0, ringAt = 9, held = false, caught = 0, aimed = 0, aimIndex = -1;   // snap: after an absence, jump to the hand instead of flying in from where it left. real: the one shown is the webcam's
 const ahead = new THREE.Vector3(), size = new THREE.Vector2();
 // Choosing a world: the star leaves for it at once (js/lock.js)
 onUI('select', () => { burning = pinched = 0; ringAt = 9; held = false; spent = true; });
@@ -252,7 +250,7 @@ export function updateHand(dt, depth, view = camera) {
     renderer.getDrawingBufferSize(size); const W = size.x, H = size.y, lens = H / 2 / tan, J = u.J.value, px = u.px.value = renderer.getPixelRatio();
     u.time.value += dt; u.screen.value.copy(size);
     // When it goes, or the webcam's hand gives way to the mouse's, it leaves from where it was before anything else comes
-    const back = hand.present && hand.tracked === real && Math.hypot(hand.points[9][0] - smooth[9][0], hand.points[9][1] - smooth[9][1]) < NEARBY;
+    const back = hand.present && hand.tracked === real && Math.hypot(hand.points[9][0] - here[9][0], hand.points[9][1] - here[9][1]) < NEARBY;
     if (!hand.present || hand.tracked !== real) leaving = true;
     else if (back) leaving = false;
     handAlpha = state.film ? 0 : clamp(handAlpha + (leaving ? -dt * (hand.present ? 2 : 1) : dt) / APPEAR);
@@ -260,10 +258,8 @@ export function updateHand(dt, depth, view = camera) {
 
     // Where it is, in space and on screen
     if (view !== lastView) snap = true;
-    const deep = snap ? 1 : 1 - Math.exp(-SMOOTH_DEEP * dt);
-    smooth.forEach((s, i) => {
-        const p = hand.points[i], moved = Math.hypot(p[0] - s[0], p[1] - s[1]), k = snap || !hand.tracked ? 1 : 1 - Math.exp(-mix(REST, FOLLOW, clamp((moved - .0015) / .008)) * dt);
-        if (!leaving) { s[0] += (p[0] - s[0]) * k; s[1] += (p[1] - s[1]) * k; s[2] += (p[2] - s[2]) * deep; }
+    here.forEach((s, i) => {
+        if (!leaving) hand.points[i].forEach((v, k) => { s[k] = v; });
         before[i].copy(J[i]); were[i].copy(joints[i]);
         J[i].set((s[0] + 1) / 2 * W, (s[1] + 1) / 2 * H, -s[2] * DEEP * H / 2);
         joints[i].set(s[0] * half * view.aspect, s[1] * half, -depth - s[2] * half * DEEP).applyMatrix4(view.matrixWorld);
@@ -302,10 +298,11 @@ export function updateHand(dt, depth, view = camera) {
         u.glow.value.set(p.mesh.userData.glow ?? 0xffb066);
     } else aimed = u.aim.value.w = 0;
     caught = damp(caught, found >= 0 ? 1 : 0, 9, dt); u.caught.value = caught * (1 - u.torch.value);
-    u.tip.value.set((pointer.x + 1) / 2 * W, (pointer.y + 1) / 2 * H, Math.min(S * .3, 34 * px), (pointer.over ? .95 : .6) * (1 - u.torch.value));
 
     // Thumb and first finger. In a fist they aren't what is touching
     const near = 1 - THREE.MathUtils.smoothstep(J[4].distanceTo(J[8]) / S, .55, .95); if (pointer.strength < .3) spent = false;
+    meeting = damp(meeting, near * pointer.strength, 20, dt);   // and as they close on the star they are what you look at
+    u.tip.value.set((pointer.x + 1) / 2 * W, (pointer.y + 1) / 2 * H, Math.min(S * .3, 34 * px), (pointer.over ? .95 : .6) * (1 - u.torch.value) * (1 - .85 * meeting));
     const x = (J[4].x + J[8].x) / 2, y = (J[4].y + J[8].y) / 2, shut = pointer.pressed && !spent && !pointer.crush;
     pinched = damp(pinched, spent || pointer.crush ? 0 : clamp(pointer.strength * 1.15 - .1) * near, 24, dt); burning = damp(burning, shut ? near : 0, shut ? 26 : 34, dt);
     if (held && !pointer.pressed && burning > .3) { ringAt = 0; u.ring.value.set(x, y, 0, 0); }

@@ -1,32 +1,36 @@
-// gestures.js — turns the webcam into the same point / press / release / zoom calls the mouse makes.
+// gestures.js — turns your hand into the same point / press / release / zoom calls the mouse makes.
 //
-// MediaPipe runs in the browser, on a thread of its own (hand-worker.js), and returns 21 hand
-// points for each webcam picture. Nothing is uploaded. This file works out where you're pointing
-// and whether you're pinching, and passes that to interaction.js.
+// webcam.js finds 21 points of your hand in each webcam picture. see() reads what they mean, once a picture: whether you're
+// pinching, making a fist, flicking or tapping. followHand() works out where your hand is by now, once a frame of the screen,
+// and moves the pointer and the hand you see. Both are passed to interaction.js.
 
+import * as THREE from 'three';
 import { state } from './state.js';
-import { pointTo, press, release, zoomBy, hidePointer, pointer } from './interaction.js';
+import { pointTo, press, release, zoomBy, hidePointer, pointer, choosing, holdingSun } from './interaction.js';
 import { surfaceMode } from './surface.js';
 import { cyclePlanet, goBack, setCamera, showHold } from './ui.js';
-import { clamp } from './helpers.js';
+import { openCamera, closeCamera, pictures } from './webcam.js';
+import { follower, shaper } from './follow.js';
+import { clamp, damp, mix, spring } from './helpers.js';
 
-const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9';
-const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const { smoothstep } = THREE.MathUtils;
 const video = document.getElementById('webcam'), canvas = document.getElementById('hand_canvas'), ctx = canvas.getContext('2d');
-let stream = null;
 
 // ─── Sensitivity knobs ───────────────────────────────────────────────────────
-const REACH_X = 1.55;                  // >1 means you reach the screen edges without leaving the camera's view
-const REACH_MIN = 0.28, REACH_MAX = 0.36;   // how much of the picture's height takes you from the top of the screen to the bottom
-const REST_Y = 0.45;                   // height in the picture that means mid-screen, when there's room. Close hands get a higher one, so your wrist stays in view down at the dock
+const REACH = 1.9;                     // how many palm lengths your hand moves to go from the top of the screen to the bottom, about 18 cm. Sideways it is as sensitive as up and down
+const REACH_MIN = 0.3, REACH_NEAR = 0.34, REACH_WIDE = 0.8;   // the least of the picture's height that takes, far from the camera and close to it, and the most of its width it takes to cross the screen
+const ARRIVE_MS = 450, ARRIVE_X = 0.75, ARRIVE_Y = 0.6;   // while your hand comes up, the middle of the screen goes along with it by this much, so that you start near the middle wherever you hold it
+const AWAY_MS = 1500;                  // gone for longer than this, and the next hand starts in the middle again
 const PINCH_ON = 0.36, PINCH_OFF = 0.5;    // thumb-to-index gap in hand-lengths. The gap between the two stops flicker
 const PINCH_STRAIGHT = 0.24;           // how close the thumb must be to count when the first finger is straight
-const PINCH_STEP = 0.1;                // how far your fingers must part to end a tap, and close again to start another, if you only open them a little
+const PINCH_STEP = 0.1, QUICK_MS = 600, LOOSEN = 1.2;   // how far your fingers must part to end a tap, and close again to start another, if you only open them a little. Pinch nothing for longer than this and you are moving the view, so then they must part for good. And how quickly a hold may loosen without ending, per second
 const PINCH_OPEN = 0.72;               // gap at which the cursor starts closing to show a pinch coming
 const SETTLE_MS = 180;                 // closing your fingers changes how big your hand looks, so zoom starts measuring after this
 const RELEASE_MS = 60, CRUSH_RELEASE_MS = 180;   // how long your fingers must be open to end a hold; higher = fewer accidental drops. The second is for squeezing the Sun, a long hold that one bad camera frame shouldn't spoil
 const ZOOM_GAIN = 2.7;                 // how much a push or pull zooms
-const ZOOM_START = 0.06, TURN_START = 0.09, ZOOM_SWITCH = 0.2;   // while holding: how far you push, or move sideways, before it decides which you mean; and how big a push changes its mind
+const ZOOM_START = 0.06, TURN_START = 0.16, ZOOM_SWITCH = 0.14, TURN_SWITCH = 0.3, ZOOM_LEAN = 4, LATELY = 1;   // while holding: how far you push, or move sideways (in hand-lengths), before it decides which you mean; how big a push changes its mind, and how far sideways without one does; how much sideways a push may be; and how quickly it forgets what you did before, per second
+const SQUEEZE = { start: 0.15, lately: 2, until: 0.5 };   // the same while you squeeze the Sun: how much bigger the push must be by the end of it, how quickly it forgets, and how far you have squeezed when pushing stops counting
+const CATCH_UP = 14;                   // how quickly the view makes up for the part of a push that went by before it was sure, per second
 const TAP_ON = 0.3, TAP_OFF = 0.45;    // back tap: thumb-to-middle-finger gap that counts as touching, and that counts as apart again
 const TAP_CLEAR = 0.08;                // your first finger must be at least this much farther from your thumb, so an ordinary pinch never counts
 const TAP_MS = 90;                     // how long thumb and middle finger must touch (about three camera frames, so one noisy frame can't do it)
@@ -35,148 +39,45 @@ const SETTLE_AFTER_MS = 450;           // after you let go of a hold, how long b
 const TAP_SHOW = 0.55;                 // gap at which the ring starts filling, to show a back tap coming
 const SWIPE_TRAVEL = 0.75, SWIPE_MS = 260, SWIPE_COOLDOWN_MS = 600, SWIPE_RETURN_MS = 1300, SWIPE_UP = 0.65, SWIPE_REST_MS = 450, SWIPE_CONFIRM_MS = 130;   // a flick: an open hand crossing this many hand-lengths in this long. Higher travel = harder to set off by accident. Bringing your hand back straight afterwards doesn't count, nor does leaving a button or raising your hand into view
 const FLICK_BACK = 0.4, FLICK_BACK_MS = 900;   // a flick only counts once your hand comes back this share of the way, this soon. Pointing somewhere quickly and staying there isn't a flick
-const LOST_MS = 250;                   // brief dropouts are ignored
+const LOST_MS = 400;                   // brief dropouts are ignored
 const DRAWN_SIZE = 0.6;                // how big your hand is drawn, compared with the webcam
 // ─────────────────────────────────────────────────────────────────────────────
-
-const options = {
-    baseOptions: { delegate: 'GPU' },   // the model itself joins these once it has been downloaded
-    runningMode: 'VIDEO', numHands: 1,
-    // How certain MediaPipe has to be before it decides something is a hand, 0 to 1.
-    // Higher = pickier, so it ignores things that aren't really hands.
-    minHandDetectionConfidence: 0.65, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5   // once it has your hand, it holds on through blur and quick moves
-};
-
-// find() looks at the newest picture and promises the points of the hand in it. In a worker, the page goes on drawing meanwhile.
-// Browsers that can't do that find it on the page, where every look holds up the picture on screen.
-let find = null;
-async function inWorker() {
-    const worker = new Worker(new URL('./hand-worker.js', import.meta.url));
-    const ask = (source, more) => new Promise((done, fail) => {
-        const now = performance.now(), picture = new VideoFrame(source, { timestamp: now * 1000 });
-        worker.onmessage = ({ data }) => (data.error ? fail(data.error) : done(data.points));
-        worker.onerror = fail;
-        worker.postMessage({ picture, now, ...more }, [picture]);
-    }).catch(err => { worker.terminate(); throw err; });
-    await ask(canvas, { CDN, options });   // the first look takes longest, so it's over with early. It also shows whether this browser can do it at all
-    return () => ask(video);
-}
-async function onPage() {
-    const { HandLandmarker, FilesetResolver } = await import(CDN);
-    const model = await HandLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(CDN + '/wasm'), options);
-    return async () => model.detectForVideo(video, performance.now()).landmarks?.[0];
-}
-
-// Downloads a file for as long as it keeps coming. MediaPipe would wait for ever for a site that has gone silent, and you with it
-const SILENT_MS = 10000;               // nothing heard for this long: carry on with the mouse. Pressing C tries again
-async function download(url) {
-    const stop = new AbortController(), parts = []; let timer;
-    const heard = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(new Error('Nothing heard from ' + url)), SILENT_MS); };
-    try {
-        heard();
-        const from = await fetch(url, { signal: stop.signal }); if (!from.ok) throw new Error(from.status + ' from ' + url);
-        const reader = from.body.getReader();
-        for (let part; heard(), !(part = await reader.read()).done;) parts.push(part.value);
-        return new Uint8Array(await new Blob(parts).arrayBuffer());
-    } finally { clearTimeout(timer); }
-}
-
-// Fetch the hand model early so switching it on feels instant.
-export function preloadModel() { return loadModel().catch(() => {}); }
-let loading = null;
-function loadModel() {
-    return loading ??= fetchAll().then(() => inWorker().catch(onPage)).then(way => { find = way; }).catch(err => { loading = null; throw err; });
-}
-// The model is handed over. The rest is left in the browser's cache, where MediaPipe finds it a moment later
-async function fetchAll() {
-    [options.baseOptions.modelAssetBuffer] = await Promise.all([MODEL, CDN, ...['js', 'wasm'].map(kind => CDN + '/wasm/vision_wasm_internal.' + kind)].map(download));
-}
+const UNPLUGGED_MS = 1000;             // no new picture for this long, and the camera has been unplugged: let go, so the mouse works again
 
 export async function startHand() {
     if (state.hand.camera === 'on' || state.hand.camera === 'loading') return;
     setCamera('loading');
-    try {
-        // Ask for the camera first: the browser only shows its prompt promptly after a click
-        const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
-        const pick = devices.find(d => d.label.toLowerCase().includes('built-in')) || devices[0];
-        stream = await navigator.mediaDevices.getUserMedia({ video: pick?.deviceId ? { deviceId: pick.deviceId } : true });
-        await loadModel();
-        video.srcObject = stream; await video.play();
-        canvas.width = video.videoWidth; canvas.height = video.videoHeight;
-        setCamera('on'); track();
-    } catch (err) {
-        console.warn('Hand control unavailable:', err);
-        stopHand(); setCamera('blocked');
-    }
+    try { await openCamera(see); setCamera('on'); }
+    catch (err) { console.warn('Hand control unavailable:', err); stopHand(); setCamera('blocked'); }
 }
+export function stopHand() { closeCamera(); lose(); setCamera('off'); }
 
-export function stopHand() {
-    stream?.getTracks().forEach(t => t.stop()); stream = null; points = null; video.srcObject = null;
-    lose(); setCamera('off');
-}
-
-// One-Euro filter: smooths jitter when you're still, follows tightly when you move
-function makeOneEuro(minCutoff, beta, dCutoff = 1.0) {
-    let xPrev = null, dxPrev = 0, tPrev = 0;
-    const alpha = (cutoff, dt) => { const r = 2 * Math.PI * cutoff * dt; return r / (r + 1); };
-    const f = (x, t) => {
-        if (xPrev === null) { xPrev = x; tPrev = t; return x; }
-        const dt = Math.max((t - tPrev) / 1000, 1e-3), dx = (x - xPrev) / dt;
-        const aD = alpha(dCutoff, dt); dxPrev = aD * dx + (1 - aD) * dxPrev;
-        const a = alpha(minCutoff + beta * Math.abs(dxPrev), dt);
-        xPrev = a * x + (1 - a) * xPrev; tPrev = t; return xPrev;
-    };
-    f.reset = () => { xPrev = null; dxPrev = 0; };
-    return f;
-}
-const fX = makeOneEuro(1.5, 2.2), fY = makeOneEuro(1.5, 2.2), fSize = makeOneEuro(1.2, 0.3);
-
-let flick = null, reachSize = 0, uiAt = 0, foundAt = 0;
-let releasedAt = -1e9, held = null, back = null, holding = false, low = 0, high = Infinity, openSince = null, intent = null, prev = null, seenAt = 0, tapAt = null, tapped = false, lastSwipe = -1e9, lastDir = 0, path = [];
+// Where the middle of your palm is, which way it points and how big it looks: each followed by itself, so that a moving hand doesn't zoom and a still one doesn't turn
+const place = follower(), arrow = follower(), large = follower(), shape = shaper();
+let seenAt = 0, takenAt = 0, foundAt = 0, goneAt = -1e9, wide = 0, pose = 'hand';
+let flick = null, uiAt = 0, releasedAt = -1e9, held = null, back = null, holding = false, low = 0, high = Infinity, openSince = null, intent = null, owed = 0, tapAt = null, tapped = false, lastSwipe = -1e9, lastDir = 0, path = [];
 function lose() {
-    holding = false; held = null; flick = null; high = Infinity; intent = null; pointer.zooming = false; path = []; prev = null; tapAt = null; tapped = false; state.hand.tracked = false; showHold(0);
-    fX.reset(); fY.reset(); fSize.reset(); hidePointer(); pointer.strength = 0;
+    if (state.hand.tracked && seenAt - foundAt > ARRIVE_MS) goneAt = seenAt;   // what was there for a moment wasn't your hand
+    holding = false; held = null; flick = null; high = Infinity; intent = null; pointer.zooming = false; path = []; tapAt = null; tapped = false; state.hand.tracked = false; showHold(0);
+    for (const f of [place, arrow, large, shape]) f.reset();
+    wide = busy = going = 0; last = fingers = null; hidePointer(); pointer.strength = 0;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 }
 
-// Counts the camera's pictures, so each is looked at once. (In Chrome a camera's currentTime is just a clock, which moves on without a new picture)
-let shown = 0;
-const count = () => { shown++; video.requestVideoFrameCallback?.(count); };
-count();
-const newest = () => (video.requestVideoFrameCallback ? shown : video.currentTime);
-
-const REPEAT_MS = 50;                  // how long read() goes on with one picture. Shorter than RELEASE_MS, so a single bad picture can't end a hold
-const UNPLUGGED_MS = 1000;             // no new picture for this long, and the camera has been unplugged: let go, so the mouse works again
-let points = null, looking = false, lookedAt = -1;
-function track() {
-    if (!stream) return;
-    requestAnimationFrame(track);
-    if (looking) return;
-    const now = performance.now();
-    if (newest() !== lookedAt) look();
-    else if (points && now - seenAt < REPEAT_MS) read(points, now);   // no new picture yet, but read() eases towards the hand a little with every frame
-    else if (state.hand.tracked && now - seenAt > UNPLUGGED_MS) lose();
-}
-
-// Looks at the newest picture, one at a time. The page goes on drawing until the answer comes
-async function look() {
-    const from = stream;
-    looking = true; lookedAt = newest();
-    const l = await find().catch(async err => { console.warn('Finding the hand on the page instead:', err); find = await onPage(); }).finally(() => { looking = false; });
-    if (stream !== from) return;   // the camera has been switched off since
-    const now = performance.now();
-    points = l;
-    if (!l) { if (state.hand.tracked && now - seenAt > LOST_MS) lose(); return; }
-    if (!state.hand.tracked) foundAt = now;
-    seenAt = now;
-    read(l, now);
-}
-
-function read(l, now) {
-    const aspect = video.videoWidth / video.videoHeight, hand = state.hand;
+// ─── Once a picture ──────────────────────────────────────────────────────────
+// `l` is the hand in it, if there is one, and `now` is when it was taken
+function see(l, now) {
+    const hand = state.hand, aspect = video.videoWidth / video.videoHeight, clock = performance.now();
+    if (!l) { if (hand.tracked && clock - seenAt > LOST_MS) lose(); return; }
+    if (!hand.tracked) foundAt = clock;
+    const apart = clamp((now - takenAt) / 1000, 0, 0.2); takenAt = now; seenAt = clock;
     const dist = (a, b) => Math.hypot((l[a].x - l[b].x) * aspect, l[a].y - l[b].y);
     // How long the palm looks. Everything is measured against it, so near and far hands behave the same.
-    const size = Math.max(dist(0, 9), dist(5, 17) * 1.35, 1e-4), smooth = fSize(size, now);
+    const size = Math.max(dist(0, 9), dist(5, 17) * 1.35, 1e-4), smooth = wide || size;
+    // As you see yourself in a mirror, in heights of the picture from its middle
+    const { middle, arrow: points } = shape.see(l.map(p => [(0.5 - p.x) * aspect, 0.5 - p.y, p.z * aspect]));
+    place.see(middle, now, smooth); arrow.see(points, now, smooth); large.see([size], now, smooth);
+
     // A finger is up when its tip is farther from the wrist than its middle knuckle, down when clearly closer
     const up = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([t, p]) => dist(t, 0) > dist(p, 0) * 1.05);
     const down = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([t, p]) => dist(t, 0) < dist(p, 0) * 0.95);
@@ -186,22 +87,15 @@ function read(l, now) {
     const fist = down[0] && down.filter(Boolean).length >= 3, open = up.every(Boolean);
     // Thumb on the middle finger while the first finger stays away from it: the back tap (Meta's glasses use the same one)
     const toMiddle = !fist && !down[0] && mid + TAP_CLEAR < gap;
-
-    // Where you're pointing: just past the knuckles. Those don't move when you pinch, so the cursor stays put.
-    const ax = (l[5].x + l[9].x) / 2 + (l[9].x - l[0].x) * 0.5, ay = (l[5].y + l[9].y) / 2 + (l[9].y - l[0].y) * 0.5;
-    if (!holding) reachSize = reachSize && state.hand.tracked ? reachSize + (smooth - reachSize) * 0.03 : smooth;   // changes slowly, so the cursor doesn't slide
-    const top = 0.03 + 0.48 * reachSize, bottom = 0.97 - 1.45 * reachSize, range = clamp(bottom - top, REACH_MIN, REACH_MAX);   // keeps fingertips and wrist both in the picture
-    const middle = (top + bottom) / 2, spare = Math.max(0, (bottom - top - range) / 2), centre = clamp(REST_Y, middle - spare, middle + spare);
-    const x = fX(clamp((1 - 2 * ax) * REACH_X, -1, 1), now), y = fY(clamp((centre - ay) / range * 1.8, -1, 1), now);
-    pointTo(x, y, 'hand');
     pointer.strength = fist ? 1 : toMiddle && mid < TAP_SHOW ? 0 : clamp((PINCH_OPEN - gap) / (PINCH_OPEN - PINCH_ON));
 
     // Pinch or fist = hold
-    if (holding) low = Math.min(low, gap); else high = Math.max(high, gap);
-    const tapping = holding && !pointer.dragging && !pointer.zooming && !pointer.crush;   // once you're moving the view or squeezing the Sun, only clearly open fingers let go
+    const ax = (l[5].x + l[9].x) / 2 + (l[9].x - l[0].x) * 0.5, ay = (l[5].y + l[9].y) / 2 + (l[9].y - l[0].y) * 0.5;   // just past the knuckles, where a flick shows most
+    if (holding) low = Math.min(gap, damp(low, gap, LOOSEN, apart)); else high = Math.max(high, gap);
+    const tapping = holding && !pointer.dragging && !pointer.zooming && !pointer.crush && (choosing() || now - intent.t < QUICK_MS);   // once you're moving the view or squeezing the Sun, only clearly open fingers let go
     const closed = fist || (holding ? gap < PINCH_OFF && !(tapping && gap > low + PINCH_STEP) : !toMiddle && gap < (straight ? PINCH_STRAIGHT : PINCH_ON) && gap < high - PINCH_STEP);
     openSince = closed ? null : openSince ?? now;
-    if (closed && !holding) { holding = true; low = fist ? Infinity : gap; intent = { size: smooth, x, y, t: now, mode: null }; path = []; flick = null; held = { ax, ay }; press(); }
+    if (closed && !holding) { holding = true; low = fist ? 9 : gap; intent = { size: smooth, x: middle[0] / smooth, y: middle[1] / smooth, t: now, mode: null }; path = []; flick = null; held = { ax, ay }; press(); }
     else if (holding && openSince !== null && now - openSince >= (pointer.crush > 0 ? CRUSH_RELEASE_MS : RELEASE_MS)) { holding = false; high = gap; intent = null; pointer.zooming = false; path = []; releasedAt = now;
         // remember which way the hold moved, so the stroke back to where you started doesn't count as a flick
         const mx = held ? (ax - held.ax) * aspect / size : 0, my = held ? (ay - held.ay) / size : 0;
@@ -209,37 +103,37 @@ function read(l, now) {
         release(); }
     const settled = now - releasedAt > SETTLE_AFTER_MS;
 
-    if (prev) {
-        // While holding, decide early whether you mean to turn or to zoom, then stick with it,
-        // so a push doesn't also swing the view
-        if (intent && pointer.crush > 0) Object.assign(intent, { size: smooth, x, y });   // squeezing the Sun: a hand held out for this long drifts, and that isn't a zoom
-        else if (intent) {
-            if (now - intent.t < SETTLE_MS) intent.size = smooth;
-            const push = Math.abs(Math.log(smooth / intent.size)), across = Math.hypot(x - intent.x, y - intent.y);
-            if (push > (intent.mode === 'turn' ? ZOOM_SWITCH : ZOOM_START) && (intent.mode === 'turn' || push * 2.2 > across)) intent.mode = 'zoom';
-            else if (!intent.mode && across > TURN_START) intent.mode = 'turn';
-            pointer.zooming = intent.mode === 'zoom';
-            if (pointer.zooming && pointer.pressed && smooth !== prev.smooth) zoomBy(Math.exp(-Math.log(smooth / prev.smooth) * ZOOM_GAIN));
-        }
-        // Open-hand flick sideways: next / previous planet
-        path = path.filter(p => now - p.t < SWIPE_MS); path.push({ ax, ay, t: now });
-        const sx = (ax - path[0].ax) * aspect / size, sy = (ay - path[0].ay) / size;
-        const dir = Math.sign(sx), since = now - lastSwipe, loose = !holding && !fist && up.filter(Boolean).length >= 3;
-        if (pointer.over?.type === 'ui') uiAt = now;
-        const free = loose && settled && state.isSelectionMode && pointer.over?.type !== 'ui' && now - foundAt > SWIPE_REST_MS;
-        // Standing on a planet, a sideways flick would yank you off it, so only the back tap or a flick up leaves
-        const returning = back && now < back.until;
-        const start = path[0];
-        if (!flick && free && !surfaceMode() && !(returning && dir === -back.x) && Math.abs(sx) > SWIPE_TRAVEL && Math.abs(sx) > Math.abs(sy) * 2.5 && since > (dir === lastDir ? SWIPE_COOLDOWN_MS : SWIPE_RETURN_MS)) flick = { go: () => cyclePlanet(dir), t: now, dir, up: false, start, far: 0 };
-        // Upwards: back to the whole system
-        else if (!flick && free && !(returning && back.y > 0) && now - uiAt > SWIPE_REST_MS && sy < -SWIPE_UP && -sy > Math.abs(sx) * 2 && since > SWIPE_COOLDOWN_MS) flick = { go: goBack, t: now, dir: 0, up: true, start, far: 0 };
-        if (flick) {
-            // How far out the hand is along the flick. It fires on the way back, so pointing quickly at something and staying there never does
-            const out = flick.up ? (flick.start.ay - ay) / size : (ax - flick.start.ax) * aspect / size * flick.dir;
-            flick.far = Math.max(flick.far, out);
-            if (pointer.over?.type === 'ui' || holding || now - flick.t > FLICK_BACK_MS) flick = null;   // on your way to a button, or never came back
-            else if (now - flick.t > SWIPE_CONFIRM_MS && flick.far - out > flick.far * FLICK_BACK) { lastSwipe = now; lastDir = flick.dir; path = []; flick.go(); flick = null; }
-        }
+    // While holding, decide early whether you mean to turn or to zoom, and stick with it until you clearly do the other,
+    // so a push doesn't also swing the view
+    const x = middle[0] / smooth, y = middle[1] / smooth;   // in hand-lengths, so a hand that is only pushed straight ahead stays where it is
+    if (intent) {
+        // Holding the Sun begins to squeeze it, and then only a quick push is one: a hand held out for that long drifts
+        const squeezing = pointer.crush > 0 && intent.mode !== 'zoom';
+        if (now - intent.t < SETTLE_MS || !intent.mode && busy > 0.1 || squeezing && pointer.crush > SQUEEZE.until) Object.assign(intent, { size: smooth, x, y });
+        const push = Math.abs(Math.log(smooth / intent.size)), across = Math.hypot(x - intent.x, y - intent.y), { mode } = intent;
+        if (push > (mode === 'turn' ? ZOOM_SWITCH : squeezing ? ZOOM_START + pointer.crush * SQUEEZE.start : ZOOM_START) && push * ZOOM_LEAN > across) { if (!mode) owed = Math.log(smooth / intent.size); intent.mode = 'zoom'; }
+        else if (!squeezing && across > (mode ? Math.max(TURN_SWITCH, push * ZOOM_LEAN) : TURN_START)) intent.mode = 'turn';
+        // To change its mind it goes by what you did lately. An arm swings in a curve, so a long turn brings your hand nearer or takes it away, little by little
+        if (mode || squeezing) { const k = intent.mode === mode ? 1 - Math.exp(-(squeezing ? SQUEEZE.lately : LATELY) * apart) : 1; intent.size = mix(intent.size, smooth, k); intent.x = mix(intent.x, x, k); intent.y = mix(intent.y, y, k); }
+        pointer.zooming = intent.mode === 'zoom';
+    }
+    // Open-hand flick sideways: next / previous planet
+    path = path.filter(p => now - p.t < SWIPE_MS); path.push({ ax, ay, t: now });
+    const start = path[0], sx = (ax - start.ax) * aspect / size, sy = (ay - start.ay) / size;
+    const dir = Math.sign(sx), since = now - lastSwipe, loose = !holding && !fist && up.filter(Boolean).length >= 3;
+    if (pointer.over?.type === 'ui') uiAt = now;
+    const free = loose && settled && state.isSelectionMode && pointer.over?.type !== 'ui' && now - foundAt > SWIPE_REST_MS;
+    // Standing on a planet, a sideways flick would yank you off it, so only the back tap or a flick up leaves
+    const returning = back && now < back.until;
+    if (!flick && free && !surfaceMode() && !(returning && dir === -back.x) && Math.abs(sx) > SWIPE_TRAVEL && Math.abs(sx) > Math.abs(sy) * 2.5 && since > (dir === lastDir ? SWIPE_COOLDOWN_MS : SWIPE_RETURN_MS)) flick = { go: () => cyclePlanet(dir), t: now, dir, up: false, start, far: 0 };
+    // Upwards: back to the whole system
+    else if (!flick && free && !(returning && back.y > 0) && now - uiAt > SWIPE_REST_MS && sy < -SWIPE_UP && -sy > Math.abs(sx) * 2 && since > SWIPE_COOLDOWN_MS) flick = { go: goBack, t: now, dir: 0, up: true, start, far: 0 };
+    if (flick) {
+        // How far out the hand is along the flick. It fires on the way back, so pointing quickly at something and staying there never does
+        const out = flick.up ? (flick.start.ay - ay) / size : (ax - flick.start.ax) * aspect / size * flick.dir;
+        flick.far = Math.max(flick.far, out);
+        if (pointer.over?.type === 'ui' || holding || now - flick.t > FLICK_BACK_MS) flick = null;   // on your way to a button, or never came back
+        else if (now - flick.t > SWIPE_CONFIRM_MS && flick.far - out > flick.far * FLICK_BACK) { lastSwipe = now; lastDir = flick.dir; path = []; flick.go(); flick = null; }
     }
     // Back tap: thumb to middle finger, once. It fires as they touch; part them to tap again
     const touching = toMiddle && !holding && settled && mid < TAP_ON;
@@ -247,19 +141,63 @@ function read(l, now) {
     tapAt = touching && !tapped ? tapAt ?? now : null;
     if (tapAt !== null && now - tapAt >= TAP_MS) { tapAt = null; tapped = true; flick = null; goBack(); }
     showHold(tapped && toMiddle ? 1 : toMiddle && !holding ? (TAP_SHOW - mid) / (TAP_SHOW - TAP_ON) : 0);
-    prev = { x, y, ax, ay, smooth, t: now };
 
-    // The pose for hand.js: your hand's own shape, drawn around the cursor and mirrored so it moves the way you do
-    const squeeze = aspect / (innerWidth / innerHeight), follow = hand.tracked ? 0.55 : 1;
-    l.forEach((p, i) => {
-        const to = [x - 2 * (p.x - ax) * squeeze * DRAWN_SIZE, y - 2 * (p.y - ay) * DRAWN_SIZE, p.z * DRAWN_SIZE];
-        for (let k = 0; k < 3; k++) hand.points[i][k] += (to[k] - hand.points[i][k]) * follow;
-    });
+    pose = fist ? 'fist' : up[0] && !up[1] && !up[2] && !up[3] && gap > PINCH_OFF ? 'pointing' : 'hand';
     hand.pose = fist ? 'fist' : toMiddle && (tapped || touching) ? 'back tap' : toMiddle && mid < TAP_OFF ? 'nearly a back tap' : open ? 'open hand' : gap < PINCH_OFF ? 'pinch' : 'hand';
     hand.near = smooth > 0.46; hand.far = smooth < 0.1; hand.edge = [0, 5, 9, 17, 8].some(i => l[i].x < -0.02 || l[i].x > 1.02 || l[i].y < -0.02 || l[i].y > 1.06);
-    hand.tracked = hand.present = true;
-    hand.size = clamp(smooth * 2 * DRAWN_SIZE, 0.1, 0.6); hand.grip = holding ? 1 : 0;
+    hand.tracked = true; hand.grip = holding ? 1 : 0;
 
+    if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) { canvas.width = video.videoWidth; canvas.height = video.videoHeight; }
     ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = holding ? '#ffb066' : '#fff';
-    l.forEach(p => { ctx.beginPath(); ctx.arc(p.x * canvas.width, p.y * canvas.height, 5, 0, 2 * Math.PI); ctx.fill(); });
+    l.forEach(p => { ctx.beginPath(); ctx.arc(p.x * canvas.width, p.y * canvas.height, canvas.height / 96, 0, 2 * Math.PI); ctx.fill(); });
+}
+
+// ─── Once a frame ────────────────────────────────────────────────────────────
+// Which part of the picture stands for the whole screen: its middle, and how high it is, in heights of the picture. It starts where you hold up your hand.
+// Reach past the edge of the screen and it comes along, as a mouse does on its mat, so the way back always starts at once
+const part = { x: 0, y: 0, high: 0 }; let last = null;
+function onScreen(x, y, size, now, dt) {
+    const [lastX, lastY] = last ?? [x, y], k = 1 - busy; part.x += (x - lastX) * busy; part.y += (y - lastY) * busy; last = [x, y];
+    const screen = innerWidth / innerHeight, most = video.videoWidth / video.videoHeight * REACH_WIDE, across = high => Math.min(high * screen, most) / 2;
+    const want = clamp(REACH * size, REACH_MIN, Math.max(REACH_NEAR, 0.94 - 1.93 * size));   // close to the camera there is less room to move before your fingertips or wrist leave the picture
+    if (!part.high || now - foundAt < ARRIVE_MS && foundAt - goneAt > AWAY_MS) {
+        part.high = want; const room = video.videoWidth / video.videoHeight / 2 - across(want) - size * 0.4, level = -0.25 * size;   // level: where there is as much room above your fingertips as below your wrist
+        part.x = room > 0 ? clamp(x * ARRIVE_X, -room, room) : 0; part.y = mix(level, y, ARRIVE_Y);
+    } else {
+        const was = across(part.high), u = (x - part.x) / was, v = (y - part.y) / part.high * 2;
+        if (!holding) part.high = damp(part.high, want, 1.2, dt);
+        part.x = x - clamp(u, -1, 1) * across(part.high); part.y = y - clamp(v, -1, 1) * part.high / 2;   // so the pointer stays where it is while the part grows
+    }
+    const wide = across(part.high);
+    return [clamp((x - part.x) / wide, -1, 1), clamp((y - part.y) / part.high * 2, -1, 1), (x - lastX) / wide * k, (y - lastY) / part.high * 2 * k];   // where it points, and how far it moved, which goes on past the edge
+}
+
+// Closing your hand moves what looks like the middle of your palm, and so does opening it: by a tenth of the screen for a fist. The pointer waits for as long as your fingers are that busy, unless your hand was on its way somewhere
+const TIPS = [4, 8, 12, 16, 20], BUSY = [3, 6], ON_ITS_WAY = [1, 2.5];   // how fast the fingertips go, and how fast the hand went before that, in palm lengths a second
+let busy = 0, going = 0, fingers = null;
+function watchFingers(joints, x, y, size, dt) {
+    const speed = fingers ? TIPS.reduce((s, i, n) => s + Math.hypot(joints[i][0] - fingers[n][0], joints[i][1] - fingers[n][1]), 0) / TIPS.length / dt : 0;
+    if (busy < 0.05 && last) going = damp(going, Math.hypot(x - last[0], y - last[1]) / size / dt, 8, dt);
+    const want = smoothstep(speed, ...BUSY) * (1 - smoothstep(going, ...ON_ITS_WAY)); busy = damp(busy, want, want > busy ? 60 : 14, dt); fingers = TIPS.map(i => [...joints[i]]);
+}
+
+// The hand is drawn so that the pointer lies between your thumb and first finger, where a pinch closes. If you point with one finger it lies at its tip, and a fist closes round it
+const round = spring(0), single = spring(0), CHANGE_S = 0.25, INSIDE = [0.2, 0];   // how much it is a fist and how much a single finger, how quickly that changes, and where the middle of a fist is, seen from the palm
+export function followHand(now, dt) {
+    const hand = state.hand; if (!hand.tracked) return;
+    if (performance.now() - pictures.last > UNPLUGGED_MS) return lose();
+    const [mx, my] = place.at(now), [ax, ay] = arrow.at(now), [size] = large.at(now), joints = shape.at(dt);
+    watchFingers(joints, mx, my, size, Math.max(dt, 1e-3));
+    const [x, y, ...moved] = onScreen(mx, my, size, now, dt); pointTo(x, y, 'hand', moved);
+    if (wide && pointer.zooming && pointer.pressed) { const late = owed * (1 - Math.exp(-CATCH_UP * dt)); owed -= late; zoomBy((wide / size) ** (ZOOM_GAIN * (1 - busy)) * Math.exp(-ZOOM_GAIN * late)); }
+    if (!wide) { round.set(0); single.set(0); } wide = size;
+
+    const [thumb, knuckle, first] = [4, 7, 8].map(i => joints[i]), fist = round.to(pose === 'fist' || pointer.crush > 0 || holdingSun() > 0 ? 1 : 0, CHANGE_S, dt), one = single.to(pose === 'pointing' ? 1 : 0, CHANGE_S, dt);
+    const at = INSIDE.map((inside, k) => mix(mix((thumb[k] + first[k]) / 2, first[k] * 1.3 - knuckle[k] * 0.3, one), inside, fist));
+    const long = Math.hypot(ax, ay), screen = innerWidth / innerHeight;
+    joints.forEach(([u, v, z], i) => {
+        const p = hand.points[i]; u -= at[0]; v -= at[1];
+        p[0] = x + (u * ax - v * ay) * 2 * DRAWN_SIZE / screen; p[1] = y + (u * ay + v * ax) * 2 * DRAWN_SIZE; p[2] = z * long * DRAWN_SIZE * 0.75;
+    });
+    hand.present = true; hand.size = clamp(size * 2 * DRAWN_SIZE, 0.1, 0.6);
 }

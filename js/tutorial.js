@@ -10,6 +10,7 @@ import { onUI, updateUI, exitSelection, selectPlanet } from './ui.js';
 import { drawDemo } from './demohand.js';
 import { isFlying } from './camera.js';
 import { beginDive, liftOff, surfaceMode } from './surface.js';
+import { pictures } from './webcam.js';
 import { clamp, reducedMotion } from './helpers.js';
 
 const $ = id => document.getElementById(id);
@@ -22,12 +23,13 @@ const ALL = Object.fromEntries(Object.keys(NONE).map(k => [k, true]));
 // --- Lessons ---------------------------------------------------------------------------
 // goal() returns progress 0..1. stuck() returns a correction, or '' if there's nothing to say.
 const eye = () => { const h = state.hand; return !h.tracked ? 'I can’t see your hand. Hold it up with your palm facing the camera.' : h.near ? 'You’re very close. Move your hand back a little.' : h.far ? 'You’re a bit far away. Come a little closer.' : h.edge ? 'Your hand is leaving the picture. Move it towards the middle.' : ''; };
+const dark = () => pictures.each > 58 ? 'It’s a bit dark for the camera. With more light it follows you better.' : '';
 let L = {};   // what's been done in the current lesson
 const HAND = [
     { title: 'Show your hand', say: 'Hold up one open hand, about an arm’s length from the camera, palm facing it.', demo: 'show', allow: {},
       goal: dt => { L.t = state.hand.tracked && !eye() ? (L.t || 0) + dt : Math.max(0, (L.t || 0) - dt); return L.t / 1.5; }, stuck: eye },
     { title: 'Point', say: 'Move your open hand. The white ring follows it. Touch the three lights.', demo: 'point', allow: {}, orbs: 'touch',
-      goal: () => L.orbs / 3, stuck: () => eye() || (pointer.pressed ? 'Open your hand. Closed fingers grab things.' : L.idle > STUCK_S ? 'Move your whole hand, not just a finger. The ring goes where it goes.' : '') },
+      goal: () => L.orbs / 3, stuck: () => eye() || (pointer.pressed ? 'Open your hand. Closed fingers grab things.' : L.idle > STUCK_S ? 'Move your whole hand, not just a finger. The ring goes where it goes.' : dark()) },
     { title: 'Pinch to choose', say: 'Point at a light, then tap your thumb and first finger together, like picking up a grain of salt.', demo: 'pinch', allow: {}, orbs: 'choose',
       goal: () => L.orbs / 3, stuck: () => eye() || (L.missed ? 'That pinch landed outside the light. Point at it first, then pinch.' : pointer.held > .9 ? 'Let go again quickly. A short pinch chooses.' : L.near > 1.2 || L.almost ? 'Nearly. Let your thumb and finger touch.' : L.idle > STUCK_S ? 'Point at the light until its ring closes in, then tap your thumb and first finger together.' : '') },
     { title: 'Hold to look around', say: 'Pinch and keep it closed. Move your hand, and the whole solar system turns with it.', demo: 'turn', allow: { turn: true }, system: true,

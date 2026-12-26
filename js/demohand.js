@@ -2,12 +2,13 @@
 // to a small planet that reacts, so you can see both what to do and what it will do.
 
 import { planets, sky } from './bodies.js';
+import { state } from './state.js';
 import { clamp, mix, reducedMotion } from './helpers.js';
 
-// A relaxed open hand, in hand-widths, in MediaPipe's landmark order
+// A relaxed open left hand, in hand-widths, in MediaPipe's landmark order
 const REST = [[0, -.95], [.28, -.75], [.5, -.5], [.68, -.28], [.84, -.08], [.3, 0], [.36, .38], [.39, .62], [.41, .82], [.04, .06], [.05, .48], [.06, .75], [.06, .98], [-.2, 0], [-.24, .38], [-.27, .63], [-.28, .84], [-.42, -.1], [-.5, .18], [-.55, .38], [-.58, .56]];
 const FINGERS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]];
-const TIP = [.2, .78];   // where the cursor sits, in hand-widths
+const between = p => [0, 1].map(k => (p[4][k] + p[8][k]) / 2);   // where the pointer is: between thumb and first finger, where a pinch closes
 
 function joints({ pinch = 0, mid = 0 }) {
     const p = REST.map(q => [...q]);
@@ -70,6 +71,13 @@ function drawNight() {
     for (let i = 0; i < 1300; i++) { const bright = any() ** 6; c.globalAlpha = .35 + .65 * bright; c.fillStyle = ['#ffffff', '#cfdcff', '#ffe2bd'][i % 3]; c.beginPath(); c.arc(any() * 840, any() * 500, .6 + bright * 1.7, 0, TURN); c.fill(); }
 }
 
+// The loops are made for a left hand. With a right one everything is the other way round, so that you see here what you see of your own hand, as in a mirror.
+// It is the hand you are holding up, or a right one until there is any
+let yours = -1, over = 1;   // -1: turned over
+function whose() {
+    const { tracked, pose, points: p } = state.hand, wide = innerWidth / innerHeight; if (!tracked || pose !== 'open hand') return yours;
+    const across = (p[2][0] - p[17][0]) * wide / Math.hypot((p[9][0] - p[0][0]) * wide, p[9][1] - p[0][1]); return yours = Math.abs(across) > .4 ? Math.sign(across) : yours;
+}
 export function drawDemo(canvas, name, time) {
     const dpr = Math.min(devicePixelRatio, 2), w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -77,7 +85,7 @@ export function drawDemo(canvas, name, time) {
     const ctx = canvas.getContext('2d'), u = Math.min(w, h * 1.5) / 2 * .78, cx = w / 2, cy = h * .4;   // u = one unit of the loops above, in px
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
     const f = LOOPS[name](reducedMotion ? STILL[name] : (time / (SECONDS[name] || 2.8)) % 1);
-    const X = x => cx + x * u, Y = y => cy - y * u * .8, t = reducedMotion ? 0 : time;
+    over = f.mouse ? 1 : whose(); const X = x => cx + x * u * over, Y = y => cy - y * u * .8, t = reducedMotion ? 0 : time;
     if (f.planet !== 0) planet(ctx, f, X, Y, u, t);
     if (f.scroll !== undefined) return wheel(ctx, f, X, Y, time);
     f.mouse ? arrow(ctx, f, X, Y) : hand(ctx, f, X, Y, u, dpr, w, h, t);
@@ -152,7 +160,7 @@ function planet(ctx, f, X, Y, u, t) {
         ctx.restore();
     }
     if (f.burst > 0 && f.burst < 1) for (const late of [0, .16]) { const b = clamp((f.burst - late) / (1 - late)); ctx.globalAlpha = (1 - b) * (late ? .5 : 1); ctx.strokeStyle = STAR; ctx.lineWidth = .6 + 2.4 * (1 - b); ctx.beginPath(); ctx.arc(x, y, u * 1.2 * b, 0, TURN); ctx.stroke(); ctx.globalAlpha = 1; }
-    rings(ctx, x, y, r, f, t, true); ball(ctx, x, y, r, f, (f.spin || 0) + t * .2); rings(ctx, x, y, r, f, t, false);
+    rings(ctx, x, y, r, f, t, true); ball(ctx, x, y, r, f, (f.spin || 0) * over + t * .2); rings(ctx, x, y, r, f, t, false);
     if (f.dust > .01) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = f.dust * .75; ctx.fillStyle = '#b5704a'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); ctx.restore(); }   // the dust you land through
 }
 
@@ -173,7 +181,7 @@ function limb(path, line, from, to) {
 function shape(P, s, grow, only = null) {   // the whole hand, or one finger; `grow` makes it a little bigger all round
     const path = new Path2D();
     if (only === null) {
-        const palm = [17, 13, 9, 5, 1, 0].map(i => P[i]), facing = (a, b) => Math.atan2(a[0] - b[0], b[1] - a[1]);
+        const palm = (P[17][0] < P[1][0] ? [17, 13, 9, 5, 1, 0] : [0, 1, 5, 9, 13, 17]).map(i => P[i]), facing = (a, b) => Math.atan2(a[0] - b[0], b[1] - a[1]);
         palm.forEach((p, i) => { const a = palm.at(i - 1), b = palm[(i + 1) % 6], from = facing(a, p), to = facing(p, b), x = p[0] + Math.cos(from) * (s * .15 + grow), y = p[1] + Math.sin(from) * (s * .15 + grow); i ? path.lineTo(x, y) : path.moveTo(x, y); path.arc(...p, s * .15 + grow, from, to); }); path.closePath();
         limb(path, [[P[0][0] + s * .02, P[0][1] - s * .1], [P[0][0] + s * .05, P[0][1] + s * .95]], s * .25 + grow, s * .29 + grow);
     }
@@ -183,7 +191,7 @@ function shape(P, s, grow, only = null) {   // the whole hand, or one finger; `g
 const BONES = [[0, 1, 2, 3, 4], [0, 5, 6, 7, 8], [5, 9, 10, 11, 12], [9, 13, 14, 15, 16], [0, 17, 18, 19, 20], [13, 17]];
 function hand(ctx, f, X, Y, u, dpr, w, h, t) {
     if (!night) drawNight();
-    const s = u * .42 * (f.s || 1), P = joints(f).map(([x, y]) => [X(f.x) + (x - TIP[0]) * s, Y(f.y) - (y - TIP[1]) * s]);
+    const s = u * .42 * (f.s || 1), all = joints(f), tip = between(f.mid ? REST : all), P = all.map(([x, y]) => [X(f.x) + (x - tip[0]) * s * over, Y(f.y) - (y - tip[1]) * s]);
     for (const c of [inside, rim]) if (c.width !== ctx.canvas.width || c.height !== ctx.canvas.height) { c.width = ctx.canvas.width; c.height = ctx.canvas.height; }
     const o = inside.getContext('2d'), e = rim.getContext('2d'), px = X(f.px || 0), py = Y(f.py || 0), body = shape(P, s, 0), aimed = f.ring || 0;
     for (const c of [o, e]) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); c.setTransform(dpr, 0, 0, dpr, 0, 0); }
@@ -195,7 +203,7 @@ function hand(ctx, f, X, Y, u, dpr, w, h, t) {
     if (aimed > .01) { const r = u * .17 * 2.1, g = o.createRadialGradient(px, py, r * .45, px, py, r); g.addColorStop(0, `rgba(0, 0, 0, ${aimed * .96})`); g.addColorStop(1, 'rgba(0, 0, 0, 0)'); o.globalCompositeOperation = 'destination-out'; o.fillStyle = g; o.beginPath(); o.arc(px, py, r, 0, TURN); o.fill(); o.globalCompositeOperation = 'source-over'; }   // and turns clear round what you point at
 
     // The rim, brighter on the side the light comes from, and the edges of the fingers that fold over the palm
-    const light = e.createLinearGradient(P[20][0] - s * .3, P[12][1], P[4][0] + s * .3, P[0][1] + s * .4); light.addColorStop(0, '#ffffff'); light.addColorStop(.55, STAR); light.addColorStop(1, 'rgba(245, 239, 230, .5)'); e.fillStyle = light;
+    const light = e.createLinearGradient(Math.min(P[20][0], P[4][0]) - s * .3, P[12][1], Math.max(P[20][0], P[4][0]) + s * .3, P[0][1] + s * .4); light.addColorStop(0, '#ffffff'); light.addColorStop(.55, STAR); light.addColorStop(1, 'rgba(245, 239, 230, .5)'); e.fillStyle = light;
     for (const [grow, a] of [[4, .06], [2, .16], [.85, 1]]) { e.globalAlpha = a; e.fill(shape(P, s, grow)); }
     e.globalAlpha = 1; e.globalCompositeOperation = 'destination-out'; e.fill(body); e.globalCompositeOperation = 'source-over';
     for (const [n, q] of f.mid ? [[0, f.mid], [2, f.mid]] : [[1, f.pinch], [0, f.pinch]]) if (q > .05) {
@@ -215,6 +223,10 @@ function hand(ctx, f, X, Y, u, dpr, w, h, t) {
     const close = f.pinch || f.mid || 0, [a, b] = f.mid ? [4, 12] : [4, 8], mx = (P[a][0] + P[b][0]) / 2, my = (P[a][1] + P[b][1]) / 2;
     const thread = i => { const x = mix(P[i][0], mx, close), y = mix(P[i][1], my, close), away = Math.hypot(px - x, py - y), edge = 1 - u * .24 / away; return [x, y, (x + px) / 2, (y + py) / 2 + away * .1, mix(x, px, edge), mix(y, py, edge)]; };
     if (f.tether > .02) for (const i of [4, 8, 12, 16, 20]) { const [x0, y0, x1, y1, x2, y2] = thread(i); ctx.globalAlpha = f.tether * .5; ctx.strokeStyle = STAR; ctx.lineWidth = .8; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo(x1, y1, x2, y2); ctx.stroke(); const q = (t * .9 + i * .13) % 1; ctx.globalAlpha = f.tether * Math.sin(q * Math.PI); ctx.fillStyle = EMBER; ctx.beginPath(); ctx.arc((1 - q) ** 2 * x0 + 2 * q * (1 - q) * x1 + q * q * x2, (1 - q) ** 2 * y0 + 2 * q * (1 - q) * y1 + q * q * y2, 1.2, 0, TURN); ctx.fill(); ctx.globalAlpha = 1; }
+    if (!f.mid && close < .98) {   // the star in its ring that you point with. The ring closes with your fingers
+        ctx.save(); ctx.translate(X(f.x), Y(f.y)); ctx.globalAlpha = 1 - close ** 3; ctx.strokeStyle = STAR; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(0, 0, mix(7.5, 3, close), 0, TURN); ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); for (let i = 0; i < 8; i++) { const r = i & 1 ? .9 : 4.4; ctx.lineTo(Math.sin(i * Math.PI / 4) * r, -Math.cos(i * Math.PI / 4) * r); } ctx.fill(); ctx.restore();
+    }
     if (f.shot > 0 && f.shot < 1) star(ctx, mix(mx, px, f.shot), mix(my, py, f.shot), s * .3, 1);
     else if (!(f.shot >= 1)) star(ctx, mx, my, s * .42, close ** 2 * (1 - (f.hot || 0) * .8));
 }
