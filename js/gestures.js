@@ -31,6 +31,8 @@ const PINCH_OPEN = 0.72;               // gap at which the cursor starts closing
 const SETTLE_MS = 180;                 // closing your fingers changes how big your hand looks, so zoom starts measuring after this
 const RELEASE_MS = 60, CRUSH_RELEASE_MS = 180;   // how long your fingers must be open to end a hold; higher = fewer accidental drops. The second is for squeezing the Sun, a long hold that one bad camera frame shouldn't spoil
 const WENT = 0.25;                     // a hold in which your palm went further than this before your fingers opened, in palm lengths, moved the view and chose nothing
+const STIR = [0.045, 0.11], RESTLESS = [0.135, 0.28], STIR_S = 0.05;   // how far your fingertips go by themselves from one picture to the next, in palm lengths. Below the first they only tremble. Above the second they are closing or opening, and then the pointer waits for them. Above the third it isn't clear yet whether you push or turn, and above the last nothing zooms. And how long that goes on after them, in seconds, for the rest of the hand is found a little late
+const ON_ITS_WAY = [1, 2.5], HURRY = [1.9, 3.3], FURTHER = [0.7, 1.4], HOME = 6;   // but it never waits when your hand was going somewhere already, or goes faster than fingers can ever move a palm, both in palm lengths a second, or goes further than the fingertips do, as a multiple of their way. And how quickly it comes back to your hand when opening your fingers didn't undo all that closing them did, per second
 const ZOOM_GAIN = 2.7;                 // how much a push or pull zooms
 const ZOOM_START = 0.06, TURN_START = 0.16, ZOOM_SWITCH = 0.14, TURN_SWITCH = 0.3, ZOOM_LEAN = 4, LATELY = 1;   // while holding: how far you push, or move sideways (in hand-lengths), before it decides which you mean; how big a push changes its mind, and how far sideways without one does; how much sideways a push may be; and how quickly it forgets what you did before, per second
 const SQUEEZE = { start: 0.15, lately: 2, until: 0.5 };   // the same while you squeeze the Sun: how much bigger the push must be by the end of it, how quickly it forgets, and how far you have squeezed when pushing stops counting
@@ -67,11 +69,22 @@ function lose() {
     if (state.hand.tracked && seenAt - foundAt > ARRIVE_MS) goneAt = seenAt;   // what was there for a moment wasn't your hand
     holding = fresh = false; held = null; flick = null; high = Infinity; intent = null; pointer.zooming = false; path = []; tapAt = null; tapped = false; state.hand.tracked = false; unseen = true; showHold(0);
     for (const f of [place, arrow, large, shape]) f.reset(); for (const m of madeUp) m.set(0); owing = [0, 0]; made = [0, 0];
-    wide = sized = busy = going = 0; last = fingers = null; hidePointer(); pointer.strength = 0;
+    wide = sized = stirred = going = 0; slip = [0, 0]; last = middleWas = null; hidePointer(); pointer.strength = 0;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 }
 
 // ─── Once a picture ──────────────────────────────────────────────────────────
+// Closing your hand moves what looks like the middle of your palm, by up to a fifth of its length, and opening it moves that back. But your hand is still where it was, so this takes it off again, and choosing something never moves the pointer
+let stirred = 0, going = 0, slip = [0, 0], middleWas = null;   // how much your fingertips stir, how fast your hand goes while they don't, and how far they have moved the middle
+function steady(middle, bent, size, apart, again) {
+    const went = middleWas ? middle.map((m, i) => m - middleWas[i]) : [0, 0], far = Math.hypot(...went) / size, speed = far / Math.max(apart, 4e-3); middleWas = middle;
+    stirred = again ? 0 : Math.max(bent, stirred * Math.exp(-apart / STIR_S));
+    const share = smoothstep(stirred, ...STIR) * (1 - smoothstep(going, ...ON_ITS_WAY)) * (1 - smoothstep(speed, ...HURRY)) * (1 - smoothstep(far, ...FURTHER.map(f => f * stirred)));   // how much of the way it went was only your fingers
+    if (stirred < STIR[1] || going > ON_ITS_WAY[0] || speed > HURRY[1]) going = damp(going, speed, 20, apart);
+    const stays = holding ? 1 : Math.exp((share - 1) * HOME * apart);   // while you hold something nothing moves by itself
+    slip = slip.map((s, i) => (s + went[i] * share) * stays); return middle.map((m, i) => m - slip[i]);
+}
+
 // `l` is the hand in it, if there is one, and `now` is when it was taken
 function see(l, now) {
     const hand = state.hand, aspect = video.videoWidth / video.videoHeight, clock = performance.now();
@@ -83,8 +96,8 @@ function see(l, now) {
     // How long the palm looks. Everything is measured against it, so near and far hands behave the same.
     const size = Math.max(dist(0, 9), dist(5, 17) * 1.35, 1e-4), smooth = wide || size;
     // As you see yourself in a mirror, in heights of the picture from its middle
-    const { middle, arrow: points, smear, sure } = shape.see(l.map(p => [(0.5 - p.x) * aspect, 0.5 - p.y, p.z * aspect]), size);
-    place.see(middle, now, smooth); arrow.see(points, now, smooth); sized = mix(sized || size, size, sure); large.see([sized], now, smooth);
+    const { middle, arrow: points, smear, sure, bent } = shape.see(l.map(p => [(0.5 - p.x) * aspect, 0.5 - p.y, p.z * aspect]), size);
+    place.see(steady(middle, bent, size, apart, wasUnseen), now, smooth); arrow.see(points, now, smooth); sized = mix(sized || size, size, sure); large.see([sized], now, smooth);
     if (wasUnseen) parted = Infinity; if (sure > 0.5 || wasUnseen) clearAt = now;
     const clear = sure > 0.5 || now - clearAt > BELIEVE_MS;   // in a smear your hand still is what it was in the last clear picture, for a while
 
@@ -109,16 +122,16 @@ function see(l, now) {
     // What you chose with a fist you let go as soon as your first finger is up. But if that still touches the thumb, it never was a fist: a pinch on its way can look like one
     const risen = held?.fist && up[0] && gap > TOUCH, closed = fist || (holding ? gap < PINCH_OFF + SMEAR_OFF * smear && !(tapping && (risen || gap > low + PINCH_STEP + SMEAR * smear)) : !toMiddle && gap < (straight ? PINCH_STRAIGHT : PINCH_ON) && gap < high - PINCH_STEP);
     // When a clear picture showed them well apart, a smear in which they look closed again is only your hand on its way
-    if (holding && !closed) { if (openSince === null) { openSince = now; held.end = middle; } held.opened ||= clear && (risen || gap > PINCH_OFF + PINCH_STEP); }
+    if (holding && !closed) { if (openSince === null) { openSince = now; held.end = middle; held.seenOpen = clock; } held.opened ||= clear && (risen || gap > PINCH_OFF + PINCH_STEP); }
     else if (holding && (clear || !held.opened)) { openSince = null; held.opened = false; }
-    if (closed && !holding && !doubt) { holding = true; low = fist ? 9 : gap; intent = { size: sized, x: middle[0] / sized, y: middle[1] / sized, t: now, mode: null }; path = []; flick = null; held = { ax, ay, middle, fist, fresh, opened: false }; openSince = null; fresh = false; backAt = -1e9; press(); }
+    if (closed && !holding && !doubt) { holding = true; low = fist ? 9 : gap; intent = { size: sized, x: middle[0] / sized, y: middle[1] / sized, t: now, mode: null }; path = []; flick = null; held = { ax, ay, middle, fist, fresh, opened: false }; openSince = null; fresh = false; const found = clock - backAt < BACK_MS[1]; backAt = -1e9; press(found); }
     else if (holding && openSince !== null && now - openSince >= (pointer.crush > 0 ? CRUSH_RELEASE_MS : RELEASE_MS)) { holding = false; high = gap; intent = null; pointer.zooming = false; path = []; releasedAt = now;
         // remember which way the hold moved, so the stroke back to where you started doesn't count as a flick
         const mx = (ax - held.ax) * aspect / size, my = (ay - held.ay) / size;
         back = Math.hypot(mx, my) > 0.3 ? { x: Math.sign(mx), y: my > 0.3 ? 1 : 0, until: now + DRAG_RETURN_MS } : null;
         // In a quick turn pinched fingers can look open half way, and closed again at the end of it. Neither part of it is a choice
-        const chose = held.fresh && Math.hypot(...held.end.map((m, i) => m - held.middle[i])) / sized < WENT; held = null;
-        release(false, chose); }
+        const chose = held.fresh && Math.hypot(...held.end.map((m, i) => m - held.middle[i])) / sized < WENT, opened = held.seenOpen; held = null;
+        release(false, chose, opened); }
     if (clear && !closed) fresh = true;
     const settled = now - releasedAt > SETTLE_AFTER_MS;
 
@@ -128,7 +141,7 @@ function see(l, now) {
     if (intent) {
         // Holding the Sun begins to squeeze it, and then only a quick push is one: a hand held out for that long drifts
         const squeezing = pointer.crush > 0 && intent.mode !== 'zoom';
-        if (now - intent.t < SETTLE_MS || !intent.mode && busy > 0.1 || squeezing && pointer.crush > SQUEEZE.until) Object.assign(intent, { size: sized, x, y });
+        if (now - intent.t < SETTLE_MS || !intent.mode && stirred > RESTLESS[0] || squeezing && pointer.crush > SQUEEZE.until) Object.assign(intent, { size: sized, x, y });
         const grown = [smooth, sized].map(s => Math.log(s / intent.size)), push = grown[0] * grown[1] > 0 ? Math.min(...grown.map(Math.abs)) : 0, across = Math.hypot(x - intent.x, y - intent.y), { mode } = intent;
         if (push > (mode === 'turn' ? ZOOM_SWITCH : squeezing ? ZOOM_START + pointer.crush * SQUEEZE.start : ZOOM_START) && push * ZOOM_LEAN > across) { if (!mode) owed = grown[0]; intent.mode = 'zoom'; }
         else if (!squeezing && across > (mode ? Math.max(TURN_SWITCH, push * ZOOM_LEAN) : TURN_START)) intent.mode = 'turn';
@@ -178,7 +191,7 @@ function see(l, now) {
 // Reach past the edge of the screen and it comes along, as a mouse does on its mat, so the way back always starts at once
 const part = { x: 0, y: 0, high: 0 }; let last = null;
 function onScreen(x, y, size, nearer, now, dt) {
-    const [lastX, lastY] = last ?? [x, y], k = 1 - busy; part.x += (x - lastX) * busy; part.y += (y - lastY) * busy; last = [x, y];
+    const [lastX, lastY] = last ?? [x, y]; last = [x, y];
     const screen = innerWidth / innerHeight, most = video.videoWidth / video.videoHeight * REACH_WIDE, across = high => Math.min(high * screen, most) / 2;
     const want = clamp(REACH * size, REACH_MIN, Math.max(REACH_NEAR, 0.94 - 1.93 * size));   // close to the camera there is less room to move before your fingertips or wrist leave the picture
     if (!part.high || now - foundAt < ARRIVE_MS && foundAt - goneAt > AWAY_MS) {
@@ -190,7 +203,7 @@ function onScreen(x, y, size, nearer, now, dt) {
         part.x = x - clamp(u, -1, 1) * across(part.high); part.y = y - clamp(v, -1, 1) * part.high / 2;   // so the pointer stays where it is while the part grows
     }
     // Where it points, and how far it moved, which goes on past the edge. A hand that comes nearer goes outwards in the picture by as much as it grows, and that isn't moving
-    const wide = across(part.high), moved = n => [(x - lastX * n) / wide * k, (y - lastY * n) / part.high * 2 * k], all = moved(1), own = moved(nearer);
+    const wide = across(part.high), moved = n => [(x - lastX * n) / wide, (y - lastY * n) / part.high * 2], all = moved(1), own = moved(nearer);
     return [clamp((x - part.x) / wide, -1, 1), clamp((y - part.y) / part.high * 2, -1, 1), ...Math.hypot(...own) < Math.hypot(...all) ? own : all];
 }
 
@@ -202,24 +215,14 @@ function makeUp(moved, now, dt) {
     pointer.owed = owing.map((o, i) => o - made[i]); return out;   // let go before it has made up for all of it, and the view glides the rest of the way
 }
 
-// Closing your hand moves what looks like the middle of your palm, and so does opening it: by a tenth of the screen for a fist. The pointer waits for as long as your fingers are that busy, unless your hand was on its way somewhere
-const TIPS = [4, 8, 12, 16, 20], BUSY = [3, 6], ON_ITS_WAY = [1, 2.5];   // how fast the fingertips go, and how fast the hand went before that, in palm lengths a second
-let busy = 0, going = 0, fingers = null;
-function watchFingers(joints, x, y, size, dt) {
-    const speed = fingers ? TIPS.reduce((s, i, n) => s + Math.hypot(joints[i][0] - fingers[n][0], joints[i][1] - fingers[n][1]), 0) / TIPS.length / dt : 0;
-    if (busy < 0.05 && last) going = damp(going, Math.hypot(x - last[0], y - last[1]) / size / dt, 8, dt);
-    const want = smoothstep(speed, ...BUSY) * (1 - smoothstep(going, ...ON_ITS_WAY)); busy = damp(busy, want, want > busy ? 60 : 14, dt); fingers = TIPS.map(i => [...joints[i]]);
-}
-
 // The hand is drawn so that the pointer lies between your thumb and first finger, where a pinch closes. If you point with one finger it lies at its tip, and a fist closes round it
 const round = spring(0), single = spring(0), CHANGE_S = 0.25, INSIDE = [0.2, 0];   // how much it is a fist and how much a single finger, how quickly that changes, and where the middle of a fist is, seen from the palm
 export function followHand(now, dt) {
     const hand = state.hand; if (!hand.tracked) return;
     if (performance.now() - pictures.last > UNPLUGGED_MS) return lose();
     const [mx, my] = place.at(now), [ax, ay] = arrow.at(now), [size] = large.at(now), joints = shape.at(dt);
-    watchFingers(joints, mx, my, size, Math.max(dt, 1e-3));
     const [x, y, ...moved] = onScreen(mx, my, size, wide && intent && !intent.mode ? size / wide : 1, now, dt); pointTo(x, y, 'hand', makeUp(moved, now, dt), moved);   // nearer: until it is sure that you are turning the view
-    if (wide && pointer.zooming && pointer.pressed) { const late = owed * (1 - Math.exp(-CATCH_UP * dt)); owed -= late; zoomBy((wide / size) ** (ZOOM_GAIN * (1 - busy)) * Math.exp(-ZOOM_GAIN * late)); }
+    if (wide && pointer.zooming && pointer.pressed) { const late = owed * (1 - Math.exp(-CATCH_UP * dt)); owed -= late; zoomBy((wide / size) ** (ZOOM_GAIN * (1 - smoothstep(stirred, ...RESTLESS))) * Math.exp(-ZOOM_GAIN * late)); }
     if (!wide) { round.set(0); single.set(0); } wide = size;
 
     const [thumb, knuckle, first] = [4, 7, 8].map(i => joints[i]), fist = round.to(pose === 'fist' || pointer.crush > 0 || holdingSun() > 0 ? 1 : 0, CHANGE_S, dt), one = single.to(pose === 'pointing' ? 1 : 0, CHANGE_S, dt);

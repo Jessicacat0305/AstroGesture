@@ -29,6 +29,7 @@ const TAP_SLOP = { mouse: 0.014, hand: 0.06 };   // how far you may drift before
 const PLANET_PX = { mouse: 22, hand: 46 };       // how close to its edge counts as pointing at a planet
 const PLANET_REACH = { alone: 0.4, starry: 0.25 };   // with your hand, in the whole-system view: the nearest planet within this much of the screen's height is yours, so you only have to point roughly. Less of it once the constellations are out: they need room too
 const PLANET_SLOP = 0.16, GRAB_MS = 300, GRAB_SLOP = 0.26;   // a hand choosing a planet may drift this far; in the first moments, while the fingers are still closing, further
+const MAKE_UP = 4;                               // how soon the view makes up for what it held back until it was sure, for every half screen your hand goes on
 const CHOICE_MS = 700;                           // how long closing fingers keep their planet before it counts as a resting, half-closed hand
 const MAGNET_PX = 30, DOCK_PX = 55;              // buttons pull the hand cursor in from this far; the row of worlds from further
 const PINCH_MEMORY_MS = 160, CLOSING_MEMORY_MS = 450;   // closing your fingers nudges the cursor, so a pinch counts for what you were just pointing at, and for longer if you'd already started closing
@@ -80,9 +81,9 @@ export function pointTo(x, y, source, moved = null, really = moved) {
     drag.travel = Math.max(drag.travel, Math.hypot(x - drag.x0, y - drag.y0));
     // A hand that caught a button (the dock pulls it in from far) and then moves well away meant to look around, not to press it
     if (source === 'hand' && !pointer.dragging && drag.over?.type === 'ui' && drag.travel > (now - drag.t0 < GRAB_MS ? GRAB_SLOP : PLANET_SLOP)) { drag.over.el.classList.remove('is-pressed'); drag.over = null; }
-    let give = 0, calm = 1;
+    let give = 0, calm = 1, more = [0, 0];
     if (!pointer.dragging && drag.over?.type !== 'ui' && state.allow.turn) {
-        give = drag.travel / slop(source, now); if (give > 1) pointer.dragging = true;
+        give = drag.travel / slop(source, now); if (give > 1) { pointer.dragging = true; drag.began = now; }
         if (source === 'mouse' || drag.over?.index === SUN_INDEX) give = 0;
     }
     drag.x = x; drag.y = y; drag.t = now;
@@ -95,30 +96,37 @@ export function pointTo(x, y, source, moved = null, really = moved) {
         const opening = smoothstep(drag.firm - pointer.strength, 0.04, 0.2) * (1 - smoothstep(Math.hypot(...lately(drag.trail, ...BEFORE)), 0.25, 0.7)), want = pointer.dragging ? 1 - opening : Math.min(give, 1) ** 2;
         drag.give = damp(drag.give, want, want < drag.give ? 40 : 14, dt);
         calm = smoothstep(Math.hypot(...lately(drag.trail, 0, BEFORE[0], true)), 0.008, 0.04);   // no hand is ever quite still, but the view is
+        // What it held back until it was sure, it makes up for as your hand goes on
+        if (drag.due && !pointer.zooming) {
+            if (want >= drag.give || !pointer.dragging) drag.due = [dx, dy].map((d, i) => drag.due[i] + d * (1 - drag.give));
+            if (pointer.dragging) { more = drag.due.map(d => d * (1 - Math.exp(-MAKE_UP * Math.hypot(dx, dy)))); drag.due = drag.due.map((d, i) => d - more[i]); }
+        }
     }
     if (pointer.zooming) { drag.vx = drag.vy = 0; drag.trail = []; return; }   // pushing or pulling: hold the view still
-    if (pointer.dragging || give) turn(dx * drag.give * calm, dy * drag.give * calm);
+    if (pointer.dragging || give) turn(dx * drag.give * calm + more[0], dy * drag.give * calm + more[1]);
     if (!pointer.dragging) return;
     const k = Math.min(1, dt * 18);   // a short memory of speed, for the throw
     drag.vx += (dx / dt - drag.vx) * k; drag.vy += (dy / dt - drag.vy) * k;
     emit('drag', Math.hypot(dx, dy));
 }
 
-export function press() {
+// found = your hand had only just come back into sight. How far it goes now isn't all your doing, because the pointer has to catch up with it
+export function press(found = false) {
     if (drag || !state.started && pointer.source === 'mouse') return;
     wake(); spin.x = spin.y = 0; state.follow = TIGHT[pointer.source];   // catching a moving view stops it
     const remembered = surfaceMode() && recent?.type === 'planet' ? null : recent;
     const over = pointer.over ?? (pointer.source === 'hand' && performance.now() - recentAt < (closing ? CLOSING_MEMORY_MS : PINCH_MEMORY_MS) && !remembered?.el?.disabled ? remembered : null);
     pointer.pressed = true;
-    drag = { x: pointer.x, y: pointer.y, x0: pointer.x, y0: pointer.y, t: performance.now(), t0: performance.now(), vx: 0, vy: 0, travel: 0, give: 0, firm: pointer.strength, trail: [], zoomed: 0, over };
+    drag = { x: pointer.x, y: pointer.y, x0: pointer.x, y0: pointer.y, t: performance.now(), t0: performance.now(), vx: 0, vy: 0, travel: 0, give: 0, firm: pointer.strength, trail: [], due: found ? null : [0, 0], zoomed: 0, over };
     over?.el?.classList.add('is-pressed'); emit('press', over);
 }
 
-// chose = whether this could be choosing something. A hand can go far while the pointer, which is smoothed, has hardly begun to move
-export function release(cancelled = false, chose = !cancelled) {
+// chose = whether this could be choosing something. A hand can go far while the pointer, which is smoothed, has hardly begun to move. opened = when your fingers were first seen open: what your hand did after that isn't moving the view
+export function release(cancelled = false, chose = !cancelled, opened = Infinity) {
     if (!drag) return;
     const d = drag, held = performance.now() - d.t0, still = performance.now() - d.t > 90;
     drag = null; pointer.pressed = false; d.over?.el?.classList.remove('is-pressed'); wake(); let answered = cancelled;   // what you choose, and what you give back, has a sound of its own (js/answers.js)
+    if (chose && d.began > opened) pointer.dragging = false;
     if (pointer.dragging) {
         pointer.dragging = false;
         if (!cancelled && !still && !state.figure) { const [x, y] = surfaceMode() ? [0, 0] : thrown(d), [ox, oy] = pointer.source === 'hand' ? pointer.owed : [0, 0]; spin.x = clamp(x + ox * SPIN_FRICTION, -THROW, THROW); spin.y = clamp(clamp(y, -THROW, THROW) * 0.6 + oy * SPIN_FRICTION, -THROW, THROW); }   // let go while moving and it keeps turning. Your head doesn't, when you stand somewhere, and a constellation goes back by itself
