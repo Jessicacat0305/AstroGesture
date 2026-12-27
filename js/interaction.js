@@ -114,7 +114,8 @@ export function press() {
     over?.el?.classList.add('is-pressed'); emit('press', over);
 }
 
-export function release(cancelled = false) {
+// chose = whether this could be choosing something. A hand can go far while the pointer, which is smoothed, has hardly begun to move
+export function release(cancelled = false, chose = !cancelled) {
     if (!drag) return;
     const d = drag, held = performance.now() - d.t0, still = performance.now() - d.t > 90;
     drag = null; pointer.pressed = false; d.over?.el?.classList.remove('is-pressed'); wake(); let answered = cancelled;   // what you choose, and what you give back, has a sound of its own (js/answers.js)
@@ -125,13 +126,13 @@ export function release(cancelled = false) {
         answered = true;
     } else if (state.figure?.held) {   // you had it in your hand, and it flies back out
         answered = true;
-    } else if (!cancelled && held < TAP_MS[pointer.source] && d.zoomed < 0.15 && d.over) {
+    } else if (chose && held < TAP_MS[pointer.source] && d.zoomed < 0.15 && d.over) {
         answered = true;
         if (d.over.type === 'ui') d.over.el.click();
         else if (d.over.type === 'figure') atlas.tap(d.over.id);
         else if (isVisited(d.over.index) && beginDive()) spin.x = spin.y = 0;
         else selectPlanet(d.over.index);
-    } else if (!cancelled && d.zoomed < 0.15) emit('miss');
+    } else if (chose && d.zoomed < 0.15) emit('miss');
     if (!answered) emit('let go');
 }
 

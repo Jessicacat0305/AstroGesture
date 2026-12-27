@@ -24,11 +24,13 @@ const ARRIVE_MS = 450, ARRIVE_X = 0.75, ARRIVE_Y = 0.6;   // while your hand com
 const AWAY_MS = 1500;                  // gone for longer than this, and the next hand starts in the middle again
 const PINCH_ON = 0.36, PINCH_OFF = 0.5;    // thumb-to-index gap in hand-lengths. The gap between the two stops flicker
 const PINCH_STRAIGHT = 0.24;           // how close the thumb must be to count when the first finger is straight
+const TOUCH = 0.2;                     // closer than this and the two are touching, whatever the hand looks like
 const PINCH_STEP = 0.1, QUICK_MS = 600, LOOSEN = 1.2;   // how far your fingers must part to end a tap, and close again to start another, if you only open them a little. Pinch nothing for longer than this and you are moving the view, so then they must part for good. And how quickly a hold may loosen without ending, per second
 const SMEAR = 2.5, SMEAR_OFF = 1;      // the smear a quick hand leaves in a picture (js/follow.js) makes pinched fingers look a little open. For every palm length of it they must part this much further to end a tap, and this much further to end any hold
 const PINCH_OPEN = 0.72;               // gap at which the cursor starts closing to show a pinch coming
 const SETTLE_MS = 180;                 // closing your fingers changes how big your hand looks, so zoom starts measuring after this
 const RELEASE_MS = 60, CRUSH_RELEASE_MS = 180;   // how long your fingers must be open to end a hold; higher = fewer accidental drops. The second is for squeezing the Sun, a long hold that one bad camera frame shouldn't spoil
+const WENT = 0.25;                     // a hold in which your palm went further than this before your fingers opened, in palm lengths, moved the view and chose nothing
 const ZOOM_GAIN = 2.7;                 // how much a push or pull zooms
 const ZOOM_START = 0.06, TURN_START = 0.16, ZOOM_SWITCH = 0.14, TURN_SWITCH = 0.3, ZOOM_LEAN = 4, LATELY = 1;   // while holding: how far you push, or move sideways (in hand-lengths), before it decides which you mean; how big a push changes its mind, and how far sideways without one does; how much sideways a push may be; and how quickly it forgets what you did before, per second
 const SQUEEZE = { start: 0.15, lately: 2, until: 0.5 };   // the same while you squeeze the Sun: how much bigger the push must be by the end of it, how quickly it forgets, and how far you have squeezed when pushing stops counting
@@ -60,10 +62,10 @@ export function stopHand() { closeCamera(); lose(); setCamera('off'); }
 // Where the middle of your palm is, which way it points and how big it looks: each followed by itself, so that a moving hand doesn't zoom and a still one doesn't turn
 const place = follower(), arrow = follower(), large = follower(), shape = shaper();
 let seenAt = 0, takenAt = 0, clearAt = 0, foundAt = 0, goneAt = -1e9, unseen = true, wide = 0, sized = 0, pose = null, parted = Infinity, usual = 1;   // parted: how far thumb and first finger were apart in the last picture, if that could be seen. usual: how far they are while you point
-let flick = null, uiAt = 0, releasedAt = -1e9, held = null, back = null, holding = false, low = 0, high = Infinity, openSince = null, intent = null, owed = 0, tapAt = null, tapped = false, lastSwipe = -1e9, lastDir = 0, path = [];
+let flick = null, uiAt = 0, releasedAt = -1e9, held = null, back = null, holding = false, fresh = false, low = 0, high = Infinity, openSince = null, intent = null, owed = 0, tapAt = null, tapped = false, lastSwipe = -1e9, lastDir = 0, path = [];   // fresh: your fingers have been seen open since the last hold
 function lose() {
     if (state.hand.tracked && seenAt - foundAt > ARRIVE_MS) goneAt = seenAt;   // what was there for a moment wasn't your hand
-    holding = false; held = null; flick = null; high = Infinity; intent = null; pointer.zooming = false; path = []; tapAt = null; tapped = false; state.hand.tracked = false; unseen = true; showHold(0);
+    holding = fresh = false; held = null; flick = null; high = Infinity; intent = null; pointer.zooming = false; path = []; tapAt = null; tapped = false; state.hand.tracked = false; unseen = true; showHold(0);
     for (const f of [place, arrow, large, shape]) f.reset(); for (const m of madeUp) m.set(0); owing = [0, 0]; made = [0, 0];
     wide = sized = busy = going = 0; last = fingers = null; hidePointer(); pointer.strength = 0;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -104,14 +106,20 @@ function see(l, now) {
     const ax = (l[5].x + l[9].x) / 2 + (l[9].x - l[0].x) * 0.5, ay = (l[5].y + l[9].y) / 2 + (l[9].y - l[0].y) * 0.5;   // just past the knuckles, where a flick shows most
     if (holding) low = Math.min(gap, damp(low, gap, LOOSEN, apart)); else high = Math.max(high, gap);
     const tapping = holding && !pointer.dragging && !pointer.zooming && !pointer.crush && (choosing() || now - intent.t < QUICK_MS);   // once you're moving the view or squeezing the Sun, only clearly open fingers let go
-    const closed = fist || (holding ? gap < PINCH_OFF + SMEAR_OFF * smear && !(tapping && gap > low + PINCH_STEP + SMEAR * smear) : !toMiddle && gap < (straight ? PINCH_STRAIGHT : PINCH_ON) && gap < high - PINCH_STEP);
-    openSince = closed ? null : openSince ?? now;
-    if (closed && !holding && !doubt) { holding = true; low = fist ? 9 : gap; intent = { size: sized, x: middle[0] / sized, y: middle[1] / sized, t: now, mode: null }; path = []; flick = null; held = { ax, ay }; backAt = -1e9; press(); }
+    // What you chose with a fist you let go as soon as your first finger is up. But if that still touches the thumb, it never was a fist: a pinch on its way can look like one
+    const risen = held?.fist && up[0] && gap > TOUCH, closed = fist || (holding ? gap < PINCH_OFF + SMEAR_OFF * smear && !(tapping && (risen || gap > low + PINCH_STEP + SMEAR * smear)) : !toMiddle && gap < (straight ? PINCH_STRAIGHT : PINCH_ON) && gap < high - PINCH_STEP);
+    // When a clear picture showed them well apart, a smear in which they look closed again is only your hand on its way
+    if (holding && !closed) { if (openSince === null) { openSince = now; held.end = middle; } held.opened ||= clear && (risen || gap > PINCH_OFF + PINCH_STEP); }
+    else if (holding && (clear || !held.opened)) { openSince = null; held.opened = false; }
+    if (closed && !holding && !doubt) { holding = true; low = fist ? 9 : gap; intent = { size: sized, x: middle[0] / sized, y: middle[1] / sized, t: now, mode: null }; path = []; flick = null; held = { ax, ay, middle, fist, fresh, opened: false }; openSince = null; fresh = false; backAt = -1e9; press(); }
     else if (holding && openSince !== null && now - openSince >= (pointer.crush > 0 ? CRUSH_RELEASE_MS : RELEASE_MS)) { holding = false; high = gap; intent = null; pointer.zooming = false; path = []; releasedAt = now;
         // remember which way the hold moved, so the stroke back to where you started doesn't count as a flick
-        const mx = held ? (ax - held.ax) * aspect / size : 0, my = held ? (ay - held.ay) / size : 0;
-        back = Math.hypot(mx, my) > 0.3 ? { x: Math.sign(mx), y: my > 0.3 ? 1 : 0, until: now + DRAG_RETURN_MS } : null; held = null;
-        release(); }
+        const mx = (ax - held.ax) * aspect / size, my = (ay - held.ay) / size;
+        back = Math.hypot(mx, my) > 0.3 ? { x: Math.sign(mx), y: my > 0.3 ? 1 : 0, until: now + DRAG_RETURN_MS } : null;
+        // In a quick turn pinched fingers can look open half way, and closed again at the end of it. Neither part of it is a choice
+        const chose = held.fresh && Math.hypot(...held.end.map((m, i) => m - held.middle[i])) / sized < WENT; held = null;
+        release(false, chose); }
+    if (clear && !closed) fresh = true;
     const settled = now - releasedAt > SETTLE_AFTER_MS;
 
     // While holding, decide early whether you mean to turn or to zoom, and stick with it until you clearly do the other,

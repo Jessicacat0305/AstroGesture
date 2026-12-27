@@ -66,7 +66,7 @@ Visit one, and it builds itself a body out of stardust and comes to life:
 *   **Asteroid Belt**: 9,000 rocks and 15,000 grains of dust between Mars and Jupiter, with the lanes Jupiter keeps empty.
 *   **Comet Flyby**: A bright comet streaks along an inclined orbit, trailing a long fading tail.
 *   **Real Facts**: Distance, sunlight travel time, size beside Earth, day, year and temperature. Numbers roll as you move between planets.
-*   **Fewer Accidental Gestures**: A flick only counts once your hand comes back, so quickly pointing somewhere never switches planets. Drifting back from the camera while you look around never leaves the planet, and just after you let go, your hand can't set off a flick or a back tap. In a dark room a quick hand is only a smear in the picture, where pinched fingers look open and open ones look folded. So what you were doing goes on for a moment, until a clear picture says otherwise.
+*   **Fewer Accidental Gestures**: A flick only counts once your hand comes back, so quickly pointing somewhere never switches planets. Drifting back from the camera while you look around never leaves the planet, and just after you let go, your hand can't set off a flick or a back tap. A pinch that sets off at once turns the view, and never chooses what it started on. In a dark room a quick hand is only a smear in the picture, where pinched fingers look open and open ones look folded. So what you were doing goes on for a moment, until a clear picture says otherwise.
 *   **Camera Off Any Time**: Press `C` or the camera button to stop the webcam completely and carry on with the mouse.
 
 ---
