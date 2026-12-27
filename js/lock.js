@@ -228,8 +228,8 @@ export function updateLock(dt, time, free) {
     shared.halfway.value.set(innerWidth / 2, innerHeight / 2); shared.soft.value = .5 / Math.min(renderer.getPixelRatio(), 1.6);
     lens = innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     away = damp(away, pointer.crush > 0 ? 0 : 1, pointer.crush > 0 ? 30 : 6, dt);
-    const pointed = pointer.over?.type === 'planet' ? pointer.over.index : -1, here = state.isSelectionMode && pointed === state.currentIdx, over = here || isFlying() ? -1 : pointed;
-    aimedAt = pointed; before = state.isSelectionMode ? state.currentIdx : -1;
+    const pointed = pointer.over?.type === 'planet' ? pointer.over.index : -1, here = !!state.targetPlanet && pointed === state.currentIdx, over = here || isFlying() ? -1 : pointed;
+    aimedAt = pointed; before = state.targetPlanet ? state.currentIdx : -1;
     if (over >= 0) openRound(over);
     for (const a of sets) if (a.world >= 0) drawRings(a, dt, a.world === over, away);
     drawThreads(dt, over, away); drawChoice(dt); drawLanding(dt, here, away);

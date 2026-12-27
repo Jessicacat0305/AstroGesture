@@ -100,7 +100,7 @@ export function updateFlight(dt, time, free) {
     if (reducedMotion) return;
     dust.visible = free; stars.visible = bloom.visible = free && (flight.rush > .004 || flight.t > 0 && flight.t < 1);
     if (!free) { look.show.value = 0; last.fresh = false; return; }
-    const { to, t, rush } = flight, eye = look.eye.value.copy(camera.position), px = camera.projectionMatrix.elements;
+    const { to, t, rush, figure } = flight, eye = look.eye.value.copy(camera.position), px = camera.projectionMatrix.elements;
     const moved = eye.distanceTo(last.eye); if (!last.fresh || moved > CUT || !dt) { last.view.copy(camera.matrixWorldInverse); last.eye.copy(eye); last.wide = px[0]; last.tall = px[5]; last.fresh = true; }
     look.before.value.multiplyMatrices(last.view, camera.matrixWorld); look.grown.value.set(last.wide / px[0], last.tall / px[5]);
     look.since.value = dt ? SHUTTER / dt * mix(.25, 1, smoothstep(rush, 0, .3)) : 0;   // still, they are points and not dashes
@@ -110,16 +110,16 @@ export function updateFlight(dt, time, free) {
 
     look.pixel.value.set(2 / innerWidth, 2 / innerHeight); look.rush.value = rush;
     look.show.value = damp(look.show.value, state.started && t > 0 ? 1 - clamp(shared.crush.value * 2) : 0, 1.5, dt);
-    look.reading.value = damp(look.reading.value, to ? 1 : 0, 5, dt);
+    look.reading.value = damp(look.reading.value, to || figure ? 1 : 0, 5, dt);
     dust.geometry.instanceCount = Math.ceil(EACH * REACH.length * (rush > .015 ? 1 : RESTING));   // at rest only the first few are drawn at all
 
-    const glow = to?.mesh.userData.glow; if (glow) colour.set(glow); else colour.copy(to && !to.star ? GREY : GOLD);
+    const glow = to?.mesh.userData.glow; if (glow) colour.set(glow); else colour.copy(figure || to && !to.star ? GREY : GOLD);
     const c = colour, grey = (c.r + c.g + c.b) / 3; c.setRGB(deepen(c.r, grey), deepen(c.g, grey), deepen(c.b, grey)); look.tint.value.lerp(c, 1 - Math.exp(-9 * dt));
     // Change your mind on the way, and the light goes out behind the first world before it comes up behind the next
     const { power, body } = bloom.material.uniforms;
     if (lit !== to) { power.value = damp(power.value, 0, 16, dt); if (power.value < .02) lit = to; }
-    else power.value = damp(power.value, smoothstep(t, .04, .3) * (1 - smoothstep(t, .36, .74)) * (to ? 1.1 : .5), 20, dt);
-    if (to) middle.copy(to.position); else middle.set(0, 0, 0);
+    else power.value = damp(power.value, smoothstep(t, .04, .3) * (1 - smoothstep(t, .36, .74)) * (to ? 1.1 : figure ? 0 : .5), 20, dt);
+    if (to) middle.copy(to.position); else if (figure) middle.copy(figure.centre); else middle.set(0, 0, 0);
     look.ahead.value.subVectors(middle, eye); look.ahead.value.normalize();
     if (lit) middle.copy(lit.position); else middle.set(0, 0, 0);
     const far = eye.distanceTo(middle), size = lit?.size ?? 100, wide = Math.max(size * 3.4, far * .16); bloom.position.copy(middle); bloom.quaternion.copy(camera.quaternion); bloom.scale.setScalar(wide); body.value = Math.min(size / wide, .9);

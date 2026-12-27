@@ -33,6 +33,18 @@ function starColor(bv, out) {
     return out.copy(cool).lerp(warm, (bv - a) / (b - a));
 }
 
+// How star i is drawn: its colour and brightness, and how wide it and its glow are
+export function starLook(i) {
+    const [, , mag, bv] = catalog[i], bright = 10 ** (-0.14 * mag);   // compress apparent flux to fit the display
+    return { color: starColor(bv, new THREE.Color()).multiplyScalar(0.83 * bright ** 1.28), size: 0.39 + 0.39 * bright, glow: clamp((1.6 - mag) / 3) * 0.19 };
+}
+// Takes stars out of the sky while a constellation has them (js/atlas/figures.js), and puts them back
+let painted = null;
+export function lend(stars, away) {
+    for (const i of stars) if (away) painted.setXYZ(i, 0, 0, 0); else painted.setXYZ(i, ...starLook(i).color);
+    painted.needsUpdate = true;
+}
+
 // How the picture of the Milky Way is shown: black where nothing is, deep and rich where it glows. The black hole's sky uses it too
 export const SKY_LOOK = `
 vec3 skyLook(vec3 c){
@@ -73,13 +85,11 @@ export function buildSky() {
 
     const pos = new Float32Array(catalog.length * 3), col = new Float32Array(pos.length);
     const size = new Float32Array(catalog.length), glow = new Float32Array(catalog.length);
-    const v = new THREE.Vector3(), color = new THREE.Color();
-    catalog.forEach(([, , mag, bv], i) => {
+    const v = new THREE.Vector3();
+    catalog.forEach((_, i) => {
+        const star = starLook(i);
         v.copy(starDirections[i]).multiplyScalar(STAR_RADIUS).toArray(pos, i * 3);
-        const bright = 10 ** (-0.14 * mag);   // compress apparent flux to fit the display
-        starColor(bv, color).multiplyScalar(0.83 * bright ** 1.28).toArray(col, i * 3);
-        size[i] = 0.39 + 0.39 * bright;
-        glow[i] = clamp((1.6 - mag) / 3) * 0.19;
+        star.color.toArray(col, i * 3); size[i] = star.size; glow[i] = star.glow;
     });
     // Screen-aligned quads keep the star centres on their exact subpixel positions.
     const geo = new THREE.InstancedBufferGeometry();
@@ -87,7 +97,7 @@ export function buildSky() {
     geo.index = quad.index;
     geo.setAttribute('position', quad.attributes.position);
     geo.setAttribute('centre', new THREE.InstancedBufferAttribute(pos, 3));
-    geo.setAttribute('starColor', new THREE.InstancedBufferAttribute(col, 3));
+    geo.setAttribute('starColor', painted = new THREE.InstancedBufferAttribute(col, 3));
     geo.setAttribute('size', new THREE.InstancedBufferAttribute(size, 1));
     geo.setAttribute('glow', new THREE.InstancedBufferAttribute(glow, 1));
     geo.instanceCount = catalog.length;

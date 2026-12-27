@@ -5,7 +5,7 @@ import { camera } from './scene.js';
 import { sky, worlds } from './bodies.js';
 import { isFlying } from './camera.js';
 import { pointer, pointerOnSky } from './interaction.js';
-import { state } from './state.js';
+import { atlas, state } from './state.js';
 import { clamp, reducedMotion } from './helpers.js';
 import { figures } from './sky-data.js';
 import { facts } from './constellation-facts.js';
@@ -14,7 +14,7 @@ import { offGlobe } from './worlds/kit.js';
 
 const DWELL = 0.25, DRAW = 0.6, FADE = 0.8, QUICK_FADE = 0.15;
 const HIT_ANGLE = 3.5, REST_ANGLE = { mouse: 1.1, hand: 1.7 };
-const LINE_COLOR = 0x99bfdc, LINE_OPACITY = 0.68;
+const LINE_COLOR = 0x99bfdc, LINE_OPACITY = { alone: 0.68, drawn: 0.4 };   // drawn: when the figure itself shows with them (js/atlas/lamp.js)
 const cosine = degrees => Math.cos(THREE.MathUtils.degToRad(degrees));
 const HIT_LIMIT = cosine(HIT_ANGLE);
 
@@ -24,14 +24,15 @@ const shapes = figures.map(([id, name, meaning, paths, labels]) => {
         const normal = new THREE.Vector3().crossVectors(a, b).normalize();
         return { a, b, normal, from: normal.clone().cross(a), to: b.clone().cross(normal) };
     }));
-    return { title: `${name} · ${meaning}`, fact: facts[id], segments, labels };
+    return { id, title: `${name} · ${meaning}`, fact: facts[id], segments, labels };
 });
 
 // A ray nearest the interior of an arc is closest to its great circle.
 // Otherwise the nearest point is one of the two endpoint stars.
-function nearestFigure(ray) {
+function nearestFigure(ray, among = shapes) {
     let figure = null, best = HIT_LIMIT;
-    for (const shape of shapes) {
+    for (const shape of among) {
+        if (shape.id === state.figure?.id) continue;   // you are standing in front of it
         for (const { a, b, normal, from, to } of shape.segments) {
             const score = ray.dot(from) >= 0 && ray.dot(to) >= 0
                 ? Math.sqrt(Math.max(0, 1 - ray.dot(normal) ** 2))
@@ -48,7 +49,7 @@ document.getElementById('names').after(layer);
 const raycaster = new THREE.Raycaster(), restAt = new THREE.Vector3();
 const delta = new THREE.Vector3(), projected = new THREE.Vector3(), facing = new THREE.Vector3();
 const visible = new Map();
-let pending = null, active = null, dwell = 0, lastSource = null;
+let pending = null, active = null, dwell = 0, lastSource = null, came = null;
 
 function reveal(shape) {
     const positions = new THREE.BufferAttribute(new Float32Array(shape.segments.length * 6), 3);
@@ -69,6 +70,7 @@ function reveal(shape) {
         const fact = document.createElement('small');
         fact.textContent = shape.fact; caption.append(fact);
     }
+    let go = null; if (atlas.has(shape.id) && state.allow.stars) caption.append(go = Object.assign(document.createElement('small'), { className: 'go' }));   // js/atlas/atlas.js takes you there
     const labels = shape.labels.map(([index, name]) => {
         const el = document.createElement('span');
         el.className = 'name constellation-star';
@@ -77,7 +79,7 @@ function reveal(shape) {
     });
     group.append(caption, ...labels.map(({ el }) => el));
     layer.append(group);
-    return { lines, positions, group, caption, labels, progress: reducedMotion ? 1 : 0, alpha: 0, captionAlpha: 0 };
+    return { lines, positions, group, caption, go, labels, progress: reducedMotion ? 1 : 0, alpha: 0, captionAlpha: 0 };
 }
 
 function remove(shape, entry) {
@@ -98,7 +100,7 @@ function draw(shape, entry) {
     entry.positions.needsUpdate = true;
 }
 
-function behindBody(direction) {
+export function behindBody(direction) {
     return worlds.some(body => {
         delta.subVectors(body.position, camera.position);
         const along = direction.dot(delta), size = body.size;
@@ -140,12 +142,20 @@ function placeLabels(entry, shown) {
     entry.caption.setAttribute('aria-hidden', String(!shown));
 }
 
+// The one showing under the pointer right now, if it is one you can visit
+atlas.inSky = () => {
+    if (!active || !atlas.has(active.id)) return null;
+    raycaster.setFromCamera(pointer, camera); return nearestFigure(raycaster.ray.direction, [active]) && active.id;
+};
+
 export function updateConstellations(dt) {
     sky.position.copy(camera.position);   // distant stars have no visible parallax here
     const taken = offGlobe.on; offGlobe.on = false;
-    const blocked = !state.started || state.sheet || state.film || document.body.classList.contains('tutoring') ||
-        document.body.dataset.surface || pointer.pressed || pointer.dragging || pointer.zooming || pointer.touchPinch ||
-        (pointer.source === 'hand' && pointer.strength > 0.3) || isFlying();
+    // Where the pointer happens to lie when you arrive somewhere, you aren't pointing at anything yet
+    if (isFlying()) came = null; else came ??= { x: pointer.x, y: pointer.y, moved: !state.figure }; if (came && Math.hypot(pointer.x - came.x, pointer.y - came.y) > .08) came.moved = true;
+    const blocked = !state.started || !came?.moved || state.sheet || state.film || document.body.classList.contains('tutoring') ||
+        document.body.dataset.surface || pointer.dragging || pointer.zooming || pointer.touchPinch || isFlying() || state.figure?.turned > .1 || state.figure?.held ||
+        pointer.over?.type !== 'figure' && (pointer.pressed || pointer.source === 'hand' && pointer.strength > 0.3);   // one you can visit stays while you choose it
     if (blocked) {
         for (const [shape, entry] of visible) remove(shape, entry);
         pending = active = null; dwell = 0;
@@ -154,7 +164,8 @@ export function updateConstellations(dt) {
 
     let next = null;
     const ray = raycaster.ray.direction;
-    if (!taken && pointerOnSky()) {
+    if (active && pointer.over?.type === 'figure' && pointer.over.id === active.id && (pointer.pressed || pointer.strength > .3)) next = active;
+    else if (!taken && pointerOnSky()) {
         raycaster.setFromCamera(pointer, camera);
         if (!behindBody(ray)) next = nearestFigure(ray);
     }
@@ -181,11 +192,12 @@ export function updateConstellations(dt) {
             entry.progress = clamp(entry.progress + dt / DRAW);
             draw(shape, entry);
         }
-        entry.lines.material.opacity = LINE_OPACITY * entry.alpha;
+        entry.lines.material.opacity = LINE_OPACITY[atlas.has(shape.id) ? 'drawn' : 'alone'] * entry.alpha;
         // Captions share one spot, so the old heading clears while the new figure waits.
         const captionFade = reducedMotion ? QUICK_FADE : next ? DWELL : FADE;
         entry.captionAlpha = clamp(entry.captionAlpha + dt * (shown ? 1 / (reducedMotion ? QUICK_FADE : DRAW) : -1 / captionFade));
         entry.caption.style.opacity = entry.captionAlpha;
+        const how = `${pointer.source === 'hand' ? 'Pinch' : pointer.touch ? 'Tap' : 'Click'} to visit`; if (shown && entry.go && entry.go.textContent !== how) entry.go.textContent = how;   // you may change from your hand to the mouse half-way
         placeLabels(entry, shown);
     }
 }

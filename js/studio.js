@@ -62,6 +62,11 @@ export function round({ lean = 0 }, turn, out) {
 }
 // Things that aren't worlds. Their shaders put them in place themselves
 export function hang(mesh, among) { mesh.layers.set(among ? STAR : THREAD); mesh.frustumCulled = false; stage.add(mesh); }
+// The same for something that comes when the rest is already on show: its shader is built first, on another thread
+export async function hangLater(mesh, among) {
+    const apart = new THREE.Scene(), was = renderer.getRenderTarget(); apart.add(mesh);
+    renderer.setRenderTarget(buffer); const ready = renderer.compileAsync(apart, thread); renderer.setRenderTarget(was); await ready; hang(mesh, among);
+}
 
 export const view = { value: new THREE.Vector3(1, 1, 0) };   // how wide and high the picture of the row is, and how far in it starts: that is less than a pixel, so that its pixels are the canvas's
 
@@ -102,12 +107,12 @@ function shoot(w, h, to) {
     renderer.setRenderTarget(to); if (to) renderer.clear(); renderer.autoClear = false; renderer.render(over, thread);
     renderer.setClearAlpha(alpha); renderer.autoClear = clears; renderer.setRenderTarget(was);
 }
-// The row of them, in the part of the window that starts at `left` and is w by h, along its bottom edge. `at` says where each one hangs: x, y and radius
-export function drawRow(left, w, h, at) {
+// The row of them, in the part of the window that starts at `left` and is w by h, along its bottom edge. `at` says where each one hangs: x (from `middle`), y and radius
+export function drawRow(left, w, h, at, middle = 0) {
     const k = renderer.getDrawingBufferSize(lay.canvas.value).x / innerWidth, box = lay.box.value;
     box.set(Math.floor(left * k), 0, Math.ceil(w * k) + 1, Math.ceil(h * k)); lay.scale.value = k; view.value.set(box.z / k, box.w / k, left - box.x / k);
     rig.cameras.length = 0; rig.cameras.push(thread);
-    cast.forEach((c, i) => { const { x, y, r } = at[i]; if (r < .3) return; frame(c, x + view.value.z, y, r, view.value.x, view.value.y); rig.cameras.push(c.eye); });
+    cast.forEach((c, i) => { const { x, y, r } = at[i]; if (r < .3) return; frame(c, x + middle + view.value.z, y, r, view.value.x, view.value.y); rig.cameras.push(c.eye); });
     rig.cameras.push(star); shoot(box.z, box.w, null);
 }
 // The line and its sparks with nothing on it, unseen: so that the graphics card meets those early too

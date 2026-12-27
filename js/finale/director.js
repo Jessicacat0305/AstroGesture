@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import { BASE_FOV, BLOOM, bloom, buildFlat, camera, composer, early, grade, holdPass, renderer, renderPass, scene } from '../scene.js';
-import { state, HOME } from '../state.js';
+import { atlas, state, HOME } from '../state.js';
 import { planets, shared, sky, updateBodies } from '../bodies.js';
 import { cast, emptyRow, sit, warmUp } from '../studio.js';
 import { homeShot, isFlying } from '../camera.js';
@@ -316,15 +316,16 @@ const TITLE_SECONDS = 2.2;   // how long the title has to itself first
 const PHONE = matchMedia('(pointer: coarse)').matches;   // short of memory, so nothing is built until you squeeze the Sun
 const breath = (ms = 90) => new Promise(done => setTimeout(done, ms));
 let resting = 0, busy = false;
-const still = () => !opening?.going && !isFlying() && !surfaceMode() && !state.isSelectionMode && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_SECONDS * 1000;
+const closing = () => title.up && title.closing > 0;   // you have pressed a button, and the title's hand is closing on the Sun
+const still = () => !closing() && !opening?.going && !atlas.waving && !isFlying() && !surfaceMode() && !state.isSelectionMode && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_SECONDS * 1000;
 function rehearse(dt) {
-    resting = !state.started || still() ? resting + dt : 0;
+    resting = !state.started && !closing() || still() ? resting + dt : 0;
     const idle = !film && !squeeze, rested = resting >= (state.started ? .4 : TITLE_SECONDS); if (idle && rested) tryOut(() => calm(30));
     if (busy || !waiting.length || idle && (PHONE || !rested)) return;
     const name = waiting.shift(); busy = true;
     prepare(name).catch(err => console.warn('Could not prepare', name, err)).finally(() => { busy = false; });
 }
-const calm = async ms => { do await breath(ms); while (state.started && !film && !still()); return !film; };   // waits until nothing is moving. No: the film has begun
+const calm = async ms => { do await breath(ms); while ((state.started || closing()) && !film && !still()); return !film; };   // waits until nothing is moving. No: the film has begun
 // Puts an act on for a moment, between two real frames, and then everything back as it was
 function aside(a, asOpening, work) {
     const seat = camera.position.clone(), turn = camera.quaternion.clone(), fov = camera.fov, was = renderer.getRenderTarget();

@@ -25,7 +25,7 @@ void main(){ vUv=uv; vON=normal; vWN=normalize(mat3(modelMatrix)*normal); vec4 w
 
 // The last pass over the picture: the stretch at the edges when something hits, lens flare, film tone curve, vignette,
 // grain and letterbox. It also converts to sRGB, so nothing may run after it.
-export const GRADE = `uniform sampler2D tDiffuse,glow; uniform float time,warp,bars,aspect,grain,fade,earthLook; uniform vec3 sun,passage,passageTint,pinch; uniform vec4 flash,shock; uniform sampler2D held,handLight,handBend; uniform vec4 handBox; uniform float hold,exposure,drain; varying vec2 vUv;
+export const GRADE = `uniform sampler2D tDiffuse,glow; uniform float time,warp,bars,over,aspect,grain,fade,earthLook; uniform vec3 sun,passage,passageTint,pinch; uniform vec4 flash,shock; uniform sampler2D held,handLight,handBend; uniform vec4 handBox; uniform float hold,exposure,drain; varying vec2 vUv;
 vec3 seen(vec2 p){ return texture2D(tDiffuse,p).rgb+texture2D(glow,p).rgb; }
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 float cloud(vec2 p,float period){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
@@ -46,7 +46,8 @@ void main(){ vec2 c=vUv-.5; float r2=dot(c,c), ring=0.; vec3 col=vec3(0.);
   col=mix(col,sum/all,min(warp*12.,1.)); }
  if(hold>0.) col=mix(col,texture2D(held,vUv).rgb,hold);
  col=col*(1.-palm.a)+palm.rgb;
- float shut=1.-step(bars*.085,min(vUv.y,1.-vUv.y)); col=mix(col,palm.rgb,shut);   // your hand reaches out over the letterbox
+ // Your hand reaches out over the letterbox. So does a constellation: it brings black bars of its own, which lie behind it (js/atlas/figures.js)
+ float shut=1.-step(bars*.085,min(vUv.y,1.-vUv.y)); col=mix(col,palm.rgb,shut*(1.-over)); float dark=shut*(1.-min(1.,palm.a+dot(palm.rgb,vec3(4.))+over*dot(col,vec3(12.))));
  col*=exposure;
  vec2 s=(vUv-sun.xy)*vec2(aspect,1.); float dim=sun.z*max(0.,1.-dot(col,vec3(.4)));   // the lens: a short, fine streak that goes from warm to cool. Never over what is already bright
  col+=dim*exp(-abs(s.y)*620.)*exp(-abs(s.x)*8.)*mix(vec3(.16,.08,.03),vec3(.03,.05,.10),smoothstep(.05,.30,abs(s.x)));
@@ -75,5 +76,5 @@ void main(){ vec2 c=vUv-.5; float r2=dot(c,c), ring=0.; vec3 col=vec3(0.);
  col*=1.-r2*.75;
  col=mix(col*12.92,1.055*pow(max(col,vec3(0.)),vec3(1./2.4))-.055,step(.0031308,col));
  col+=(h(vUv*vec2(aspect,1.)*900.+fract(time)*61.)-.5)*.035*grain;
- col*=1.-shut*(1.-min(1.,palm.a+dot(palm.rgb,vec3(4.))));
+ col*=1.-dark;
  gl_FragColor=vec4(col*fade,1.); }`;

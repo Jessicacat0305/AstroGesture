@@ -46,29 +46,32 @@ function ring(step, loud, { big = .3, wait = 0, soft = .004, side = 0 } = {}) {
     }
 }
 
-const BIG = [.1, .3, .3, .2, 1, .9, .6, .6, 1.3];
-let last = -1, lastAt = -1e9;
-function sound(i) {
-    if (!room || room.ctx.state !== 'running') return;   // while the sound is off they would pile up, and all ring at once when it comes back
-    const now = performance.now(); if (i < 0 || now - lastAt < (i === last ? AGAIN_MS : SOONEST_MS)) return;
-    last = i; lastAt = now; ring(stepOf(i), 1, { big: BIG[i], side: pointer.x });
+const BIG = [.1, .3, .3, .2, 1, .9, .6, .6, 1.3], STARS = .35;   // the last: how big a constellation rings
+let last = null, lastAt = -1e9;
+// One bell for whatever wants it: the constellations ring in the same room (js/atlas/sounds.js). While the sound is off they would pile up, and all ring at once when it comes back
+export function bell(...note) { if (room && room.ctx.state === 'running') ring(...note); }
+function chime(who, step, big) {
+    const now = performance.now(); if (now - lastAt < (who === last ? AGAIN_MS : SOONEST_MS)) return;
+    last = who; lastAt = now; bell(step, 1, { big, side: pointer.x });
 }
-// The dock is in the same order as the planets, with the Sun first
-const dock = document.getElementById('dock'), inDock = el => { const i = [...dock.querySelectorAll('.world')].indexOf(el); return i > 0 ? i - 1 : i ? -1 : SUN_INDEX; };
-on('over', over => { if (!state.film && performance.now() - pointer.lastInput < LYING_MS) sound(over.type === 'planet' ? over.index : inDock(over.el)); });
-dock.addEventListener('pointerover', e => { const el = e.target.closest('.world'); if (el && !el.contains(e.relatedTarget) && e.pointerType === 'mouse') sound(inDock(el)); });
+const sound = i => { if (i >= 0) chime(i, stepOf(i), BIG[i]); };
+// The dock is in the same order as the planets, with the Sun first. What isn't a world has its note written on it (js/atlas/atlas.js)
+const dock = document.getElementById('dock'), inDock = el => { const { note } = el.dataset, i = [...dock.querySelectorAll('.world')].indexOf(el); if (note) chime(note, +note, STARS); else sound(i > 0 ? i - 1 : i ? -1 : SUN_INDEX); };
+on('over', over => { if (state.film || performance.now() - pointer.lastInput > LYING_MS) return; if (over.type === 'planet') sound(over.index); else if (over.el) inDock(over.el); });
+dock.addEventListener('pointerover', e => { const el = e.target.closest('.world'); if (el && !el.contains(e.relatedTarget) && e.pointerType === 'mouse') inDock(el); });
 
 let visiting = -1, flying = false, stroke = 0; const was = touching.finger.value.clone();
 export function updateMusic(dt) {
     const output = soundOutput(), playing = output && output.ctx.state === 'running' && !document.hidden;
     if (playing) room ??= build(output);
-    const now = state.isSelectionMode && !state.film ? state.currentIdx : -1, left = visiting, landed = flying && !isFlying();
+    const now = state.targetPlanet && !state.film ? state.currentIdx : -1, left = visiting, landed = flying && !isFlying();
     visiting = now; flying = isFlying();
     const at = touching.finger.value, moved = touching.touch.value > .05 ? Math.min(at.angleTo(was) / Math.max(dt, .004), 4) : 0; was.copy(at); stroke = damp(stroke, moved, moved > stroke ? 9 : 3, dt);
     if (!room || !playing) return;
 
-    // Off you go: three notes running up to the world you chose. Down again when you leave it. And a deep, slow one as you arrive
-    if (now !== left && !state.film) { const to = stepOf(now >= 0 ? now : left), run = now >= 0 ? [-5, -3, 0] : [0, -2, -5]; run.forEach((d, k) => ring(to + d, now >= 0 ? .5 + .25 * k : .6 - .15 * k, { big: .7, wait: k * .085, soft: .008 })); }
+    // Off you go: three notes running up to the world you chose. Down again when you leave it. And a deep, slow one as you arrive.
+    // The constellations have their own (js/atlas/sounds.js)
+    if (now !== left && !state.film && !state.figure) { const to = stepOf(now >= 0 ? now : left), run = now >= 0 ? [-5, -3, 0] : [0, -2, -5]; run.forEach((d, k) => ring(to + d, now >= 0 ? .5 + .25 * k : .6 - .15 * k, { big: .7, wait: k * .085, soft: .008 })); }
     if (landed && now >= 0) for (const d of [-5, -10]) ring(stepOf(now) + d, .8, { big: 1.8, soft: .5 });
 
     // A world you stroke sings, higher towards its north. Closing fingers tune in to the note of the world they are about to choose

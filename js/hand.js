@@ -297,7 +297,8 @@ export function updateHand(dt, depth, view = camera) {
         u.aim.value.set((v.x + 1) / 2 * W, (v.y + 1) / 2 * H, r + 4 * px, aimed * (1 - u.torch.value));
         u.glow.value.set(p.mesh.userData.glow ?? 0xffb066);
     } else aimed = u.aim.value.w = 0;
-    caught = damp(caught, found >= 0 ? 1 : 0, 9, dt); u.caught.value = caught * (1 - u.torch.value);
+    const figure = inSpace && pointer.over?.type === 'figure'; if (figure) u.glow.value.set(0xc8dcff);   // starlight
+    caught = damp(caught, found >= 0 || figure ? 1 : 0, 9, dt); u.caught.value = caught * (1 - u.torch.value);
 
     // Thumb and first finger. In a fist they aren't what is touching
     const near = 1 - THREE.MathUtils.smoothstep(J[4].distanceTo(J[8]) / S, .55, .95); if (pointer.strength < .3) spent = false;

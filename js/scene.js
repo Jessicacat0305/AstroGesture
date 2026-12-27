@@ -101,7 +101,7 @@ const gradePass = new ShaderPass({
     uniforms: {
         tDiffuse: { value: null }, glow: { value: null },   // the scene, and the light that spills from it
         time: { value: 0 }, aspect: { value: 1 },
-        warp: { value: 0 }, bars: { value: 0 }, fade: { value: 0 },
+        warp: { value: 0 }, bars: { value: 0 }, over: { value: 0 }, fade: { value: 0 },   // over: 1 while a constellation is there, which reaches out over the bars
         sun: { value: new THREE.Vector3() },   // x, y = where the Sun is on screen; z = how visible it is
         passage: { value: new THREE.Vector3() },   // cover, rushing haze, and how much atmosphere is present
         passageTint: { value: new THREE.Color() },

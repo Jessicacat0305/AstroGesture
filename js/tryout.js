@@ -16,10 +16,20 @@ const name = size => () => { const el = document.createElement('div'); el.classN
 const words = (_, i) => () => ghosts([STORY[0], STORY.find(line => line.how)], .78 ** i);   // the first line, and one with a note under it
 const tries = ['#tools', '#shade', '#cursor', '#notice'].map(part).concat(name(''), name('150px'), ['#back_btn', '#card', '#tutorial', '#video_container'].map(part), reducedMotion ? [] : Array.from({ length: BLURS }, words));
 
+// The numbers on the cards roll through a mask with soft edges, and only in the card itself is that drawn as you will see it. This has to wait until what
+// makes them roll is here. Until it has been tried the numbers just change (js/ui.js)
+export const tried = { numbers: false };
+const roll = (from, to) => () => {
+    const card = document.getElementById('card'), el = document.createElement('number-flow'); if (!el.update || inUse(card)) return null;
+    card.classList.add('trying'); card.querySelector('dd').append(el); el.update(from); el.update(to); return () => { el.remove(); card.classList.remove('trying'); tried.numbers = true; };
+};
+const later = reducedMotion ? [] : [roll(26, 12), roll(12, 1475)];
+
 const frame = () => new Promise(done => { requestAnimationFrame(done); setTimeout(done, LONGEST_FRAME_MS); });
 let going = false;
 // Goes on for as long as `may()` says so. Call it again for the rest
 export async function tryOut(may) {
+    if (customElements.get('number-flow')) tries.unshift(...later.splice(0));
     if (going || !tries.length) return;
     going = true;
     try { while (tries.length && await may()) { const away = tries.shift()(); if (away) { await frame(); await frame(); away(); } } }

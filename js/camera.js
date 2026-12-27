@@ -16,11 +16,16 @@ const FULL_SPEED = 2600;       // how fast counts as flat out
 const CARRY = 0.22;            // seconds it takes to lose the way it was already moving, when you change your mind
 const SUN_BERTH = 330, BERTH = 2.1;   // how wide a flight passes the Sun, and any other world in its way (in radii)
 const BREATH = 3.5, WIDER = 13;   // the lens leans in by this many degrees before the rush, and opens by this many in it
+const HOP_SECONDS = [1.2, 1.9], OPEN = 15;   // from one constellation to another: how long a short way takes and one right across the sky, and how many degrees the lens opens in the middle of that
+const FAR_OUT = 3000;          // further from the Sun than this, only constellations are left to go round
 const BANK = 0.13, MOST_BANK = 0.3;   // how far it leans into a turn, in radians for each radian a second
 const UP = new THREE.Vector3(0, 1, 0);
 const SUN_WIDE = 1.35;   // the Sun stands further back than a planet, so its glow fits beside the card
 // The opening shot starts close, with the Sun rising into the bottom of the frame
 const from = new THREE.Vector3(0, 62, 330), fromLook = new THREE.Vector3(0, 152, 0), look = fromLook.clone();
+// To a constellation and back it can't fly by compass, for they stand every way up, and all round you. So there it turns by quaternion, the shortest way
+const turnedFrom = new THREE.Quaternion(), goal = new THREE.Quaternion(), aimed = new THREE.Quaternion(), was = new THREE.Quaternion(), step = new THREE.Quaternion(), upright = new THREE.Matrix4(), axis = new THREE.Vector3(), carried = new THREE.Vector3(), whirl = new THREE.Vector3();
+let figure = null, free = false, hop = 0, lens = BASE_FOV, lensFrom = BASE_FOV;   // free: it turns that way now. hop: how far round the sky this one goes, in radians
 const end = new THREE.Vector3(), endLook = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), last = new THREE.Vector3();
 let t = reducedMotion ? 1 : 0, seconds = INTRO_SECONDS, intro = !reducedMotion, target = null;
 let yaw = state.cameraAngleY, pitch = state.cameraAngleX, dist = state.freeZoom, fYaw = 0, fPitch = 0, fZoom = 1, bars = 0, flare = 0;
@@ -29,14 +34,15 @@ let first = true;
 const facing = { yaw: 0, pitch: 0, dy: 0, dp: 0 }, began = { yaw: 0, pitch: 0, dy: 0, dp: 0, move: new THREE.Vector3() }, faced = { yaw: 0, pitch: 0 }, move = new THREE.Vector3(), centre = new THREE.Vector3(), detour = [new THREE.Vector3(), new THREE.Vector3()];
 let bank = 0, round = null, heading = null;   // round, heading: angles that have to run on past half a turn without a jump
 // What js/flight.js and the sound need to know: how fast (0..1), how far along (0 all through the opening shot), and where to (null = the whole system)
-export const flight = { rush: 0, t: 1, to: null };
+export const flight = { rush: 0, t: 1, to: null, figure: null };
 
 export const isFlying = () => t < 0.75;
 
 // Where the camera should be for the current mode
 function aim(time) {
     const sway = reducedMotion ? 0 : 1;
-    if (target) {
+    if (figure) { end.copy(figure.position); endLook.copy(figure.centre); }
+    else if (target) {
         const { size, ringTex } = target.mesh.userData, wide = ringTex ? 1.75 : target.star ? SUN_WIDE : 1, p = target.position;
         if (target.star) {
             // Every side of the Sun is lit: face it from wherever you were looking at the system from
@@ -61,7 +67,7 @@ function aim(time) {
 
 // The home view as it will be at `time`, for the film's last shot to land on without a jump
 export function homeShot(time, position, lookAt) {
-    target = null; t = 1; intro = false; yaw = HOME.cameraAngleY; pitch = HOME.cameraAngleX; dist = HOME.freeZoom; bars = bank = flight.rush = 0; flight.t = 1; flight.to = null;
+    target = figure = flight.figure = null; free = false; lens = BASE_FOV; t = 1; intro = false; yaw = HOME.cameraAngleY; pitch = HOME.cameraAngleX; dist = HOME.freeZoom; bars = bank = flight.rush = 0; flight.t = 1; flight.to = null;
     aim(time); position.copy(end); lookAt.copy(endLook);
     last.copy(end); look.copy(endLook); move.set(0, 0, 0); face(0, end);   // a cut is not a movement: a flight from here starts from still
 }
@@ -78,6 +84,8 @@ const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
 const held = t => t * seconds * Math.exp(-t * seconds / CARRY) * (1 - t);   // how far it still goes the way it was going
 const aside = [t => 90 * t * t * (1 - t) ** 6, t => { const e = along(t); return 4 * e * (1 - e); }];   // two ways to lean out of the way: as it sets off, and in the middle
 function place(t, out) {
+    if (hop) return circle(t, out);
+    if (figure) return out.lerpVectors(from, end, along(t)).addScaledVector(began.move, held(t)).addScaledVector(detour[0], aside[0](t)).addScaledVector(detour[1], aside[1](t));   // straight out, past the planets
     if (target) centre.copy(target.position); else centre.set(0, 0, 0);
     a.subVectors(from, centre); b.subVectors(end, centre);
     const e = along(t), swing = e ** (target ? 1.5 : 1), far = a.length(), near = b.length(), y0 = yawOf(a), y1 = yawOf(b), p0 = pitchOf(a);
@@ -85,6 +93,22 @@ function place(t, out) {
     const over = 0.34 * Math.abs(round) / Math.PI * Math.sin(Math.PI * swing);
     point(a, y0 + round * swing, mix(p0, pitchOf(b), swing) + over);
     return out.copy(centre).addScaledVector(a, far * (near / far) ** e).addScaledVector(began.move, held(t)).addScaledVector(detour[0], aside[0](t)).addScaledVector(detour[1], aside[1](t));
+}
+// From one constellation to the next the camera only turns: it goes round the Sun in a wide circle, always on the side it is looking away from
+function circle(t, out) {
+    a.copy(from).normalize(); b.copy(end).normalize(); const e = along(t);
+    axis.crossVectors(a, b); if (axis.lengthSq() < 1e-6) axis.set(b.y, -b.x, 0); axis.normalize();
+    return out.copy(a).applyAxisAngle(axis, a.angleTo(b) * e).multiplyScalar(mix(from.length(), end.length(), e)).addScaledVector(began.move, held(t));
+}
+// Turns the camera from how it was when it set off to how it has to be when it gets there. It may take more than half a turn if the goal moved on
+// the way: changing its mind about which way round is shorter would be a jump
+function turn(t) {
+    const k = hop ? along(t) : smooth(0, 0.6, t);
+    if (figure) goal.copy(figure.quaternion); else goal.setFromRotationMatrix(upright.lookAt(camera.position, endLook, UP));
+    if (goal.dot(t > 0 && aimed.w !== 9 ? aimed : turnedFrom) < 0) goal.set(-goal.x, -goal.y, -goal.z, -goal.w); aimed.copy(goal);
+    const spun = whirl.length(), way = held(t) * spun; camera.quaternion.copy(turnedFrom); if (way > 1e-5) camera.quaternion.premultiply(step.setFromAxisAngle(axis.copy(whirl).divideScalar(spun), way));
+    const q = camera.quaternion, half = Math.acos(clamp(q.dot(goal), -1, 1)), s = Math.sin(half); if (s < 1e-4) { q.copy(goal); return; }
+    const i = Math.sin((1 - k) * half) / s, j = Math.sin(k * half) / s; q.set(q.x * i + goal.x * j, q.y * i + goal.y * j, q.z * i + goal.z * j, q.w * i + goal.w * j).normalize();
 }
 // Before setting off, look along the way for anything to steer round, and bend the whole flight a little, so it never has to swerve
 function plan() {
@@ -118,15 +142,18 @@ export function updateCamera(dt, time) {
     const k = state.follow, near = k > 14 ? 13 : Math.min(k, 8);   // near: how closely the zoom follows. A wheel's steps are bigger than a hand's
     yaw = damp(yaw, state.cameraAngleY, k, dt); pitch = damp(pitch, state.cameraAngleX, k, dt); dist = Math.exp(damp(Math.log(dist), Math.log(state.freeZoom), near, dt));
     fYaw = damp(fYaw, state.focusYaw, k, dt); fPitch = damp(fPitch, state.focusPitch, k, dt); fZoom = damp(fZoom, state.focusZoom, near, dt);
-    if (state.targetPlanet !== target) {
-        target = state.targetPlanet;
+    if (state.targetPlanet !== target || state.figure !== figure) {
+        const left = figure; target = state.targetPlanet; figure = state.figure; free = !!(figure || left || free && t < 1); aimed.w = 9;
+        turnedFrom.copy(camera.quaternion); whirl.copy(carried); lensFrom = lens;   // whatever it was doing when you changed your mind, the lens goes on from there
         from.copy(camera.position); began.move.copy(move); Object.assign(began, facing); round = heading = null;
         t = reducedMotion ? 1 : 0; seconds = target ? FLY_IN_SECONDS : FLY_OUT_SECONDS; intro = false; fYaw = fPitch = 0; fZoom = 1;
-        aim(time); if (t < 1) { plan(); last.copy(from); }
+        figure?.aim(0, time); aim(time); hop = figure && from.length() > FAR_OUT ? Math.max(turnedFrom.angleTo(figure.quaternion), .01) : 0; if (hop) seconds = mix(...HOP_SECONDS, hop / Math.PI);
+        if (t < 1 && !hop) { plan(); last.copy(from); }
     }
-    aim(time);
+    figure?.aim(dt, time); aim(time);
     t = Math.min(1, t + dt / seconds);
-    if (t < 1 && !intro) fly();
+    if (free) { if (t < 1) { place(t, camera.position); turn(t); } else { camera.position.copy(end); if (figure) camera.quaternion.copy(figure.quaternion); else { look.copy(endLook); camera.lookAt(look); free = false; } } if (free) look.set(0, 0, -400).applyQuaternion(camera.quaternion).add(camera.position); }
+    else if (t < 1 && !intro) fly();
     else if (t < 1) {
         const e = easeInOut(t);
         // Bend the path outward so it never cuts through the Sun
@@ -136,16 +163,22 @@ export function updateCamera(dt, time) {
         look.lerpVectors(fromLook, endLook, e);
     } else { camera.position.copy(end); look.copy(endLook); }
     const turning = face(dt), flying = t < 1 && !intro;
-    camera.lookAt(look);
-    bank = damp(bank, flying ? clamp(turning * BANK, -MOST_BANK, MOST_BANK) * (1 - smooth(0.6, 0.95, t)) : 0, 6, dt);
+    if (!free) camera.lookAt(look);
+    bank = free ? 0 : damp(bank, flying ? clamp(turning * BANK, -MOST_BANK, MOST_BANK) * (1 - smooth(0.6, 0.95, t)) : 0, 6, dt);
     if (Math.abs(bank) > 1e-4) camera.rotateZ(bank);
 
     if (dt > 0) move.subVectors(camera.position, last).divideScalar(dt); last.copy(camera.position);
-    flight.rush = damp(flight.rush, flying ? clamp(move.length() / FULL_SPEED) : 0, 9, dt); flight.t = intro && t < 1 ? 0 : t; flight.to = target;
+    if (dt > 0) {   // how it is turning, for the next flight to set off with
+        step.copy(was).invert().premultiply(camera.quaternion); if (step.w < 0) step.set(-step.x, -step.y, -step.z, -step.w);
+        const s = Math.sqrt(Math.max(0, 1 - step.w * step.w)); if (s > 1e-6) carried.set(step.x, step.y, step.z).multiplyScalar(2 * Math.atan2(s, step.w) / s / dt); else carried.set(0, 0, 0);
+    }
+    was.copy(camera.quaternion);
+    flight.rush = damp(flight.rush, flying && !hop ? clamp(move.length() / FULL_SPEED) : 0, 9, dt); flight.t = intro && t < 1 ? 0 : t; flight.to = target; flight.figure = figure;
     // A breath as the lens leans in, then it opens as you rush
     const breath = flying ? smooth(0, 0.07, t) * (1 - smooth(0.07, 0.3, t)) : 0;
-    camera.fov = BASE_FOV - BREATH * breath + WIDER * flight.rush; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-    bars = damp(bars, target && t > 0.3 ? 1 : 0, 3.5, dt);
+    lens = mix(lensFrom, figure ? figure.lens : BASE_FOV, t < 1 ? smooth(hop ? 0 : 0.1, 1, t) : 1);
+    lens += (hop && t < 1 ? OPEN * Math.sin(Math.PI * along(t)) * smooth(0.25, 1.6, hop) : 0) - (hop ? 0 : BREATH * breath); camera.fov = lens + WIDER * flight.rush; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
+    bars = damp(bars, (target || figure) && t > 0.3 ? 1 : 0, 3.5, dt);
     grade.warp.value = 0; grade.bars.value = bars;
     updateFlare(dt);
 }

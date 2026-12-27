@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { camera, composer, grade, renderer, setSharpness } from './scene.js';
-import { state } from './state.js';
+import { atlas, state } from './state.js';
 import { shared, solarSystem, updateBodies } from './bodies.js';
 import { canGoDark } from './space.js';
 import { INTRO_SECONDS, updateCamera } from './camera.js';
@@ -80,12 +80,13 @@ function animate(now) {
         updateBodies(dt, time, state.targetPlanet, pointer.source === 'hand' && pointer.over?.type === 'planet', aimed);
         updateCamera(dt, time); squeezeSun(dt); updateTouch(dt);
     }
+    atlas.update(dt, time);
     const view = film ?? updateSurface(dt, time);
     updateSound(dt); updateMusic(dt);
 
     // Your hand floats between the camera and whatever you're looking at, and lights what's near it
     const focus = state.targetPlanet; if (film) state.hand.present = false;   // the film draws it itself
-    const depth = view !== camera ? 2.4 : Math.max(focus ? camera.position.distanceTo(focus.position) * 0.62 : camera.position.length() * 0.5, 12);
+    const depth = view !== camera ? 2.4 : Math.max(state.figure ? camera.position.distanceTo(state.figure.centre) * 0.6 : focus ? camera.position.distanceTo(focus.position) * 0.62 : camera.position.length() * 0.5, 12);
     updateHand(dt, depth, view);
     grip = damp(grip, state.hand.grip, 9, dt);
     shared.hand.value.copy(palm); shared.handI.value = handAlpha * mix(1, 2.2, grip); shared.handR.value = depth * 0.22;
@@ -126,6 +127,11 @@ onUI('camera', s => {
     else if (s === 'blocked') teach();
 });
 
+// The constellations you can visit come last: nobody has to wait for them. If they can't be fetched now, asking for one tries again
+function seekStars(again = '') {
+    import(`./atlas/atlas.js${again}`).catch(() => { atlas.visit = id => { atlas.asked = id; atlas.visit = () => {}; seekStars(`?${performance.now()}`); }; });
+}
+
 updateUI(); say('');
 initInteraction(renderer.domElement);
 canGoDark(solarSystem);
@@ -133,7 +139,7 @@ canGoDark(solarSystem);
 // on a slow line the pictures get LONGEST_DOWNLOAD_MS, and after LONGEST_WAIT_MS the show starts anyway.
 const wait = ms => new Promise(done => setTimeout(done, ms)), pictures = Promise.race([firstPictures, wait(LONGEST_DOWNLOAD_MS)]), { dataset, classList } = document.body;
 Promise.race([prepareOpening(pictures), wait(LONGEST_WAIT_MS)]).then(async () => {
-    loadRest(); preloadModel();
+    loadRest(); preloadModel(); seekStars();
     await tryOut(() => !('asked' in dataset) && performance.now() < LONGEST_WAIT_MS);   // the title's photograph hides every hitch, so this is the time, as long as you aren't waiting for it
     for (const { animationName, effect, currentTime } of $('dawn').getAnimations()) if (animationName === 'settle') renderer.domElement.animate(effect.getKeyframes(), effect.getTiming()).currentTime = currentTime;   // if the photograph is still settling, the real one settles with it
     startSound();   // most browsers keep it silent until you press something, but then it is there at once

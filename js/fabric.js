@@ -52,7 +52,7 @@ let patch = 300, shown = 0, held = 0, was = false, met = false;
 
 // Every frame, after the hand. `free` is false while the film plays: then nothing of this may show
 export function updateFabric(dt, time, free) {
-    const home = free && state.started && !state.targetPlanet && !isFlying() && !surfaceMode() && !state.sheet, pointing = home && pointer.visible && !onControls();
+    const home = free && state.started && !state.targetPlanet && !state.figure && !isFlying() && !surfaceMode() && !state.sheet, pointing = home && pointer.visible && !onControls();
     // Where you point, on the plane. Above the horizon there is no such place, so it stays at the far side
     ray.set(pointer.x, pointer.y, .5).unproject(camera).sub(camera.position).normalize(); const far = camera.position.length(), t = -camera.position.y / ray.y, hit = t > 0 && t < far * 2.2;
     const press = pointing && pointer.pressed, hold = press ? 1 : 0;

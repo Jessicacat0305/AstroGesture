@@ -11,13 +11,14 @@ export const state = {
     started: false,          // false while the title is up
     isSelectionMode: false,  // false = the whole system; true = visiting one planet
     targetPlanet: null,      // the planet object the camera is framing (selection mode)
+    figure: null,            // the constellation it is framing instead (js/atlas/shot.js). Then targetPlanet is null
     currentIdx: 2,           // which planet is selected (index into planets[])
     ...HOME,                 // free-mode camera: distance from the Sun and orbit angles
     focusYaw: 0, focusPitch: 0, focusZoom: 1,   // selection-mode camera, relative to the default framing
     sheet: false,            // the controls sheet is open
     film: false,             // the film that starts when you crush the Sun is playing (js/finale/director.js)
     orbits: true,            // orbit trails and lines; O turns them off for a clean sky
-    allow: { turn: true, zoom: true, planets: true, swipe: true, back: true, dock: true, tools: true, land: true },   // the tutorial switches these off and on
+    allow: { turn: true, zoom: true, planets: true, swipe: true, back: true, dock: true, tools: true, land: true, stars: true },   // the tutorial switches these off and on
     follow: 14,              // how tightly the camera follows your hand; low = glides
 
     // Your hand, in screen space (-1..1 both ways). Written by gestures.js from the webcam,
@@ -32,6 +33,14 @@ export const state = {
         pose: 'open hand',   // what gestures.js thinks it's seeing, in words
         near: false, far: false, edge: false,   // too close / too far / leaving the webcam picture
     },
+};
+
+// The constellations you can visit (js/atlas) are fetched once the title is ready. Until they are here these do nothing, except remember what you asked for
+export const atlas = {
+    asked: undefined,        // the one you wanted before they had come, or null for wherever you were last
+    inSky: () => null,       // the one you're resting on in the sky (js/constellations.js)
+    waving: false,           // the Sun's light is on its way over the whole sky (js/atlas/lamp.js)
+    visit(id = null) { atlas.asked = id; }, has: () => false, next() {}, tap() {}, turn() {}, peek() {}, under: () => null, fill() {}, hint: () => '', update() {},
 };
 
 const TURN = Math.PI * 2;

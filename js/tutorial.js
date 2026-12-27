@@ -17,7 +17,7 @@ const $ = id => document.getElementById(id);
 const el = $('tutorial'), orbs = $('orbs'), demo = $('t_demo'), bar = $('t_bar'), tip = $('t_tip'), sees = $('t_sees');
 const KEY = 'astrogesture-tutorial', WELL_DONE_MS = 1100, STUCK_S = 7;
 const SPOTS = [[.58, .34], [.82, .52], [.6, .62]];   // where practice targets appear, as fractions of the screen
-const NONE = { turn: false, zoom: false, planets: false, swipe: false, back: false, dock: false, tools: false, land: false };
+const NONE = { turn: false, zoom: false, planets: false, swipe: false, back: false, dock: false, tools: false, land: false, stars: false };
 const ALL = Object.fromEntries(Object.keys(NONE).map(k => [k, true]));
 
 // --- Lessons ---------------------------------------------------------------------------
@@ -76,8 +76,8 @@ function begin() {
     Object.assign(state.allow, NONE, l.allow);
     if (l.system) toSystem();
     else if (!l.surface && surfaceMode()) liftOff();   // stepping back from the surface lesson
-    if (l.world !== undefined && (state.currentIdx !== l.world || !state.isSelectionMode)) selectPlanet(l.world);
-    else if (l.planet && !state.isSelectionMode) selectPlanet(state.currentIdx);
+    if (l.world !== undefined && (state.currentIdx !== l.world || !state.targetPlanet)) selectPlanet(l.world);
+    else if (l.planet && !state.targetPlanet) selectPlanet(state.currentIdx);
     document.body.classList.toggle('point-sun', !!l.sun); document.body.classList.toggle('show-names', !!l.allow.planets);
     updateUI(); L.changed = 0; L.at = state.currentIdx;
     $('t_count').textContent = `${n + 1} of ${lessons.length}`; $('t_title').textContent = l.title; $('t_say').textContent = l.say;
@@ -168,14 +168,14 @@ $('t_end').addEventListener('click', () => stopTutorial());
 // --- The controls sheet: everything on one page ----------------------------------------
 const controls = $('controls');
 const ROWS = {
-    hand: [['point', 'Point', 'Move your open hand'], ['pinch', 'Choose', 'Pinch, then let go'], ['turn', 'Look around', 'Pinch, hold and move'], ['zoom', 'Zoom', 'Hold, then push or pull'], ['flick', 'Next planet', 'Flick sideways and back'], ['land', 'Land', 'Pinch the planet again'], ['back', 'Go back', 'Tap thumb to middle finger'], ['crush', 'Crush the Sun', 'Pinch it and keep holding']],
-    mouse: [['mclick', 'Choose', 'Click'], ['mdrag', 'Look around', 'Drag'], ['mscroll', 'Zoom', 'Scroll'], ['mdock', 'Next planet', 'Click the row, or ← →'], ['mland', 'Land', 'Click the planet again'], ['msun', 'Go back', 'Click the Sun, or Esc'], ['mcrush', 'Crush the Sun', 'Hold the button down on it']],
+    hand: [['point', 'Point', 'Move your open hand'], ['pinch', 'Choose', 'Pinch, then let go'], ['turn', 'Look around', 'Pinch, hold and move'], ['zoom', 'Zoom', 'Hold, then push or pull'], ['flick', 'Next planet', 'Flick sideways and back'], ['land', 'Land', 'Pinch the planet again'], ['back', 'Go back', 'Tap thumb to middle finger'], ['crush', 'Crush the Sun', 'Pinch it and keep holding'], ['stars', 'Visit the stars', 'Pinch the last one in the row'], ['grasp', 'Hold a constellation', 'Pinch it and keep still']],
+    mouse: [['mclick', 'Choose', 'Click'], ['mdrag', 'Look around', 'Drag'], ['mscroll', 'Zoom', 'Scroll'], ['mdock', 'Next planet', 'Click the row, or ← →'], ['mland', 'Land', 'Click the planet again'], ['msun', 'Go back', 'Click the Sun, or Esc'], ['mcrush', 'Crush the Sun', 'Hold the button down on it'], ['mstars', 'Visit the stars', 'Click the last one in the row, or S']],
 };
 export const controlsOpen = () => controls.open;
 export function openControls(justLearned = false) {
     const s = source();
     $('c_title').textContent = justLearned ? 'You’ve got it' : 'Controls';
-    $('c_rows').classList.toggle('wide', ROWS[s].length > 6);
+    $('c_rows').classList.toggle('wide', ROWS[s].length > 6); $('c_rows').classList.toggle('five', ROWS[s].length > 8);
     $('c_rows').innerHTML = ROWS[s].map(([d, a, b]) => `<li><canvas data-demo="${d}"></canvas><b>${a}</b><span>${b}</span></li>`).join('');
     $('c_learn').textContent = justLearned ? 'Do it again' : 'Start the tutorial'; $('c_done').textContent = justLearned ? 'Start exploring' : 'Close';
     if (!controls.open) controls.show();

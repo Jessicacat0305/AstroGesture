@@ -98,7 +98,7 @@ export function updateOverlay(dt, view) {
         if (t.a > 0.004) t.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`;
     });
     updateCursor(dt, landing);
-    canvas.style.cursor = pointer.dragging ? 'grabbing' : pointed >= 0 ? 'pointer' : state.started ? 'grab' : 'default';
+    canvas.style.cursor = pointer.dragging || state.figure?.held ? 'grabbing' : pointed >= 0 || pointer.over?.type === 'figure' ? 'pointer' : state.started ? 'grab' : 'default';
 }
 
 // --- The hand cursor: a tiny star in a hoop. The hoop closes as you pinch, and over a button it becomes the button's outline ---

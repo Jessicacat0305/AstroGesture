@@ -112,8 +112,14 @@ number-flow { --number-flow-mask-height: .12em; --number-flow-char-height: 1.1em
 .disc i { width: 52px; height: 52px; background: center / contain no-repeat; will-change: transform; }
 .disc i.ringed { width: 124px; height: 124px; margin: -36px; } .disc i.glowing { width: 79px; height: 79px; margin: -13.5px; } .discs:has(.ringed) { gap: 40px; padding-left: 36px; } .discs:has(.glowing) { padding-left: 13px; } .discs:has(.ringed, .glowing) { scale: .74; transform-origin: 0 50%; }   /* so its rings, or its glow, keep off the words */
 #cmp[hidden] { display: block; visibility: hidden; }
+/* A constellation has facts of its own (js/atlas/card.js) */
+#card:not(.of-stars) > .star-facts, #card.of-stars > dl:not(.star-facts), #card:not(.a-sign) .of-sign, .star-facts [hidden] { display: none; }
+.of-stars #planet_name { font-size: min(clamp(56px, min(9.6vw, 17.5vh), 150px), calc(max(32vw, 460px) / var(--wide, 3))); }   /* --wide: how wide it is, in its own letters' height */
+.of-stars #planet_desc { max-width: 31ch; }
+.star-facts .look { grid-column: 1 / -1; } .star-facts .look dd { font-size: 18px; line-height: 1.35; letter-spacing: 0; white-space: normal; text-wrap: balance; max-width: 40ch; }
+#s_nth { margin-left: .06em; }
 [data-mode=planet] #card > * { animation: rise 290ms var(--out) both; animation-delay: 160ms; }
-[data-mode=planet] #card > :nth-child(3) { animation-delay: 210ms; } [data-mode=planet] #card > :nth-child(4) { animation-delay: 260ms; }
+[data-mode=planet] #card > :nth-child(3) { animation-delay: 210ms; } [data-mode=planet] #card > dl { animation-delay: 260ms; }
 @keyframes rise { from { opacity: 0; transform: translateY(12px); } }
 
 /* ---- Planet landings ---- */
@@ -182,6 +188,15 @@ body:not([data-surface=landed]) #sky_names { visibility: hidden; }
 .world .tip { bottom: 50%; left: 50%; padding: 0 0 13px; background: none; font-size: 15px; letter-spacing: .01em; text-shadow: 0 0 10px #000, 0 0 3px #000, 0 1px 14px #000; translate: -50% 4px; transform-origin: 50% 100%; transition: opacity 110ms var(--out), translate 110ms var(--out), scale 110ms var(--out); }
 .world:is(.is-over, :focus-visible) .tip { opacity: 1; scale: 1; translate: -50% 0; }
 @media (hover: hover) and (pointer: fine) { .world:hover .tip { opacity: 1; scale: 1; translate: -50% 0; } }
+/* The row of constellations stands in the same place, and takes over while you are among them (js/atlas/row.js) */
+#gate:not(.there), .among-stars #dock > .world, body:not(.among-stars) #signs { visibility: hidden; }
+#signs { position: absolute; left: 50%; bottom: 0; translate: -50% 0; display: flex; padding: 0 34px; max-width: 100vw; overflow: visible; touch-action: pan-x; scrollbar-width: none; --each: clamp(46px, calc((100vw - 150px) / 24), 55px); } #signs::-webkit-scrollbar { display: none; }
+#signs .world { width: var(--each); flex: none; } #signs .world:nth-child(2) { margin-left: 12px; } #signs .world:nth-child(14) { margin-left: 26px; }
+#signs .tip small { display: block; text-align: center; font-size: 13px; color: var(--ink-2); }
+.mark { position: absolute; left: calc(50% - 6px); bottom: -5px; width: 12px; height: 12px; fill: none; stroke: var(--ink); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .42; pointer-events: none; transition: opacity 200ms ease; overflow: visible; }
+.world:is(.is-over, :focus-visible, :hover) .mark { opacity: 1; } .here .mark { opacity: 1; stroke: var(--lamp); }
+.among-stars #shade { --row: radial-gradient(ellipse 58vw 110px at 50% calc(100% - 51px), transparent 72%, #000); }
+@media (max-width: 1280px) { #signs { overflow-x: auto; overflow-y: hidden; padding: 60px 24px 8px; bottom: -8px; } }
 
 /* ---- Webcam: helps you into frame, then leaves ---- */
 #video_container { position: fixed; right: var(--edge); top: 84px; width: 200px; aspect-ratio: var(--camera, 4 / 3); border-radius: 18px; overflow: hidden; background: #000; pointer-events: none; opacity: 0; scale: .95; transform-origin: calc(100% - 79px) -14px; transition: opacity 220ms var(--out), scale 220ms var(--out); box-shadow: 0 18px 50px rgba(0, 0, 0, .5), inset 0 0 0 1px var(--line); }
@@ -226,26 +241,31 @@ body:not([data-surface=landed]) #sky_names { visibility: hidden; }
 #controls h2 { font-size: 40px; font-weight: 200; letter-spacing: -.03em; line-height: 1.1; }
 #c_rows { list-style: none; margin: 22px 0 28px; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px 18px; }
 #c_rows.wide { grid-template-columns: repeat(4, 1fr); } #controls:has(#c_rows.wide) { width: min(1040px, calc(100vw - 40px)); }
+#c_rows.five { grid-template-columns: repeat(5, 1fr); } #controls:has(#c_rows.five) { width: min(1180px, calc(100vw - 40px)); }
 .tutoring #surface_caption { display: none; }   /* the lesson panel does the talking */
 #c_rows canvas { width: 100%; height: 138px; border-radius: 18px; background: radial-gradient(120% 120% at 60% 20%, #0a0c14, #030406 70%); display: block; margin-bottom: 10px; } #c_rows b { font-weight: 500; font-size: 18px; } #c_rows span { display: block; color: var(--ink-2); }
 #controls > div { display: flex; gap: 12px; } :is(.solid, .plain).is-over { box-shadow: 0 0 0 3px var(--lamp); }
 
 /* ---- Small screens ---- */
 @media (max-width: 820px) {
-    #dock { padding: 0 4px; max-width: calc(100vw - 16px); } .world { width: calc((100vw - 28px) / 9); height: 60px; }
+    #dock { padding: 0 4px; max-width: calc(100vw - 16px); } .world { width: calc((100vw - 28px) / 10); height: 60px; }
     #card { top: auto; bottom: 104px; translate: 0 0; width: calc(100vw - 2 * var(--edge)); } #shade { background: linear-gradient(0deg, rgba(0, 0, 0, .88) 30%, transparent 75%); } #planet_desc { min-height: 0; }
-    #card dl { gap: 12px 18px; } dd { font-size: 22px; } #tutorial { width: auto; right: var(--edge); top: auto; bottom: 96px; translate: 0 0; } #t_demo, #t_dots, #t_read { display: none; } #t_say { min-height: 0; } .tutoring #shade { background: linear-gradient(0deg, rgba(0, 0, 0, .92) 30%, transparent 62%); } #tutorial nav { gap: 18px; } #c_rows, #c_rows.wide { grid-template-columns: repeat(2, 1fr); } #c_rows canvas { height: 100px; } #controls { padding: 24px 22px; } #video_container { width: 120px; }
+    #card dl { gap: 12px 18px; } dd { font-size: 22px; } #tutorial { width: auto; right: var(--edge); top: auto; bottom: 96px; translate: 0 0; } #t_demo, #t_dots, #t_read { display: none; } #t_say { min-height: 0; } .tutoring #shade { background: linear-gradient(0deg, rgba(0, 0, 0, .92) 30%, transparent 62%); } #tutorial nav { gap: 18px; } #c_rows:is(ul, .wide, .five) { grid-template-columns: repeat(2, 1fr); } #c_rows canvas { height: 100px; } #controls { padding: 24px 22px; } #video_container { width: 120px; }
     #title div { flex-direction: column; width: 100%; max-width: 320px; }
 }
 @media (max-height: 760px) and (max-width: 820px) { dl p { display: none; } #planet_desc { font-size: 17px; margin-top: 8px; } #card dl { gap: 8px 18px; margin-top: 12px; } dd { font-size: 20px; } }   /* a phone with the browser's own bars showing */
 @media (max-height: 700px) and (min-width: 821px) { #planet_desc { font-size: 17px; min-height: 0; } dd { font-size: 23px; } dl p { display: none; } #t_say { font-size: 17px; min-height: 2.9em; } #t_tip { min-height: 1.5em; font-size: 15px; margin-top: 8px; } #t_meter { margin-top: 10px; } #t_demo { height: 130px; } #tutorial { top: 45%; } #cmp p { display: none; } #card { top: 46%; } }
+/* A constellation has more to say than a world, so in a low window its card is set tighter, and on a phone it says less: there the figure needs the room */
+@media (max-height: 860px) and (min-width: 821px) { .of-stars #planet_name { font-size: min(clamp(48px, 13vh, 120px), calc(max(32vw, 460px) / var(--wide, 3))); } .of-stars #planet_desc { font-size: 18px; line-height: 1.3; min-height: 0; margin-top: 10px; } #card.of-stars dl { gap: 9px 28px; margin-top: 12px; } .of-stars dd { font-size: 23px; } .star-facts .look dd { font-size: 16px; } }
+@media (max-height: 640px) and (min-width: 821px) { .star-facts :is(p, .look) { display: none; } }
+@media (max-width: 820px) { .of-stars #planet_name { font-size: min(56px, calc(86vw / var(--wide, 3))); } .of-stars #planet_desc { font-size: 17px; margin-top: 6px; } #card.of-stars dl { gap: 8px 18px; margin-top: 10px; } .star-facts :is(.look, .size), .a-sign .best { display: none; } .of-stars dd { font-size: 20px; } }
 @media (max-height: 480px) and (orientation: landscape) { #title p { display: none; } #title div { margin-top: auto; } .solid, .plain { height: 44px; } }   /* on a phone on its side there's no room for the words between the Sun and the buttons */
 @media (max-height: 560px) and (min-width: 821px) { #planet_type, #planet_desc, #cmp { display: none; } #card { top: 51%; } #planet_name { font-size: 52px; } #card dl { gap: 8px 28px; margin-top: 10px; } }   /* a phone on its side */
 @media (prefers-reduced-motion: reduce) {
     #title > *, #dawn, [data-mode=planet] #card > *, #t_body.enter > *, #hand_btn svg { animation: none !important; }
     #dawn, body > canvas { transition: none !important; } #night, #spark { display: none; }
     #dock, #tools, #back_btn, #notice, .tip, #video_container { translate: none; transition-property: opacity, visibility; }
-    #notice, .world .tip { translate: -50% 0; }
+    #notice, .world .tip { translate: -50% 0; } #truth { transition-property: opacity; }
 }
 
 /* ---- Constellations ---- */
@@ -259,6 +279,19 @@ body:not([data-surface=landed]) #sky_names { visibility: hidden; }
 .constellation-caption.name small { color: var(--ink); line-height: 1.3; }
 .constellation-star.name { font-size: 12px; color: #e0eaf6; white-space: nowrap; text-shadow: 0 1px 4px #000, 0 0 9px #000; }
 @media (max-width: 680px) { .constellation-caption.name { bottom: 91px; } }
+.constellation-caption.name .go { color: var(--lamp); }
+
+/* ---- Among the constellations (js/atlas/labels.js) ---- */
+/* The names of its stars and how far away each one is, as you go round it, and what that means in one line */
+.name.star-name { white-space: nowrap; line-height: 1.25; color: #fff; text-shadow: 0 0 8px #000, 0 0 2px #000; }
+:is(.star-name, #truth)::before { content: ''; position: absolute; z-index: -1; inset: -14px -26px; background: radial-gradient(closest-side, rgba(0, 0, 0, .78), rgba(0, 0, 0, .6) 55%, transparent); }   /* where the dust is bright, it would swallow the letters */
+#truth::before { inset: -26px -60px; }
+.name.star-name small { color: var(--ink); opacity: .86; font-variant-numeric: tabular-nums; }
+#truth { position: fixed; margin: 0; left: 62%; bottom: 112px; translate: -50% 8px; width: max-content; max-width: 56vw; text-align: center; font-size: clamp(22px, 2vw, 32px); font-weight: 300; line-height: 1.25; letter-spacing: -.01em; text-shadow: 0 0 18px #000, 0 0 8px #000, 0 0 3px #000; pointer-events: none; opacity: 0; transition: opacity 260ms var(--out), translate 260ms var(--out); }
+#truth.open { opacity: 1; translate: -50% 0; transition-duration: 480ms; } #truth small { display: block; margin-top: 2px; font-size: 16px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
+/* Then the words step aside */
+.going-round :is(#card, #shade) { opacity: 0; transition: opacity 320ms var(--out); }
+@media (max-width: 820px) { #truth { left: 50%; bottom: auto; top: 112px; width: auto; max-width: none; inset-inline: 16px; translate: 0 8px; text-wrap: balance; } #truth.open { translate: 0 0; } }
 
 /* ---- The film: hold the Sun (js/finale) ---- */
 #film_caption, #film_skip { position: fixed; margin: 0; }
@@ -269,7 +302,7 @@ body:not([data-surface=landed]) #sky_names { visibility: hidden; }
 #film_caption small { position: absolute; inset: 100% -5em auto; margin-top: .3em; font-size: clamp(15px, .46em, 21px); font-weight: 400; letter-spacing: 0; color: var(--ink-2); opacity: 0; }   /* under the line, without moving it */
 #film_skip { opacity: 0; right: 0; bottom: calc(4.25vh - 24px); padding: 14px var(--edge); font-size: 14px; color: var(--ink-2); }   /* the padding makes it easy to press */
 /* The interface steps out of the way while you squeeze */
-.crushing :is(#dock, #tools, #back_btn, #names, #card, #shade, #cursor, #notice) { opacity: 0 !important; transition: opacity 420ms var(--out); }
-.filming :is(#dock, #tools, #back_btn, #names, #card, #shade, #cursor, #notice, #constellation_names) { opacity: 0 !important; visibility: hidden; pointer-events: none; }
+.crushing :is(#dock, #tools, #back_btn, #names, #card, #shade, #cursor, #notice, #star_names, #truth) { opacity: 0 !important; transition: opacity 420ms var(--out); }
+.filming :is(#dock, #tools, #back_btn, #names, #card, #shade, #cursor, #notice, #constellation_names, #star_names, #truth) { opacity: 0 !important; visibility: hidden; pointer-events: none; }
 .filming > canvas { cursor: none !important; }
 .filming #video_container.open { opacity: .55; }   /* while the camera is on you can always see what it sees */

@@ -1,17 +1,18 @@
 // ui.js — the 2D overlay: title, planet card, buttons and messages.
 // It reads `state` to decide what to show, and its buttons write back to `state`.
 
-import { state, resetView, turned, HOME } from './state.js';
+import { atlas, state, resetView, turned, HOME } from './state.js';
 import { worlds } from './bodies.js';
 import { clamp, spring } from './helpers.js';
 import { isFlying } from './camera.js';
+import { tried } from './tryout.js';
 import { LAND_HINT_AT, canLand, clearDive, landingSite, liftOff, recentreSurface, surfaceMode, surfaceMoved } from './surface.js';
 
 const $ = id => document.getElementById(id);
 const card = $('card'), hold = $('hold_ring'), notice = $('notice');
 const backLabel = $('back_label'), caption = $('surface_caption');
 const readings = $('lander_readings'), summary = $('surface_summary'), values = [...readings.querySelectorAll('dd')];
-const listeners = { select: [], leave: [], camera: [], begin: [], skip: [] };
+const listeners = { select: [], stars: [], leave: [], camera: [], begin: [], skip: [] };   // select: a world. stars: a constellation
 export const onUI = (type, fn) => listeners[type].push(fn);
 const tell = (type, ...a) => listeners[type].forEach(fn => fn(...a));
 
@@ -19,12 +20,13 @@ const tell = (type, ...a) => listeners[type].forEach(fn => fn(...a));
 let morph = null;
 import('torph').then(({ TextMorph }) => {
     morph = new TextMorph({ element: $('planet_name'), duration: 420, ease: 'cubic-bezier(0.23, 1, 0.32, 1)', locale: 'en' });
-    if (state.isSelectionMode) morph.update(worlds[state.currentIdx].mesh.name);
+    if (state.isSelectionMode) updateUI();
 }).catch(() => {});
 import('number-flow').then(() => document.body.classList.add('numbers')).catch(() => {});
-function setNumber(id, value, digits) {
-    const el = $(id); el.format = { maximumFractionDigits: digits, minimumFractionDigits: digits };
-    if (el.update) el.update(value); else el.textContent = value.toLocaleString(undefined, el.format);
+export const setName = name => { if (morph) morph.update(name); else $('planet_name').textContent = name; };
+export function setNumber(id, value, digits, useGrouping = true) {   // a year is written without a comma
+    const el = $(id); el.format = { maximumFractionDigits: digits, minimumFractionDigits: digits, useGrouping };
+    if (el.update) { el.animated = tried.numbers; el.update(value); } else el.textContent = value.toLocaleString(undefined, el.format);
 }
 
 // --- Planet card ---
@@ -41,7 +43,7 @@ const headings = Object.fromEntries(['dist', 'day', 'year', 'temp'].map(k => [k,
 const usual = Object.fromEntries(Object.entries(headings).map(([k, el]) => [k, el.textContent]));
 const split = text => { const [n, ...unit] = text.split(' '); return [n, unit.join(' ')]; };
 function fillCard(d) {
-    if (morph) morph.update(d.name); else $('planet_name').textContent = d.name;
+    setName(d.name); card.classList.remove('of-stars');   // js/atlas/card.js fills it in for a constellation
     $('planet_desc').textContent = d.desc; $('planet_type').textContent = d.type;
     for (const k in headings) headings[k].textContent = d.labels?.[k] ?? usual[k];
     setNumber('f_dist', d.realDist, d.realDist < 1000 ? 1 : 0); $('f_light').textContent = d.star ? `Its light takes ${sunlight(d.realDist)} to reach us` : `Sunlight takes ${sunlight(d.realDist)}`;
@@ -67,20 +69,28 @@ export function updateCard(dt, portraits) {
 // --- Mode ---
 export function updateUI() {
     document.body.dataset.mode = !state.started ? 'title' : state.isSelectionMode ? 'planet' : 'system';
-    state.targetPlanet = state.isSelectionMode ? worlds[state.currentIdx] : null;
+    if (!state.isSelectionMode) state.figure = null;
+    state.targetPlanet = state.isSelectionMode && !state.figure ? worlds[state.currentIdx] : null;
+    document.body.classList.toggle('among-stars', !!state.figure);
     card.inert = !state.isSelectionMode;
     const ok = state.started && !state.sheet && !state.film;
     $('back_btn').disabled = !ok || !state.isSelectionMode || !state.allow.back; $('back_btn').inert = $('back_btn').disabled;
     $('dock').inert = !ok || !state.allow.dock; $('tools').inert = !ok || !state.allow.tools;
-    if (state.isSelectionMode) fillCard(state.targetPlanet.mesh.userData);
+    if (state.figure) atlas.fill(); else if (state.isSelectionMode) fillCard(state.targetPlanet.mesh.userData);
 }
 export function selectPlanet(i) {
     if (!state.started || state.film) return;
     if (surfaceMode() && liftOff(i === state.currentIdx ? null : () => selectPlanet(i))) return;
     clearDive();
-    state.currentIdx = i; state.isSelectionMode = true; Object.assign(state, { focusYaw: 0, focusPitch: 0, focusZoom: 1 });
-    updateUI(); tell('select');
+    state.currentIdx = i; state.figure = null; arrive(); tell('select');
 }
+// A constellation is a place like a world is, and what works at one works at the other
+export function selectFigure(shot) {
+    if (!state.started || state.film || !state.allow.stars) return;
+    if (surfaceMode() && liftOff(() => selectFigure(shot))) return;
+    clearDive(); state.figure = shot; arrive(); tell('stars');
+}
+function arrive() { state.isSelectionMode = true; Object.assign(state, { focusYaw: 0, focusPitch: 0, focusZoom: 1 }); updateUI(); }
 export function exitSelection() {
     if (!state.isSelectionMode || liftOff(exitSelection)) return;
     clearDive(); state.isSelectionMode = false; updateUI(); tell('leave');
@@ -90,7 +100,10 @@ export function goBack() {
     if (!state.allow.back || state.sheet || liftOff()) return;
     state.isSelectionMode ? exitSelection() : resetView();
 }
-export function cyclePlanet(step) { if (state.isSelectionMode && state.allow.swipe && !state.sheet) selectPlanet((state.currentIdx + step + worlds.length) % worlds.length); }
+export function cyclePlanet(step) {
+    if (!state.isSelectionMode || !state.allow.swipe || state.sheet) return;
+    if (state.figure) atlas.next(step); else selectPlanet((state.currentIdx + step + worlds.length) % worlds.length);
+}
 
 // --- Hand control status ---
 let cameraNote = 0;
@@ -153,9 +166,10 @@ export function updateStatus(dt, source) {
             hint = `${hand ? `Pinch ${name} again` : `Click ${name}`} to ${d.star ? 'dive down to its surface, or hold to crush it' : clouds ? `dive into ${name}’s clouds` : 'land'}`;
         }
     }
+    if (state.figure) hint = atlas.hint(dt, source);
     cameraNote = Math.max(0, cameraNote - dt);
     if (state.started) say(state.film || document.body.classList.contains('tutoring') ? '' : cameraNote > 0 ? 'Camera off. Press C or the camera button to turn it back on' : h.camera === 'loading' ? 'Starting your camera' : h.camera === 'on' && searching > 2 ? 'Hold your open hand up to the camera' : hint);
-    const moved = surface ? surfaceMoved() : state.isSelectionMode ? Math.abs(state.focusYaw) + Math.abs(state.focusPitch) + Math.abs(state.focusZoom - 1) > 0.15
+    const moved = surface ? surfaceMoved() : state.figure ? Math.abs(state.focusZoom - 1) > 0.15 : state.isSelectionMode ? Math.abs(state.focusYaw) + Math.abs(state.focusPitch) + Math.abs(state.focusZoom - 1) > 0.15
         : turned() + Math.abs(state.cameraAngleX - HOME.cameraAngleX) + Math.abs(state.freeZoom / HOME.freeZoom - 1) > 0.25;
     document.body.classList.toggle('moved', moved); $('reset_btn').disabled = !moved;
 }

@@ -43,6 +43,9 @@ const LOOPS = {
     land: k => { const p = bump(k, .22, .32, .4, .5), g = seg(k, .48, .86); return { x: .05, y: .02, pinch: p, squeeze: p, ring: 1 - seg(k, .42, .48), px: 0, py: .1, big: 1, rust: 1, scale: mix(1, 4.4, g), dust: g * (1 - seg(k, .9, 1)), blur: g * .6 }; },
     sun: k => { const m = seg(k, .05, .38); return { x: mix(-.4, 0, m), y: mix(.15, -.3, m), pinch: bump(k, .46, .56, .64, .74), px: 0, py: -.3, sun: 1, ring: bump(k, .34, .4, .7, .78), squeeze: bump(k, .46, .56, .64, .74) }; },
     crush: k => { const c = seg(k, .2, .8), gone = seg(k, .82, .88); return { x: .02, y: .04, pinch: bump(k, .08, .18, .92, 1), px: 0, py: .1, sun: 1, big: 1, scale: mix(1.2, .24, c) * (1 - gone), hot: c, rays: c * (1 - gone), burst: seg(k, .84, 1) }; },
+    // the Lion instead of a planet: how lit he is, how much of his lines is drawn, how big he is, and where
+    stars: k => { const m = seg(k, .04, .26), p = bump(k, .34, .44, .5, .6), g = seg(k, .46, .74), out = 1 - seg(k, .93, 1); return { x: mix(-.8, -.04, m), y: mix(-.42, -.02, m), pinch: p, lion: (.45 + .55 * seg(k, .18, .3)) * out * seg(k, 0, .06), lines: .35 * seg(k, .18, .3) + .65 * g, lx: .1 * (1 - g), ly: mix(.06, .16, g), ls: mix(.2, .66, g) }; },
+    grasp: k => { const h = bump(k, .1, .2, .8, .88), g = bump(k, .28, .46, .82, .96), c = seg(k, .5, .7), x = mix(-.12, .34, c) * (1 - seg(k, .9, 1)) - .12 * seg(k, .9, 1); return { x, y: mix(.02, -.3, g), pinch: h * (1 - .7 * g), lion: 1, lines: 1, lx: mix(0, x + .08, g), ly: mix(.14, .24, g), ls: mix(.66, .27, g) }; },
     // the mouse versions move an arrow instead of a hand
     mclick: k => ({ mouse: 1, ...LOOPS.pinch(k), x: .02, y: .1 }),
     mdrag: k => ({ mouse: 1, ...LOOPS.turn(k), y: .16 }),
@@ -51,8 +54,9 @@ const LOOPS = {
     msun: k => ({ mouse: 1, ...LOOPS.sun(k) }),
     mland: k => ({ mouse: 1, ...LOOPS.land(k) }),
     mcrush: k => ({ mouse: 1, ...LOOPS.crush(k), x: .03, y: .07 }),
+    mstars: k => ({ mouse: 1, ...LOOPS.stars(k), x: mix(-.8, .1, seg(k, .04, .26)), y: mix(-.42, .06, seg(k, .04, .26)) }),
 };
-const SECONDS = { land: 3.4, mland: 3.4, visit: 3.4, turn: 3.6, zoom: 3.8, mdrag: 3.6, mscroll: 3.8, back: 3.2, crush: 4.4, mcrush: 4.4 }, STILL = { crush: .66, mcrush: .66, land: .36, mland: .36, back: .44, visit: .46, show: .6, point: .6, pinch: .46, turn: .5, zoom: .5, flick: .42, sun: .6, mclick: .46, mdrag: .5, mscroll: .5, mdock: .5, msun: .5 };
+const SECONDS = { land: 3.4, mland: 3.4, visit: 3.4, turn: 3.6, zoom: 3.8, mdrag: 3.6, mscroll: 3.8, back: 3.2, crush: 4.4, mcrush: 4.4, stars: 4, mstars: 4, grasp: 4.4 }, STILL = { stars: .8, mstars: .8, grasp: .6, crush: .66, mcrush: .66, land: .36, mland: .36, back: .44, visit: .46, show: .6, point: .6, pinch: .46, turn: .5, zoom: .5, flick: .42, sun: .6, mclick: .46, mdrag: .5, mscroll: .5, mdock: .5, msun: .5 };
 
 const STAR = '#f5efe6', EMBER = '#ffb066', EARTH = 2, MARS = 3, TURN = Math.PI * 2;
 const canvasOf = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
@@ -86,7 +90,7 @@ export function drawDemo(canvas, name, time) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
     const f = LOOPS[name](reducedMotion ? STILL[name] : (time / (SECONDS[name] || 2.8)) % 1);
     over = f.mouse ? 1 : whose(); const X = x => cx + x * u * over, Y = y => cy - y * u * .8, t = reducedMotion ? 0 : time;
-    if (f.planet !== 0) planet(ctx, f, X, Y, u, t);
+    if (f.lion !== undefined) lion(ctx, f, X, Y, u, t); else if (f.planet !== 0) planet(ctx, f, X, Y, u, t);
     if (f.scroll !== undefined) return wheel(ctx, f, X, Y, time);
     f.mouse ? arrow(ctx, f, X, Y) : hand(ctx, f, X, Y, u, dpr, w, h, t);
 }
@@ -162,6 +166,17 @@ function planet(ctx, f, X, Y, u, t) {
     if (f.burst > 0 && f.burst < 1) for (const late of [0, .16]) { const b = clamp((f.burst - late) / (1 - late)); ctx.globalAlpha = (1 - b) * (late ? .5 : 1); ctx.strokeStyle = STAR; ctx.lineWidth = .6 + 2.4 * (1 - b); ctx.beginPath(); ctx.arc(x, y, u * 1.2 * b, 0, TURN); ctx.stroke(); ctx.globalAlpha = 1; }
     rings(ctx, x, y, r, f, t, true); ball(ctx, x, y, r, f, (f.spin || 0) * over + t * .2); rings(ctx, x, y, r, f, t, false);
     if (f.dust > .01) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = f.dust * .75; ctx.fillStyle = '#b5704a'; ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); ctx.restore(); }   // the dust you land through
+}
+
+// --- The Lion, for the constellations: his real stars, and the lines between them
+const LION = [[-1, .62], [-.3, .53], [.35, -.07], [.55, .09], [1, .01], [1, -.19], [-.54, .27], [.16, -.63], [.38, -.37]], BIG = [1.5, 1.3, 1.5, 1, .9, 1, 1, 1.8, 1], MANE = [[0, 1, 2, 3, 4, 5], [0, 6, 7, 8, 2]];
+function lion(ctx, f, X, Y, u, t) {
+    if (f.lion < .01) return;
+    const at = LION.map(([x, y]) => [X(f.lx) + x * f.ls * u, Y(f.ly) - y * f.ls * u]);
+    ctx.save(); ctx.strokeStyle = STAR; ctx.fillStyle = '#fff'; ctx.lineWidth = 1; ctx.globalAlpha = .6 * f.lion;
+    for (const path of MANE) { const gone = f.lines * (path.length - 1); ctx.beginPath(); path.forEach((p, i) => { if (!i) return ctx.moveTo(...at[p]); const k = clamp(gone - i + 1), a = at[path[i - 1]]; if (k) ctx.lineTo(mix(a[0], at[p][0], k), mix(a[1], at[p][1], k)); }); ctx.stroke(); }
+    at.forEach(([x, y], i) => { const r = BIG[i] * (.75 + .25 * f.ls), a = f.lion * (.85 + .15 * Math.sin(t * 2.3 + i * 1.7)); ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(x, y, r, 0, TURN); ctx.fill(); ctx.globalAlpha = a * .16; ctx.beginPath(); ctx.arc(x, y, r * 2.6, 0, TURN); ctx.fill(); });
+    ctx.restore();
 }
 
 // --- The hand: a window cut out of the night, with a thin bright rim and its bones drawn as a constellation ----------
