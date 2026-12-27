@@ -79,22 +79,32 @@ export function follower(knobs) {
 // The shape of your hand by itself: its 21 joints as they lie round the palm, however you hold or turn it. Moving the whole hand
 // therefore doesn't change them, and they can be smoothed without anything lagging behind
 const PALM = [0, 5, 9, 13, 17], CALM = 0.2, LIVELY = 0.85, SAME = 0.012, OTHER = 0.09, DEEP = 0.35, EASE = 45;   // how much of a change it takes over from one picture: of one below SAME palm lengths, of one above OTHER, and of a change in depth. And how quickly it eases there, per second
+const SMEARED = [0.05, 0.13], STILL = 0.05;   // a quick hand is a smear in the picture: its palm looks wider, and a finger can disappear as if it were folded. A smear shorter than the first of these, in palm lengths, does no harm; one longer than the second isn't believed, and the shape takes over only this share of it
 export function shaper() {
-    let q = null, now = null, whole = 1;
+    let q = null, now = null, whole = 1, was = null;
+    // How far the hand went since the last picture, in all and by itself: one that comes nearer also goes outwards in the picture, by as much as it grows. A smear makes the palm longer or wider, nearer makes it both. And nobody knows how far a hand went that has only just come
+    function way(middle, points) {
+        const sides = [[0, 9], [5, 17]].map(([a, b]) => Math.hypot(points[a][0] - points[b][0], points[a][1] - points[b][1]) || 1e-6), before = was; was = { middle, sides }; if (!before) return [0, Infinity];
+        const [a, b] = sides.map((s, i) => s / before.sides[i]), grown = a > 1 && b > 1 ? Math.min(a, b) : a < 1 && b < 1 ? Math.max(a, b) : 1;
+        const [all, own] = [1, grown].map(k => Math.hypot(...middle.map((m, i) => m - before.middle[i] * k))); return [all, Math.min(all, own)];
+    }
     const spread = () => PALM.reduce((s, i) => s + q[i][0] ** 2 + q[i][1] ** 2, 0);
     return {
-        // Gives the middle of the palm, and which way it points and how long it is as one arrow. Turning and stretching the shape by that arrow gives the joints
-        see(points) {
+        // Gives the middle of the palm, and which way it points and how long it is as one arrow. Turning and stretching the shape by that arrow gives the joints.
+        // And smear, how long a smear your hand can be in this picture, in palm lengths: at the most as long as the way it went since the last one. And sure, how far the picture can be believed, 0 to 1.
+        // size is how long the palm looks
+        see(points, size) {
             const middle = [0, 1].map(k => PALM.reduce((s, i) => s + points[i][k], 0) / PALM.length), d = points.map(p => [p[0] - middle[0], p[1] - middle[1], p[2]]);
             let ax = points[9][0] - points[0][0], ay = points[9][1] - points[0][1];
             if (q) { ax = ay = 0; for (const i of PALM) { ax += (q[i][0] * d[i][0] + q[i][1] * d[i][1]) / whole; ay += (q[i][0] * d[i][1] - q[i][1] * d[i][0]) / whole; } }   // the arrow that fits the whole palm best
-            const long = Math.max(ax * ax + ay * ay, 1e-6), seen = d.map(([x, y, z]) => [(x * ax + y * ay) / long, (y * ax - x * ay) / long, z / Math.sqrt(long)]);
-            if (!q) { q = seen; now = q.map(p => [...p]); whole = spread(); return { middle, arrow: [ax, ay] }; }
-            seen.forEach(([x, y, z], i) => { const p = q[i], k = mix(CALM, LIVELY, step(SAME, OTHER, Math.hypot(x - p[0], y - p[1]))); p[0] += (x - p[0]) * k; p[1] += (y - p[1]) * k; p[2] += (z - p[2]) * DEEP; });
+            const long = Math.max(ax * ax + ay * ay, 1e-6), [went, moved] = way(middle, points), smear = went / size, sure = 1 - step(...SMEARED, moved / size), k0 = mix(STILL, 1, sure);
+            const seen = d.map(([x, y, z]) => [(x * ax + y * ay) / long, (y * ax - x * ay) / long, z / Math.sqrt(long)]);
+            if (!q) { q = seen; now = q.map(p => [...p]); whole = spread(); return { middle, arrow: [ax, ay], smear, sure }; }
+            seen.forEach(([x, y, z], i) => { const p = q[i], k = mix(CALM, LIVELY, step(SAME, OTHER, Math.hypot(x - p[0], y - p[1]))) * k0; p[0] += (x - p[0]) * k; p[1] += (y - p[1]) * k; p[2] += (z - p[2]) * DEEP * k0; });
             const fit = Math.sqrt(whole / spread()); for (const p of q) { p[0] *= fit; p[1] *= fit; }
-            return { middle, arrow: [ax, ay] };
+            return { middle, arrow: [ax, ay], smear, sure };
         },
         at(dt) { const k = 1 - Math.exp(-EASE * dt); now.forEach((p, i) => p.forEach((v, n) => { p[n] += (q[i][n] - v) * k; })); return now; },
-        reset() { q = now = null; },
+        reset() { q = now = was = null; },
     };
 }

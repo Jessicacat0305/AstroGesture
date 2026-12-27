@@ -66,7 +66,7 @@ Visit one, and it builds itself a body out of stardust and comes to life:
 *   **Asteroid Belt**: 9,000 rocks and 15,000 grains of dust between Mars and Jupiter, with the lanes Jupiter keeps empty.
 *   **Comet Flyby**: A bright comet streaks along an inclined orbit, trailing a long fading tail.
 *   **Real Facts**: Distance, sunlight travel time, size beside Earth, day, year and temperature. Numbers roll as you move between planets.
-*   **Fewer Accidental Gestures**: A flick only counts once your hand comes back, so quickly pointing somewhere never switches planets. Drifting back from the camera while you look around never leaves the planet, and just after you let go, your hand can't set off a flick or a back tap.
+*   **Fewer Accidental Gestures**: A flick only counts once your hand comes back, so quickly pointing somewhere never switches planets. Drifting back from the camera while you look around never leaves the planet, and just after you let go, your hand can't set off a flick or a back tap. In a dark room a quick hand is only a smear in the picture, where pinched fingers look open and open ones look folded. So what you were doing goes on for a moment, until a clear picture says otherwise.
 *   **Camera Off Any Time**: Press `C` or the camera button to stop the webcam completely and carry on with the mouse.
 
 ---
@@ -130,7 +130,7 @@ Moving an open hand only ever points, so you can rest or reposition it without t
 
 > The cursor ring closes as your fingers do, so you can see a pinch coming. Buttons pull the cursor in. Rings of light open round the planet nearest your hand, with threads to it from your fingertips. They close as you pinch, its whole orbit appears, and the planets slow down while you choose. Otherwise each planet leaves only a fading trail; zoom right out to see every orbit. Orbits are the real shapes: tilted, slightly oval, faster near the Sun. The star in the middle of the ring lies between your thumb and first finger, where a pinch closes. Your hand is as sensitive sideways as up and down, near the camera or far from it, and you never run out of room: reach past the edge of the screen and the space you point in comes along. A webcam only sees your hand 15 to 30 times a second, each time a little late, so the app keeps working out where it must be by now, and draws that in every frame (a Kalman filter, in `js/follow.js`). Your video never leaves the computer.
 
-> **If it doesn't follow you well:** turn on a light. In the dark a webcam takes half as many pictures, and a moving hand is a blur in them. On a Mac, switch off Center Stage (the video button in the menu bar), which moves the picture while you move your hand.
+> **If it doesn't follow you well:** turn on a light. In the dark a webcam takes half as many pictures, and a moving hand is a blur in them. The app allows for both, up to a point. On a Mac, switch off Center Stage (the video button in the menu bar), which moves the picture while you move your hand.
 
 ![The whole system, with a hand pointing at Earth and the dock of worlds below](screenshots/free-exploration.jpg)
 
@@ -255,7 +255,7 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/hand.js` | Draws your hand as a window onto a deeper sky, and finds it in 3D | how the hand looks |
 | `js/webcam.js` | Picks and opens the camera, and has the hand found in each picture | which camera is used, how sure it must be that it sees a hand |
 | `js/gestures.js` | What your hand means: `see()` works out pointing, pinch, fist, back tap and flick in each picture, and `followHand()` moves the pointer and the hand you see in every frame | how a pose is recognised, or its sensitivity (the "Sensitivity knobs" block at the top) |
-| `js/follow.js` | Where your hand is at this moment, worked out from pictures that are already old | how closely and how calmly the pointer follows |
+| `js/follow.js` | Where your hand is at this moment, worked out from pictures that are already old, and how far a blurred one can be believed | how closely and how calmly the pointer follows |
 | `js/hand-worker.js` | Finds the hand in each webcam picture with MediaPipe, on a thread of its own so the picture on screen never waits for it, not even while the graphics card builds the model's shaders | — |
 | `js/interaction.js` | One control layer for hand, mouse, touch and keys | turn speed, throw, tap distance, keys |
 | `js/lock.js` | The rings of light round the world you point at, the threads to it, the star that flies when you choose, and the mark where you would land | how aiming and choosing look |

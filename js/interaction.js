@@ -33,7 +33,7 @@ const CHOICE_MS = 700;                           // how long closing fingers kee
 const MAGNET_PX = 30, DOCK_PX = 55;              // buttons pull the hand cursor in from this far; the row of worlds from further
 const PINCH_MEMORY_MS = 160, CLOSING_MEMORY_MS = 450;   // closing your fingers nudges the cursor, so a pinch counts for what you were just pointing at, and for longer if you'd already started closing
 
-export const pointer = { x: 0, y: 0, source: 'mouse', touch: false, visible: false, pressed: false, dragging: false, zooming: false, touchPinch: false, strength: 0, over: null, crush: 0, shut: false, lastInput: performance.now() };   // touch = the 'mouse' is a finger on the screen; crush = how far you've squeezed the Sun, 0 to 1; shut = the film closes the stand-in hand for you
+export const pointer = { x: 0, y: 0, source: 'mouse', touch: false, visible: false, pressed: false, dragging: false, zooming: false, touchPinch: false, strength: 0, over: null, crush: 0, shut: false, owed: [0, 0], lastInput: performance.now() };   // touch = the 'mouse' is a finger on the screen; crush = how far you've squeezed the Sun, 0 to 1; shut = the film closes the stand-in hand for you; owed = how far the view still is from where a holding hand has led it while the camera couldn't see it, in screen halves
 const events = new EventTarget();
 export const on = (type, fn) => events.addEventListener(type, e => { if (fn(e.detail) === true) e.preventDefault(); });
 const emit = (type, detail) => !events.dispatchEvent(new CustomEvent(type, { detail, cancelable: true }));   // true if a listener claimed it
@@ -64,15 +64,15 @@ export const onControls = () => pointer.source === 'mouse' ? overUI : pointer.ov
 
 // How fast a holding hand went between so many milliseconds ago, in screen halves per second. Opening your fingers moves your hand a little by itself, so whether you are throwing the view shows in what it did before that
 const BEFORE = [130, 300];
-function lately(trail, from, to) { const now = performance.now(); let x = 0, y = 0; for (const [t, dx, dy] of trail) if (now - t >= from && now - t < to) { x += dx; y += dy; } return [x * 1000 / (to - from), y * 1000 / (to - from)]; }
+function lately(trail, from, to, view = false) { const now = performance.now(), k = view ? 1 : 3; let x = 0, y = 0; for (const m of trail) if (now - m[0] >= from && now - m[0] < to) { x += m[k]; y += m[k + 1]; } return [x * 1000 / (to - from), y * 1000 / (to - from)]; }
 function thrown(d) {
     if (!d.trail.length) return [d.vx, d.vy];
     const a = lately(d.trail, ...BEFORE), b = lately(d.trail, 0, BEFORE[0]); if (a[0] * b[0] + a[1] * b[1] <= 0) return [0, 0];
     return Math.hypot(...a) < Math.hypot(...b) ? a : b;
 }
 
-// moved = how far a hand really went, for it goes on past the edge of the screen and the view goes with it
-export function pointTo(x, y, source, moved = null) {
+// moved = how far a hand really went, for it goes on past the edge of the screen and the view goes with it. really = the same, when the view is still making up for what the hand did before
+export function pointTo(x, y, source, moved = null, really = moved) {
     wake(); pointer.source = source; pointer.visible = true; if (source === 'hand') pointer.touch = false;
     pointer.x = x; pointer.y = y;   // a hand has been smoothed before it gets here (js/follow.js)
     if (!drag || state.sheet) return;
@@ -90,11 +90,11 @@ export function pointTo(x, y, source, moved = null) {
     else {
         // The view begins to give as soon as a holding hand moves, and more and more until it is sure you aren't choosing something. So it never tears itself loose.
         // And as your fingers open it stays where you left it, unless you are throwing it
-        drag.trail.push([now, dx, dy]); while (now - drag.trail[0][0] > BEFORE[1]) drag.trail.shift();
+        drag.trail.push([now, dx, dy, ...(really ?? [dx, dy])]); while (now - drag.trail[0][0] > BEFORE[1]) drag.trail.shift();
         drag.firm = damp(drag.firm, pointer.strength, 3, dt);   // how firmly you hold it: loosely is fine
         const opening = smoothstep(drag.firm - pointer.strength, 0.04, 0.2) * (1 - smoothstep(Math.hypot(...lately(drag.trail, ...BEFORE)), 0.25, 0.7)), want = pointer.dragging ? 1 - opening : Math.min(give, 1) ** 2;
         drag.give = damp(drag.give, want, want < drag.give ? 40 : 14, dt);
-        calm = smoothstep(Math.hypot(...lately(drag.trail, 0, BEFORE[0])), 0.008, 0.04);   // no hand is ever quite still, but the view is
+        calm = smoothstep(Math.hypot(...lately(drag.trail, 0, BEFORE[0], true)), 0.008, 0.04);   // no hand is ever quite still, but the view is
     }
     if (pointer.zooming) { drag.vx = drag.vy = 0; drag.trail = []; return; }   // pushing or pulling: hold the view still
     if (pointer.dragging || give) turn(dx * drag.give * calm, dy * drag.give * calm);
@@ -120,7 +120,7 @@ export function release(cancelled = false) {
     drag = null; pointer.pressed = false; d.over?.el?.classList.remove('is-pressed'); wake(); let answered = cancelled;   // what you choose, and what you give back, has a sound of its own (js/answers.js)
     if (pointer.dragging) {
         pointer.dragging = false;
-        if (!cancelled && !still && !surfaceMode() && !state.figure) { const [x, y] = thrown(d); spin.x = clamp(x, -THROW, THROW); spin.y = clamp(y, -THROW, THROW) * 0.6; }   // let go while moving and it keeps turning
+        if (!cancelled && !still && !state.figure) { const [x, y] = surfaceMode() ? [0, 0] : thrown(d), [ox, oy] = pointer.source === 'hand' ? pointer.owed : [0, 0]; spin.x = clamp(x + ox * SPIN_FRICTION, -THROW, THROW); spin.y = clamp(clamp(y, -THROW, THROW) * 0.6 + oy * SPIN_FRICTION, -THROW, THROW); }   // let go while moving and it keeps turning. Your head doesn't, when you stand somewhere, and a constellation goes back by itself
     } else if (pointer.crush > GIVES[0] && d.over?.index === SUN_INDEX) {   // the Sun had begun to give way, and you let it go: that wasn't a tap
         answered = true;
     } else if (state.figure?.held) {   // you had it in your hand, and it flies back out

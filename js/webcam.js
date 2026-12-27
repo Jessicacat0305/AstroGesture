@@ -12,8 +12,9 @@ const options = {
     baseOptions: { delegate: 'GPU' },   // the model itself joins these once it has been downloaded
     runningMode: 'VIDEO', numHands: 1,
     // How certain MediaPipe has to be before it decides something is a hand, 0 to 1.
-    // Higher = pickier, so it ignores things that aren't really hands.
-    minHandDetectionConfidence: 0.65, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5   // once it has your hand, it holds on through blur and quick moves
+    // Higher = pickier: it ignores things that aren't really hands, but takes longer to find yours again after a quick move in a dark room.
+    // The first number at 0.5 saw a hand that wasn't there in 1 of 792 looks at photographs of faces and rooms, at 0.65 in none.
+    minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5   // once it has your hand, it holds on through blur and quick moves
 };
 
 // find() looks at the newest picture and promises the points of the hand in it. In a worker, the page goes on drawing meanwhile.
