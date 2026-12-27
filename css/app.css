@@ -249,18 +249,25 @@ body:not([data-surface=landed]) #sky_names { visibility: hidden; }
 /* ---- Small screens ---- */
 @media (max-width: 820px) {
     #dock { padding: 0 4px; max-width: calc(100vw - 16px); } .world { width: calc((100vw - 28px) / 10); height: 60px; }
-    #card { top: auto; bottom: 104px; translate: 0 0; width: calc(100vw - 2 * var(--edge)); } #shade { background: linear-gradient(0deg, rgba(0, 0, 0, .88) 30%, transparent 75%); } #planet_desc { min-height: 0; }
-    #card dl { gap: 12px 18px; } dd { font-size: 22px; } #tutorial { width: auto; right: var(--edge); top: auto; bottom: 96px; translate: 0 0; } #t_demo, #t_dots, #t_read { display: none; } #t_say { min-height: 0; } .tutoring #shade { background: linear-gradient(0deg, rgba(0, 0, 0, .92) 30%, transparent 62%); } #tutorial nav { gap: 18px; } #c_rows:is(ul, .wide, .five) { grid-template-columns: repeat(2, 1fr); } #c_rows canvas { height: 100px; } #controls { padding: 24px 22px; } #video_container { width: 120px; }
+    #planet_desc { min-height: 0; } #card dl { gap: 12px 18px; } dd { font-size: 22px; } #tutorial { width: auto; right: var(--edge); top: auto; bottom: 96px; translate: 0 0; } #t_demo, #t_dots, #t_read { display: none; } #t_say { min-height: 0; } .tutoring #shade { background: linear-gradient(0deg, rgba(0, 0, 0, .92) 30%, transparent 62%); } #tutorial nav { gap: 18px; } #c_rows:is(ul, .wide, .five) { grid-template-columns: repeat(2, 1fr); } #c_rows canvas { height: 100px; } #controls { padding: 24px 22px; } #video_container { width: 120px; }
     #title div { flex-direction: column; width: 100%; max-width: 320px; }
 }
+@media (max-width: 820px) and (orientation: portrait) { #card { top: auto; bottom: 104px; translate: 0 0; width: calc(100vw - 2 * var(--edge)); } #shade { background: linear-gradient(0deg, rgba(0, 0, 0, .88) 30%, transparent 75%); } }   /* the words go under the world. js/helpers.js has the same rule */
+@media (max-width: 820px) and (orientation: landscape) { #card { width: min(470px, 50vw); } }
 @media (max-height: 760px) and (max-width: 820px) { dl p { display: none; } #planet_desc { font-size: 17px; margin-top: 8px; } #card dl { gap: 8px 18px; margin-top: 12px; } dd { font-size: 20px; } }   /* a phone with the browser's own bars showing */
 @media (max-height: 700px) and (min-width: 821px) { #planet_desc { font-size: 17px; min-height: 0; } dd { font-size: 23px; } dl p { display: none; } #t_say { font-size: 17px; min-height: 2.9em; } #t_tip { min-height: 1.5em; font-size: 15px; margin-top: 8px; } #t_meter { margin-top: 10px; } #t_demo { height: 130px; } #tutorial { top: 45%; } #cmp p { display: none; } #card { top: 46%; } }
 /* A constellation has more to say than a world, so in a low window its card is set tighter, and on a phone it says less: there the figure needs the room */
 @media (max-height: 860px) and (min-width: 821px) { .of-stars #planet_name { font-size: min(clamp(48px, 13vh, 120px), calc(max(32vw, 460px) / var(--wide, 3))); } .of-stars #planet_desc { font-size: 18px; line-height: 1.3; min-height: 0; margin-top: 10px; } #card.of-stars dl { gap: 9px 28px; margin-top: 12px; } .of-stars dd { font-size: 23px; } .star-facts .look dd { font-size: 16px; } }
 @media (max-height: 640px) and (min-width: 821px) { .star-facts :is(p, .look) { display: none; } }
 @media (max-width: 820px) { .of-stars #planet_name { font-size: min(56px, calc(86vw / var(--wide, 3))); } .of-stars #planet_desc { font-size: 17px; margin-top: 6px; } #card.of-stars dl { gap: 8px 18px; margin-top: 10px; } .star-facts :is(.look, .size), .a-sign .best { display: none; } .of-stars dd { font-size: 20px; } }
+@media (max-width: 820px) and (orientation: landscape) { .of-stars #planet_name { font-size: min(56px, calc(46vw / var(--wide, 3))); } }
+/* On a tablet held upright, or in half of a big screen, they go under a constellation too, which needs the whole width */
+@media (min-width: 821px) and (orientation: portrait) {
+    #card.of-stars { top: auto; bottom: 108px; translate: 0 0; width: calc(100vw - 2 * var(--edge) - 2.4vw); } .among-stars #shade { background: linear-gradient(0deg, rgba(0, 0, 0, .88) 30%, transparent 75%); } #truth { left: 50%; }
+    .of-stars #planet_desc { max-width: 62ch; min-height: 0; margin-top: 12px; } #card.of-stars dl { grid-template-columns: repeat(4, 1fr); gap: 16px 24px; margin-top: 20px; } .of-stars dd { font-size: 22px; } .star-facts .look { grid-column: span 2; }
+}
 @media (max-height: 480px) and (orientation: landscape) { #title p { display: none; } #title div { margin-top: auto; } .solid, .plain { height: 44px; } }   /* on a phone on its side there's no room for the words between the Sun and the buttons */
-@media (max-height: 560px) and (min-width: 821px) { #planet_type, #planet_desc, #cmp { display: none; } #card { top: 51%; } #planet_name { font-size: 52px; } #card dl { gap: 8px 28px; margin-top: 10px; } }   /* a phone on its side */
+@media (max-height: 560px) and (orientation: landscape) { #planet_type, #planet_desc, #cmp { display: none; } #card { top: 51%; } #planet_name { font-size: 52px; } #card dl { gap: 8px 28px; margin-top: 10px; } }   /* a phone on its side */
 @media (prefers-reduced-motion: reduce) {
     #title > *, #dawn, [data-mode=planet] #card > *, #t_body.enter > *, #hand_btn svg { animation: none !important; }
     #dawn, body > canvas { transition: none !important; } #night, #spark { display: none; }
@@ -279,6 +286,8 @@ body:not([data-surface=landed]) #sky_names { visibility: hidden; }
 .constellation-caption.name small { color: var(--ink); line-height: 1.3; }
 .constellation-star.name { font-size: 12px; color: #e0eaf6; white-space: nowrap; text-shadow: 0 1px 4px #000, 0 0 9px #000; }
 @media (max-width: 680px) { .constellation-caption.name { bottom: 91px; } }
+@media (orientation: portrait) { .among-stars .constellation-caption.name { top: 80px; bottom: auto; } }   /* the words about the one you're at are down there */
+@media (max-width: 1000px) and (orientation: landscape) { .among-stars .constellation-caption.name { left: 74%; max-width: 44vw; } }
 .constellation-caption.name .go { color: var(--lamp); }
 
 /* ---- Among the constellations (js/atlas/labels.js) ---- */
@@ -291,7 +300,7 @@ body:not([data-surface=landed]) #sky_names { visibility: hidden; }
 #truth.open { opacity: 1; translate: -50% 0; transition-duration: 480ms; } #truth small { display: block; margin-top: 2px; font-size: 16px; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
 /* Then the words step aside */
 .going-round :is(#card, #shade) { opacity: 0; transition: opacity 320ms var(--out); }
-@media (max-width: 820px) { #truth { left: 50%; bottom: auto; top: 112px; width: auto; max-width: none; inset-inline: 16px; translate: 0 8px; text-wrap: balance; } #truth.open { translate: 0 0; } }
+@media (max-width: 820px) and (orientation: portrait) { #truth { left: 50%; bottom: auto; top: 112px; width: auto; max-width: none; inset-inline: 16px; translate: 0 8px; text-wrap: balance; } #truth.open { translate: 0 0; } }
 
 /* ---- The film: hold the Sun (js/finale) ---- */
 #film_caption, #film_skip { position: fixed; margin: 0; }

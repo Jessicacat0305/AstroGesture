@@ -13,7 +13,7 @@ import { atlas, state, resetView, ZOOM_MIN, ZOOM_MAX } from './state.js';
 import { grade } from './scene.js';
 import { planets, SUN_INDEX } from './bodies.js';
 import { planetAt, behindSun, isFlying } from './camera.js';
-import { selectPlanet, exitSelection, cyclePlanet, goBack } from './ui.js';
+import { selectPlanet, exitSelection, cyclePlanet, goBack, onUI } from './ui.js';
 import { clamp, damp, mix } from './helpers.js';
 import { FOCUS_NEAR, clearDive, pushDive, beginDive, canLand, surfaceMode, turnSurface, recentreSurface } from './surface.js';
 import { GIVES } from './finale/timeline.js';
@@ -73,7 +73,7 @@ function thrown(d) {
 
 // moved = how far a hand really went, for it goes on past the edge of the screen and the view goes with it
 export function pointTo(x, y, source, moved = null) {
-    wake(); pointer.source = source; pointer.visible = true;
+    wake(); pointer.source = source; pointer.visible = true; if (source === 'hand') pointer.touch = false;
     pointer.x = x; pointer.y = y;   // a hand has been smoothed before it gets here (js/follow.js)
     if (!drag || state.sheet) return;
     const [dx, dy] = moved ?? [x - drag.x, y - drag.y], now = performance.now(), dt = Math.max((now - drag.t) / 1000, 1e-3);
@@ -233,6 +233,7 @@ export function pointerOnSky() {
 // --- Mouse, touch and keyboard ---
 export function initInteraction(element) {
     canvas = element;
+    for (const type of ['select', 'stars', 'leave']) onUI(type, () => { if (drag) drag.over = null; });   // you went away while you held it, so letting go no longer chooses it
     const at = e => [e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2];
     const touches = new Map(); let pinch = 0;
     const handBusy = () => state.hand.tracked;

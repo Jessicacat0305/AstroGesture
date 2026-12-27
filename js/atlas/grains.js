@@ -12,7 +12,7 @@ import { GAP, GRAINS } from './dust.js';
 
 export const AWAY = 600, UNIT = .6, BONES = 32, STARS = 40;   // AWAY: how far from you it stands in the scene
 const SIDE = 256, STEP = 1 / 30;   // GRAINS is SIDE × SIDE. A frame that took longer than STEP seconds is worked out in several steps
-export const ready = renderer.extensions.has('EXT_color_buffer_float');   // a few phones can't keep places this exactly. They get the stars and the lines
+export let ready = renderer.extensions.has('EXT_color_buffer_float');   // a few phones and old tablets can't keep places this exactly, or not so much at once (see check). They get the stars, the lines and the drawing
 
 // What the bones and the stars are doing now. First row: each bone's matrix, in three rows of four. Second: where each star is in the figure, and how many times as far off it stands
 // as the figure does. Third: the light it is giving to the dust round it just now, and how much of its steady light has been lit. Fourth: its colour
@@ -181,6 +181,9 @@ export async function pack({ rest, way, bone, lit, more, line, net }, rested) {
 }
 // Puts another figure's dust in place of this one's: the grains stay where they are, and set off for their new places. Nothing: there is no figure any more
 export function dress(set) { for (const k in pages) pages[k].value = set ? set[k] : nothing; if (set) veil.geometry = cover.geometry = set.net; dots.visible = veil.visible = cover.visible = !!set; }
+
+// Some say they can and then draw nothing. Ask while nothing is waiting to be drawn, or everything has to wait for the answer
+export function check() { const gl = renderer.getContext(), was = renderer.getRenderTarget(); renderer.setRenderTarget(states[0]); if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) ready = false; renderer.setRenderTarget(was); }
 
 let now = 0;
 export function step(dt) {

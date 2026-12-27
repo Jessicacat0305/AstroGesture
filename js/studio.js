@@ -6,7 +6,7 @@
 // and only adding light where there is a glow.
 
 import * as THREE from 'three';
-import { renderer } from './scene.js';
+import { caughtUp, renderer } from './scene.js';
 import { shared } from './space.js';
 import { dress, planets } from './bodies.js';
 import { corona, sunMesh } from './sun.js';
@@ -125,7 +125,6 @@ export function light({ lamp, at, radius }, x, y, z, r, bright) {
 
 // --- Portraits ---
 const PX = 256, paper = new THREE.WebGLRenderTarget(PX, PX, { depthBuffer: false }), sheet = document.createElement('canvas'); sheet.width = sheet.height = PX;
-const pause = ms => new Promise(done => setTimeout(done, ms));
 // Its pictures have to be in first, but for those only the film needs
 export const canPose = ({ ball }) => Object.values(ball.material.uniforms).every(({ value }) => !value?.isTexture || value.image || value.userData.later);
 // Draws a world's portrait on `paper`
@@ -142,8 +141,7 @@ export async function portrait(c) {
     const gl = renderer.getContext(), bytes = new Uint8ClampedArray(PX * PX * 4), copy = gl.createBuffer(), was = renderer.getRenderTarget();
     renderer.setRenderTarget(paper); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, copy); gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes.length, gl.STREAM_READ); gl.readPixels(0, 0, PX, PX, gl.RGBA, gl.UNSIGNED_BYTE, 0);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); renderer.setRenderTarget(was);
-    const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
-    do await pause(8); while (gl.clientWaitSync(done, 0, 0) === gl.TIMEOUT_EXPIRED); gl.deleteSync(done);
+    await caughtUp();
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, copy); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, bytes); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteBuffer(copy);
     // The card counts rows from the bottom, and its colours are already multiplied by how solid they are
     const out = new ImageData(PX, PX);

@@ -25,6 +25,7 @@ const SAG = 9, ENDS = 74;                               // how much higher the e
 const TALL = 168, SIDE = 96;                            // the part of the window that is drawn: how high, and how far past the row on each side
 const SPIN = .16, FAST = 2.6;                           // radians a second, at rest and under your hand
 const TAIL = 30, TAIL_S = .42, TRAIL = 96;              // the star's tail: points, seconds, and how many places it remembers
+const SETTLE_MS = 500;                                  // so long after one row has given way to the other a click is still the second half of a double click, meant for what was there before
 const ROUND = 1.15, WAVE = 760;                         // how fast the star goes round, in radians a second, and how fast a pluck runs along the line, in px a second
 
 const dock = document.getElementById('dock'), look = getComputedStyle(dock), { smoothstep } = THREE.MathUtils;
@@ -34,7 +35,7 @@ export const portraits = {};   // name -> picture, for "Beside Earth, to scale" 
 export function place(home, name, across, go, body = null) {
     const el = document.createElement('button'); el.className = 'world'; el.dataset.hit = ''; el.setAttribute('aria-label', name);
     el.innerHTML = `<span class="world-reach"></span><span class="world-disc"></span><span class="tip" aria-hidden="true">${name}</span>`;
-    el.addEventListener('click', e => { if (e.detail) el.blur(); go(); }); home.append(el);   // clicked with the mouse it lets go of the keyboard, or the arrow keys would light it up again
+    el.addEventListener('click', e => { if (e.detail) el.blur(); if (performance.now() - changed > SETTLE_MS) go(); }); home.append(el);   // clicked with the mouse it lets go of the keyboard, or the arrow keys would light it up again
     return { el, body, reach: el.firstChild, disc: el.children[1], tip: el.lastChild, size: across / 2, grow: spring(1), born: spring(0), dip: spring(0), spin: SPIN, now: '', cx: 0, w: 0, x: 0, y: 0, r: 0, k: 0, lit: 0 };
 }
 export const goHome = () => { if (state.allow.back) exitSelection(); };
@@ -42,7 +43,7 @@ const worlds = cast.map((body, i) => place(dock, i ? body.name : 'Solar system',
 export const gate = place(dock, 'Constellations', 35, () => atlas.visit()); gate.el.id = 'gate';   // no picture of its own until js/atlas/row.js gives it one
 // Every place is measured from the middle of the window, where both rows have theirs
 const rows = [{ el: dock, items: [...worlds, gate], open: 1, seen: true, wide: 0, fit: 1, at: () => state.isSelectionMode && state.currentIdx !== SUN_INDEX ? state.currentIdx + 1 : 0 }];   // open: how much of it is there. at: which place you're at. Visiting the Sun lights the Sun
-let row = rows[0], half = 0, fit = 1, picture = null;   // half: of the width of what is drawn
+let row = rows[0], half = 0, fit = 1, picture = null, changed = -1e9;   // half: of the width of what is drawn
 export function addRow(el, items, at, draw) { rows.push({ el, items, open: 0, seen: false, wide: 0, fit: 1, at }); picture = draw; measure(); }
 const history = [];
 export function measure() {
@@ -54,7 +55,7 @@ export function measure() {
     history.length = 0;
 }
 // A phone is too narrow for the constellations, and there the row slides
-export function slide() { const r = rows[1], from = r.wide / 2 + r.el.scrollLeft; for (const i of r.items) i.cx = i.el.offsetLeft + i.w / 2 - from; }
+export function slide() { const r = rows[1]; if (!r) return; const from = r.wide / 2 + r.el.scrollLeft; for (const i of r.items) i.cx = i.el.offsetLeft + i.w / 2 - from; }
 
 // --- The line and the star ---
 const line = { size: view, thread: lay.thread, wave: { value: new THREE.Vector2() }, pluck: { value: new THREE.Vector3(0, 9, 0) }, here: lay.here, hand: { value: new THREE.Vector2() }, drawn: { value: 0 } };
@@ -115,7 +116,7 @@ addEventListener('resize', measure); document.fonts.ready.then(measure); measure
 // Going somewhere plucks the line there, and it runs out both ways
 let plucked = 0;
 function pluck() { if (!reducedMotion) { const r = state.figure && rows[1] || rows[0]; plucked = r.items[r.at()].x; line.pluck.value.set(plucked, 0, 6); } }
-for (const type of ['select', 'stars', 'leave']) onUI(type, pluck);
+for (const type of ['select', 'stars', 'leave']) onUI(type, () => { if ((state.figure && rows[1] || rows[0]) !== row) changed = performance.now(); pluck(); });
 
 // --- Portraits, one at a time while nothing is moving, and at once if the card is waiting for one ---
 let posing = false, rest = 0;

@@ -140,6 +140,12 @@ export function buildFlat() {
     const ready = [build(early.flat, holdPass.target), build([gradePass.material], null)]; renderer.setRenderTarget(was); return Promise.all(ready);
 }
 
+// Resolves when the graphics card has done all it was given so far. To ask it something before that holds up the page
+export async function caughtUp() {
+    const gl = renderer.getContext(), done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+    do await new Promise(next => setTimeout(next, 8)); while (gl.clientWaitSync(done, 0, 0) === gl.TIMEOUT_EXPIRED); gl.deleteSync(done);
+}
+
 // Keep the render size in sync with the window.
 function resize() {
     const w = window.innerWidth, h = window.innerHeight;

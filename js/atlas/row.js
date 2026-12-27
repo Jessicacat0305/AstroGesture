@@ -38,7 +38,7 @@ const MARKS = [
 
 const row = document.createElement('div'); row.id = 'signs'; row.setAttribute('role', 'group'); row.setAttribute('aria-label', 'Constellations'); document.getElementById('dock').append(row);
 const items = [place(row, 'Solar system', 33, goHome), ...order.map((id, i) => {
-    const { name, sign } = facts[id], it = place(row, name, ACROSS, () => atlas.visit(id));
+    const { name, sign } = facts[id], it = place(row, name, ACROSS, () => atlas.tap(id));
     if (sign) { it.el.setAttribute('aria-label', `${name}, star sign from ${sign}`); it.tip.insertAdjacentHTML('beforeend', `<small>${sign}</small>`); it.el.insertAdjacentHTML('beforeend', `<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><path d="${MARKS[i]}"/></svg>`); }
     return it;
 })];
@@ -104,6 +104,7 @@ export function mark(id) {
     const el = items[here].el, keys = document.activeElement; if (keys && (row.contains(keys) || keys === gate.el) && keys !== el) el.focus({ preventScroll: true });
     row.scrollTo({ left: el.offsetLeft + el.offsetWidth / 2 - row.clientWidth / 2, behavior: reducedMotion || !row.scrollLeft ? 'auto' : 'smooth' });
 }
+addEventListener('resize', () => { if (state.figure) mark(state.figure.id); });
 for (const type of ['select', 'leave']) onUI(type, () => { if (row.contains(document.activeElement)) (type === 'leave' ? gate.el : document.querySelectorAll('#dock > .world')[state.currentIdx === 8 ? 0 : state.currentIdx + 1]).focus({ preventScroll: true }); mark(null); });
 
 like(state.figure?.id ?? 'Ori'); liked = 'Ori';

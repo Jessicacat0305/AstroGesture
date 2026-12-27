@@ -55,7 +55,7 @@ function aim(time) {
         end.applyAxisAngle(UP, fYaw + sway * Math.sin(time * 0.12) * 0.06);
         b.crossVectors(UP, end).normalize(); end.applyAxisAngle(b, -fPitch);
         // Look past the planet, so there is room for the words: it sits right of them. On a tall narrow screen it sits above them, and far enough back to fit
-        const above = narrow() && camera.aspect < 1, back = wide * (above ? Math.max(0.76 / camera.aspect, 1.3) : 1);
+        const above = narrow(), back = wide * (above ? Math.max(0.76 / camera.aspect, 1.3) : 1);
         end.multiplyScalar(size * 4.1 * back * fZoom).add(p);
         a.subVectors(p, end).normalize(); b.crossVectors(a, UP).normalize(); if (above) b.cross(a);
         endLook.copy(p).addScaledVector(b, -size * (above ? 0.7 : 0.85) * back);

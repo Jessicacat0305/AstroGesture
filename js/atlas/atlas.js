@@ -18,11 +18,11 @@ import * as figures from './figures.js';
 import { facts, order, signs } from './facts.js';
 import { shotOf } from './shot.js';
 import { fill, rollNumbers } from './card.js';
-import { updateLamp, warmLamp } from './lamp.js';
+import { standsIn, updateLamp, warmLamp } from './lamp.js';
 import { prepare, updateLabels } from './labels.js';
 import { glint, updateGlint, warmGlint } from './glint.js';
 import { button, mark, onPoint, ready } from './row.js';
-import { arrived, click, leave, noteOf, pointed, setOff, sounds } from './sounds.js';
+import { arrived, click, leave, noteOf, pointed, setOff, sing, singing, sounds } from './sounds.js';
 
 const SHOW_AT = .42;                                       // how far along the flight out is when its stars begin to light
 const HOLD_S = .5, GATHER_S = .7;                          // how long you hold still before it comes to your hand, and how long it takes
@@ -44,7 +44,7 @@ atlas.visit = (id = null) => {
     selectFigure(shotOf(id));
 };
 atlas.next = step => { done.next = 1; atlas.visit(order[(order.indexOf(state.figure.id) + step + order.length) % order.length]); };
-atlas.tap = id => { if (id !== state.figure?.id) return atlas.visit(id); if (figures.act()) done.wake = 1; };
+atlas.tap = id => { if (id !== state.figure?.id) return atlas.visit(id); if (showing === id && !isFlying() && figures.act()) done.wake = 1; };
 atlas.fill = () => fill(state.figure.id);
 
 onUI('stars', () => {
@@ -64,7 +64,8 @@ atlas.turn = (dx, dy) => { const f = state.figure; if (f.held) return; state.foc
 // With the arrow keys you look at it from one side for as long as you keep one down
 atlas.peek = way => { const f = state.figure; if (f.held || isFlying()) return; f.peeking = way; state.focusYaw = PEEK[0] * way; state.focusPitch = PEEK[1]; };
 addEventListener('keyup', e => { if (state.figure && /^Arrow(Up|Down)$/.test(e.key)) state.figure.peeking = 0; if (e.key === 'Enter') key = 0; });
-let key = 0; addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat && state.figure && e.target.tagName !== 'BUTTON') key = performance.now(); });
+let key = 0; addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat && state.figure && !state.sheet && e.target.tagName !== 'BUTTON') key = performance.now(); });
+addEventListener('blur', () => { key = 0; if (state.figure) state.figure.peeking = 0; });   // you let go of the key somewhere else
 atlas.under = p => {
     const { id } = state.figure, reach = REACH[p.source === 'mouse' && p.touch ? 'touch' : p.source] * (p.over?.id === id ? 1.5 : 1);
     return showing === id && figures.touching(p.x, p.y) < reach ? id : atlas.inSky();
@@ -88,8 +89,9 @@ let waited = 0, gone = 0, onward = false;   // onward: to another one, not home
 function letGo() { figures.hide(); showing = null; gone = 0; onward = true; }
 atlas.update = (dt, time) => {
     const shot = state.figure, id = shot?.id ?? null; rollNumbers(); updateLamp(dt, time);
-    if (!shot && !figures.stage.visible && !put && !body.contains('going-round')) return;   // its stars may still be on their way back
+    if (!shot && !figures.stage.visible && !put && !body.contains('going-round') && !singing()) return;   // its stars may still be on their way back, or its last note
     if (!shot) { if (showing) letGo(); onward = false; }
+    if (shot && (shot.free || showing === id && !isFlying() && !standsIn(id))) shot.free = damp(shot.free, 1, 1.4, dt);
     if (!shot || flight.t < 1) away(false); else if (!there) { there = true; away(true); arrived(id); beside(id); }
 
     // The figure looks right from one place only. On the way there that place comes along with you, so that every star lights exactly where it shines in
@@ -105,7 +107,7 @@ atlas.update = (dt, time) => {
 
     // Held still, it comes to your hand
     const still = shot && showing === id && !isFlying() ? Math.max(holdingFigure(), key ? (performance.now() - key) / 1000 : 0) : 0;
-    if (shot) { if (!shot.held && still > HOLD_S) { shot.held = true; done.hold = 1; } else if (shot.held && !pointer.pressed && !key) shot.held = false; }
+    if (shot) { if (!shot.held && still > HOLD_S && figures.hasBody(id)) { shot.held = true; done.hold = 1; } else if (shot.held && !pointer.pressed && !key) shot.held = false; }
     feel.hold = held.to(shot?.held ? 1 : 0, reducedMotion ? .01 : GATHER_S, dt); if (feel.hold < .001) feel.hold = 0; else if (feel.hold > .999) feel.hold = 1;
     if (feel.hold || shot?.held) carry(shot?.held, dt);
 
@@ -114,6 +116,7 @@ atlas.update = (dt, time) => {
     const was = feel.turned; feel.turned = shot ? shot.turned : damp(feel.turned, 0, 8, dt);
     if (shot && !pointer.dragging && !shot.peeking && was > IN_LINE && feel.turned <= IN_LINE && loose > .14) { click(id); glint(id); loose = 0; } else loose = Math.max(loose, feel.turned > .02 ? feel.turned : 0);
     if (feel.turned > .2) done.drag = 1;
+    sing(dt, showing === id ? id : null, feel.turned, smoothstep(feel.turned, ...figures.APART));
 
     figures.update(dt, time, feel); updateGlint(dt, id);
     // The words step aside while you go round it: then the whole window is sky, and its stars go right across it
@@ -137,13 +140,14 @@ const FIRST_S = 4.5, EACH_S = 8, BREAK_S = 1.6, HINTS = {
     hold: (how, who) => `${how === 'hand' ? 'Pinch' : how === 'mouse' ? 'Press' : 'Touch'} and keep still to take ${who} in your hand`,
     sign: () => 'Your own star sign is in the row below',
     next: how => ({ hand: 'Flick sideways for the next one', mouse: 'Press → for the next one', touch: 'Choose the next one from the row below' })[how],
-}; let hinting = null, kept = '';
+}; let hinting = null, kept = ''; const told = new Set();   // told: since you last did something
 atlas.hint = (dt, source) => {
     const all = Object.keys(done).length; if (all !== kept) { kept = all; try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* the same */ } }
     if (isFlying() || state.figure.held || pointer.dragging) { hinting = null; since = Math.min(since, FIRST_S - 1); return ''; }
-    since += dt; const left = Object.keys(HINTS).filter(k => !done[k]), n = Math.floor((since - FIRST_S) / EACH_S); if (n < 0 || n >= left.length + (hinting ? 1 : 0)) return '';
-    if ((since - FIRST_S) % EACH_S > EACH_S - BREAK_S) { hinting = null; return ''; }
-    hinting ??= left[Math.min(n, left.length - 1)]; if (!hinting || done[hinting]) return '';
+    since += dt; const t = (since - FIRST_S) % EACH_S; if (t < 0) { hinting = null; told.clear(); return ''; } if (t > EACH_S - BREAK_S) { hinting = null; return ''; }
+    // Nothing to wake or to hold until its body is there
+    if (!hinting && t < 1) { const solid = figures.hasBody(state.figure.id); hinting = Object.keys(HINTS).find(k => !done[k] && !told.has(k) && (solid || k !== 'wake' && k !== 'hold')); told.add(hinting); }
+    if (!hinting || done[hinting]) return '';
     return HINTS[hinting](source === 'hand' ? 'hand' : pointer.touch ? 'touch' : 'mouse', facts[state.figure.id].meaning);
 };
 

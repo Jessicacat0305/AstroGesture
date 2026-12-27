@@ -10,6 +10,14 @@ Crush the Sun in your hand and this film plays, drawn live:
 
 ![Nine worlds under the same hand: a flare leaving the Sun, a fresh crater on Mercury, a hole in the clouds of Venus, a hurricane on Earth, a dust storm on Mars, stirred clouds on Jupiter, a white storm on Saturn, diamonds raining inside Uranus and a dark storm on Neptune](screenshots/worlds.jpg)
 
+Move your hand across the night sky and the constellations light up behind it:
+
+![A hand made of night sky held up above the planets. Beside it glows the outline of an archer drawn in stardust, as wide as the solar system in front of it](screenshots/night-sky.jpg)
+
+Visit one, and it builds itself a body out of stardust and comes to life:
+
+![Twelve constellations awake: Orion swinging his club, the Lion roaring, the Archer's arrow leaving as a shooting star, the Scorpion striking, the Water Bearer pouring, the Swan in flight, Cassiopeia hung upside down, the Bull pawing the ground, Andromeda breaking her chains, the Maiden with her ear of wheat, the Little Bear turning the sky by its tail, and the Lyre playing](screenshots/constellations.jpg)
+
 ## 🚀 Features
 
 *   **Crush the Sun**: Pinch the Sun and keep holding. It buckles and gives way in jolts, tearing streams of light off every planet, until it collapses in your hand and a half-minute film plays, drawn live by the graphics card. The Sun explodes and takes Earth, Jupiter and Saturn with it; what is left falls into a black hole, and you go in after it. Then you pull back from the Sun, past the Milky Way and past every galaxy, until the whole universe turns out to be a hand: yours, moving as you move. Close it, and everything begins again. One short story runs through it all, told in the picture a line at a time: *Once there was a star. Then you closed your hand.* Let go early and the Sun springs back.
@@ -36,8 +44,8 @@ Crush the Sun in your hand and this film plays, drawn live:
 *   **A Real Night Sky**: About 5,000 real stars, each in its true place and colour, in front of NASA's map of the Milky Way, all lined up with the planets' path. Rest your pointer (hand or mouse) on empty sky and the constellation under it draws itself in, with its name, its brightest stars and, for the famous ones, a short fact.
 *   **Your Hand Is a Lamp**: The night sky is full of figures, too faint to see. Move your hand (or the mouse) across it and stardust gathers into their drawings and lights up, warm where you are, then cools and scatters again behind you. When the planets have formed, the Sun's light runs out over the whole sky and shows them all for a moment.
 *   **Twenty-Two Constellations to Visit**: The twelve signs of the zodiac, Orion, the Great Bear and the Little Bear, Cassiopeia, Andromeda, Pegasus, the Swan, the Lyre, the Great Dog and the Southern Cross. Fly out to one, and 65,536 grains of stardust stream in along the lines between its stars and build a body in relief, engraved like the figures in the old star atlases and lit by its own stars.
-    *   **Wake it** and it moves. Orion swings his club, the Lion roars, the Bull charges and bursts into stars, the Archer's arrow leaves as a shooting star, the Swan's wings beat right out over the edges of the picture, Cassiopeia is hung upside down from her throne, the Lyre plays itself, the Little Bear turns the whole sky round the Pole Star, and the Southern Cross points the way south.
-    *   **Go round it** and every star slides out to where it really is. The stars of a constellation are nowhere near each other: only from here do they make a picture. Let go and they fall back into line.
+    *   **Wake it** and it moves. Orion swings his club, the Lion roars, the Bull charges and bursts into stars, the Archer's arrow leaves as a shooting star, the Milky Way streams past the Swan's beating wings, Cassiopeia is hung upside down from her throne, the Lyre plays itself, the Little Bear turns the whole sky round the Pole Star, and the Southern Cross points the way south. The picture can't hold them: a wing, a claw or a bow that reaches the edge goes on over the black bars.
+    *   **Go round it** and every star slides out to where it really is. The stars of a constellation are nowhere near each other: only from here do they make a picture. They sing as they go. In line it is one note, and each star slides from there to a note of its own, the farther the lower. Let go and they fall back into line, and into one note again.
     *   **Hold it**: keep still, and it comes to stand over your fingertips.
     *   **Go on to the next one** and it bursts in its own colours. Its dust flies along with you and becomes the other.
     *   **Its card** says when the Sun is really in front of your star sign, in which year the light you see tonight set out, the best month to see it, and what to look for.

@@ -18,7 +18,7 @@ const LOWEST = 392, STEPS = [0, 2, 4, 7, 9];   // Neptune's note, a G, and the f
 const BELL = [[1, 1, 1.5], [1.0035, .6, 1.5], [2.756, .26, .45], [5.404, .09, .16]];   // what a bell is made of: how high each part is, how loud, and how many seconds it rings. The first two beat slowly against each other
 const LOUD = .05, SUNG = .035, AGAIN_MS = 260, SOONEST_MS = 55, LYING_MS = 1500;   // how loud a bell is and a stroked world, how long before the same world rings again, the least time between any two, and how long a mouse lies still before the worlds that drift under it are silent
 
-const note = step => LOWEST * 2 ** (Math.floor(step / 5) + STEPS[(step % 5 + 5) % 5] / 12), stepOf = i => i === SUN_INDEX ? -5 : 7 - i;
+export const note = step => LOWEST * 2 ** (Math.floor(step / 5) + STEPS[(step % 5 + 5) % 5] / 12), stepOf = i => i === SUN_INDEX ? -5 : 7 - i;
 
 let room = null;
 function build({ ctx, out, noise }) {
@@ -50,6 +50,7 @@ const BIG = [.1, .3, .3, .2, 1, .9, .6, .6, 1.3], STARS = .35;   // the last: ho
 let last = null, lastAt = -1e9;
 // One bell for whatever wants it: the constellations ring in the same room (js/atlas/sounds.js). While the sound is off they would pile up, and all ring at once when it comes back
 export function bell(...note) { if (room && room.ctx.state === 'running') ring(...note); }
+export const hall = () => (room && room.ctx.state === 'running' && !document.hidden ? room : null);   // the room itself, for what sings on and on
 function chime(who, step, big) {
     const now = performance.now(); if (now - lastAt < (who === last ? AGAIN_MS : SOONEST_MS)) return;
     last = who; lastAt = now; bell(step, 1, { big, side: pointer.x });

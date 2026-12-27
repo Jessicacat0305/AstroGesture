@@ -4,7 +4,7 @@
 // How they are built and how they move is in rigs.js, their drawings in data/figures, what grows dust from a drawing in dust.js, the dust itself in grains.js, stars, lines and sparks in lights.js.
 
 import * as THREE from 'three';
-import { camera, composer, grade, renderer, scene } from '../scene.js';
+import { camera, caughtUp, composer, grade, renderer, scene } from '../scene.js';
 import { figures as drawn } from '../sky-data.js';
 import { sky } from '../bodies.js';
 import { lend, skyDirection, starDirections } from '../sky.js';
@@ -13,7 +13,7 @@ import { facts } from './facts.js';
 import { plates } from './plates.js';
 import { rigs } from './rigs.js';
 import { GAP, grow, read, spread } from './dust.js';
-import { AWAY, UNIT, WIDE, dress, frame, lens, look, materials, pack, ready, rig, step, still, sum } from './grains.js';
+import { AWAY, UNIT, WIDE, check, dress, frame, lens, look, materials, pack, ready, rig, step, still, sum } from './grains.js';
 import { heavens, lookOf, stars, threads } from './lights.js';
 
 export { AWAY };
@@ -28,7 +28,7 @@ const { smoothstep } = THREE.MathUtils, RAD = Math.PI / 180;
 // When things happen, in seconds after show(): out of nothing, and from another figure. fuse: the stars catch fire, one after the other. dust: first grain in its place, how much later the last, how long they fly, and from their star to their place
 const FIRST = { fuse: [.05, .95], dust: [1.25, .85, 1.15, .42], act: 2.55 }, NEXT = { fuse: [.22, .8], dust: [.8, .5, .95, .3], act: 1.75 };
 const GONE = .8, HOME = .4;             // letting go of the dust; a star on its way back to its place in the sky
-const APART = [4 * RAD, 25 * RAD];      // how far you go round it before its stars are where they really are
+export const APART = [4 * RAD, 25 * RAD];      // how far you go round it before its stars are where they really are
 const NEAR = .62, FAR = 1.5;            // where its nearest star stands and its farthest, in times AWAY
 const LINE = [.30, .335, .38];
 
@@ -108,7 +108,8 @@ function grown(id, file, args) {
 function build() {
     const all = new THREE.Group(), shape = new THREE.PlaneGeometry(2, 2); for (const m of [...materials, sum, bars.material, stars.mesh.material, threads.mesh.material]) all.add(new THREE.Mesh(shape, m)); all.add(new THREE.Mesh(heavens.mesh.geometry, heavens.mesh.material));
     const before = renderer.getRenderTarget(); renderer.setRenderTarget(composer.readBuffer); const built = renderer.compileAsync(all, camera, scene); renderer.setRenderTarget(before);   // for the picture they are drawn into, or they would be built again there
-    return built.then(() => {
+    return built.then(caughtUp).then(() => {
+        check(); if (!ready) return;
         const was = renderer.getRenderTarget(), auto = renderer.autoClear; renderer.autoClear = false; still.dt.value = 0; step(0); for (const m of [stars, threads]) { m.begin(); m.put(...Array(m === stars ? 11 : 13).fill(0)); m.end(); }
         renderer.setRenderTarget(composer.readBuffer); for (const o of [...frame.children, heavens.mesh, bars, stars.mesh, threads.mesh]) { const seen = o.visible; o.visible = true; renderer.render(o, camera); o.visible = seen; } renderer.setRenderTarget(was); renderer.autoClear = auto; still.fresh.value = 1;
     });
@@ -120,7 +121,7 @@ async function bring(s) {
     const h = s.plate.map, back = new THREE.Matrix3().set(h[0], h[3], h[6], h[1], h[4], h[7], h[2], h[5], h[8]).invert(), on = s.all.map(({ star, rest, color, power }) => { v.set(rest.x / s.away, rest.y / s.away, 1).applyMatrix3(back); return { x: v.x / v.z, y: v.y / v.z, color: [color.r, color.g, color.b].map(c => c / (.83 * power ** (1.28))), power, dim: s.rig?.dim?.[star] }; });
     const { bones = {}, at, cloth, near, late, fine, painted, fade, flow } = s.rig ?? {}, made = await grown(s.id, file, [paint, { bones: [{ at }, ...Object.values(bones)], cloth, near, late, fine, painted, fade, flow }, on, s.links, h, s.away]);
     s.all.forEach((star, i) => { star.rest.fromArray(made.heart, i * 3); star.grip = [made.grip[i * 4], made.grip[i * 4 + 1], made.grip[i * 4 + 2] / 255]; }); s.bones.forEach((b, i) => b.joint.fromArray(made.joints, i * 3)); if (flow) s.flow = flow.by.map(n => n * UNIT);
-    s.off = made.off; if (ready) { await (built ??= build()); s.dust = await pack(made, rested); }
+    s.off = made.off; if (ready) await (built ??= build()); if (ready) s.dust = await pack(made, rested);
 }
 export const load = async id => { const s = about(id); return s.loading ??= bring(s).catch(e => { s.loading = null; throw e; }); };
 
@@ -137,12 +138,12 @@ export function show(id, at = 0) {
     const s = about(id); load(id).catch(() => {}); stage.visible = true;
     if (now && now !== s) { leaving.add(now); now.back = 0; }
     if (leaving.has(s)) leaving.delete(s); else borrow(s, true);
-    now = s; shown = id; times = worn && gone < GONE && !fresh ? NEXT : FIRST; clock = 0; acting = null; acted = false; late = 0; ahead = at; gathering = lined = false; settled = false; held = 0; s.seconds.clear();
+    now = s; shown = id; times = worn && gone < GONE && !fresh ? NEXT : FIRST; if (worn === s) { look.pace.value.fromArray(times.dust); gone = 0; } clock = 0; acting = null; acted = false; late = 0; ahead = at; gathering = lined = false; settled = false; held = 0; s.seconds.clear();
     for (const star of s.all) { star.lit = reducedMotion ? 1 : 0; star.flare = star.own = 0; star.rung = false; }
 }
 export function hide() { if (!now) return; leaving.add(now); now.back = 0; now = null; shown = null; gone = 1e-3; acting = null; }
 export function act() {
-    if (!now || !acted && clock < times.act + late || acting !== null && acting < (now.rig?.act?.long ?? 2) * .8) return false;
+    if (!now || worn !== now || !acted && clock < times.act + late || acting !== null && acting < (now.rig?.act?.long ?? 2) * .8) return false;
     acting = 0; acted = true; now.seconds.clear(); if (reducedMotion) for (const s of now.all) s.flare = .5 * s.power; cues.act(now.id, now.rig?.act?.long ?? 2); return true;
 }
 export const hasBody = id => !!now && worn === now && now.id === id;   // true from the moment its own dust has set off
@@ -247,10 +248,9 @@ export function update(dt, time, feel) {
         look.finger.value.set(finger.x, finger.y, finger.z, damp(look.finger.value.w, near, 9, dt));
         gaze[0] = damp(gaze[0], clamp(finger.x / 150, -1, 1), 3, dt); gaze[1] = damp(gaze[1], clamp(finger.y / 150, -1, 1), 3, dt); gaze[2] = damp(gaze[2], near, 2.5, dt);
         // The act
-        if (!acted && clock > times.act + late && (s.dust || !ready)) act(); if (acting !== null) { acting += dt; if (acting > (s.rig?.act?.long ?? 2) + 1) acting = null; }
+        if (!acted && clock > times.act + late) act(); if (acting !== null) { acting += dt; if (acting > (s.rig?.act?.long ?? 2) + 1) acting = null; }
         bend(s, dt, time); look.lampLight.value.multiplyScalar(Math.exp(-7 * dt));
         for (const [i, r] of rings.entries()) { if (r.on > 0) { r.r += r.speed * dt; r.on = r.much * (1 - smoothstep(r.r, r.to * .45, r.to)); if (r.r > r.to) r.on = 0; look.wave.value[i].set(r.at.x, r.at.y, r.r, r.on); } else look.wave.value[i].w = 0; }
-        if (wide.on > 0) { wide.r += wide.speed * dt; wide.on = wide.much * (1 - smoothstep(wide.r, wide.to * .4, wide.to)); heavens.wave.value.w = wide.r; } heavens.strong.value = Math.max(0, wide.on);
         rushing = blowing = false;
         if (acting !== null && s.rig?.also && !reducedMotion) s.rig.also(acting, tool); if (!reducedMotion) s.rig?.always?.(time, tool, clock - late); if (!rushing) look.rush.value = 0; if (!blowing) look.gust.value.multiplyScalar(Math.exp(-3 * dt));
         // In your hand
@@ -258,6 +258,7 @@ export function update(dt, time, feel) {
         if (held > wasHeld && held > .02 && !gathering) { gathering = true; cues.hold(); } else if (held < wasHeld && gathering) { gathering = false; cues.letGo(); } wasHeld = held;
         kindle(s, dt, truth, feel); draw(s, dt, 1);
     }
+    if (wide.on > 0) { wide.r += wide.speed * dt; if (!s) wide.much *= Math.exp(-4 * dt); wide.on = wide.much * (1 - smoothstep(wide.r, wide.to * .4, wide.to)); heavens.wave.value.w = wide.r; } heavens.strong.value = Math.max(0, wide.on);
     for (const old of leaving) goHome(old, dt);
     fly(dt);
     // The dust
@@ -268,7 +269,7 @@ export function update(dt, time, feel) {
         lens.pixel.value.set(2 / innerWidth, 2 / innerHeight); lens.dots.value = renderer.getPixelRatio(); lens.fine.value = clamp(.66 * px ** .4, .5, 1.15); lens.gain.value = clamp((px * .66 / lens.fine.value) ** 1.1, .1, 1.6); lens.longest.value = 46;
         look.kindled.value = times === FIRST ? smoothstep(clock - late, 1, 2.3) : 1; if (reducedMotion) settle(); step(dt);
     }
-    heavens.mesh.visible = heavens.strong.value > .01 || Math.abs(heavens.pole.value.w) > .002; stars.end(); threads.end(); if (!now && !worn && !leaving.size && !bits) { stage.visible = false; for (const r of rings) r.on = 0; wide.on = heavens.strong.value = 0; }
+    heavens.mesh.visible = heavens.strong.value > .01 || Math.abs(heavens.pole.value.w) > .002; stars.end(); threads.end(); if (!now && !worn && !leaving.size && !bits && !spun && !leant) { stage.visible = false; for (const r of rings) r.on = 0; wide.on = heavens.strong.value = 0; }
     grade.over.value = stage.visible ? 1 : 0;
 }
 // With Reduce Motion the dust doesn't fly: it is there, and only its light comes and goes

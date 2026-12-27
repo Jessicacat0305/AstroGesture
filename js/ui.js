@@ -90,9 +90,9 @@ export function selectFigure(shot) {
     if (surfaceMode() && liftOff(() => selectFigure(shot))) return;
     clearDive(); state.figure = shot; arrive(); tell('stars');
 }
-function arrive() { state.isSelectionMode = true; Object.assign(state, { focusYaw: 0, focusPitch: 0, focusZoom: 1 }); updateUI(); }
+function arrive() { atlas.asked = undefined; state.isSelectionMode = true; Object.assign(state, { focusYaw: 0, focusPitch: 0, focusZoom: 1 }); updateUI(); }
 export function exitSelection() {
-    if (!state.isSelectionMode || liftOff(exitSelection)) return;
+    atlas.asked = undefined; if (!state.isSelectionMode || liftOff(exitSelection)) return;
     clearDive(); state.isSelectionMode = false; updateUI(); tell('leave');
 }
 export function goBack() {

@@ -2,10 +2,10 @@
 // hum, made from the same noise as the wind on the planets (js/sound.js) and the same bells as the worlds (js/music.js), so M switches it all off.
 
 import { soundOutput } from '../sound.js';
-import { bell } from '../music.js';
+import { bell, hall, note } from '../music.js';
 import { pointer } from '../interaction.js';
-import { order } from './facts.js';
-import { clamp } from '../helpers.js';
+import { facts, order } from './facts.js';
+import { clamp, damp } from '../helpers.js';
 
 const LOUD = .5;
 // Each has a note of its own, in the scale of the worlds
@@ -37,6 +37,28 @@ export const sounds = id => { const at = () => noteOf(id()); return {
     hold() { air([[0, 420, 0], [.5, 1700, .16], [.75, 2300, 0]], 2.4); [0, 2, 5].forEach((d, k) => bell(at() + d, .3 + .1 * k, { big: .4, wait: .12 + k * .13 })); },
     letGo() { air([[0, 2100, 0], [.08, 1500, .24], [.9, 260, 0]], 1.4); [5, 2, 0].forEach((d, k) => bell(at() + d, .36 - .06 * k, { big: .5, wait: k * .09 })); },
 }; };
+// From here its stars stand side by side, and they all sing one note. Go round it, and each slides away to where it really is and to a note of its own:
+// the farther, the lower. Stars that truly belong together stay in tune, like the three of Orion's belt. Let go, and the chord falls back into one note.
+// turned: how far round you are, in radians. apart: how far each star is on its way, from 0 to 1
+const SUNG = .02, HIGHEST = 8, LOWEST = -9, NEAR = 25, FAR = 2000, OUT_OF_TUNE = 5;   // how loud; the notes of a star 25 light years away and of one 2,000 away; and how far each is out of tune, in cents, so that one note is a choir
+let choir = null, pace = 0, was = 0, silent = 0; export const singing = () => !!choir;
+export function sing(dt, id, turned, apart) {
+    pace = damp(pace, Math.min(Math.abs(turned - was) / Math.max(dt, .004), 1.5), 3.5, dt); was = turned;
+    const room = hall(), mine = choir && choir.id === id && choir.room === room;
+    if (!choir && room && id && turned > .03) {
+        const out = room.ctx.createGain(), stars = Object.values(facts[id].stars).map(([, ly]) => ly).sort((a, b) => a - b); out.gain.value = 0; out.connect(room.near);
+        choir = { id, room, out, voices: stars.map((ly, k) => {
+            const own = Math.round(HIGHEST + (LOWEST - HIGHEST) * Math.log(ly / NEAR) / Math.log(FAR / NEAR)), g = room.ctx.createGain(), pan = room.ctx.createStereoPanner(); pan.pan.value = stars.length > 1 ? (k % 2 ? 1 : -1) * .75 * (1 - k / stars.length) : 0; g.connect(pan).connect(out);
+            const tones = [[1, 1], [2.004, .2]].map(([ratio, level]) => { const tone = room.ctx.createOscillator(), soft = room.ctx.createGain(); soft.gain.value = level; tone.detune.value = (k * 7 % stars.length / stars.length - .5) * 2 * OUT_OF_TUNE; tone.connect(soft).connect(g); tone.start(room.ctx.currentTime); return [tone, ratio]; });
+            return { from: note(noteOf(id) - 5), to: note(own), g, tones };
+        }) }; silent = 0; return;
+    }
+    if (!choir) return;
+    const { ctx } = choir.room, now = ctx.currentTime, loud = mine ? clamp((turned - .03) / .2) * (.4 + .6 * clamp(pace / .8)) : 0;
+    choir.out.gain.setTargetAtTime(loud * SUNG * Math.sqrt(5 / choir.voices.length), now, mine ? .07 : .12);
+    if (mine) for (const { from, to, g, tones } of choir.voices) { const hz = from * (to / from) ** apart; g.gain.setTargetAtTime(Math.min(1.3, Math.sqrt(300 / hz)), now, .05); for (const [tone, ratio] of tones) tone.frequency.setTargetAtTime(hz * ratio, now, .03); }
+    silent = loud ? 0 : silent + dt; if (silent > 1.2) { for (const { tones } of choir.voices) for (const [tone] of tones) tone.stop(now); choir.out.disconnect(); choir = null; }
+}
 // The stars fall back into line: two high, dry notes, close together
 export function click(id) { bell(noteOf(id) + 7, .5, { big: .1 }); bell(noteOf(id) + 12, .3, { big: .5, wait: .045 }); air([[0, 3000, 0], [.012, 2600, .2], [.07, 1500, 0]], 1); }
 // Off to one, there, and home again: as for the worlds. And one of the others in the sky, when you point at it

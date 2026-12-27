@@ -92,12 +92,19 @@ function lay(n, file, paint, put) {
         }
     }
 }
+// One bad moment on the line mustn't lose them until you come back another day. Each time it waits a little longer
+async function get(id) {
+    for (const wait of [1, 3, 9, 27, 0]) {
+        const answer = await fetch(new URL(`../../data/figures/${id}.bin`, import.meta.url)).catch(() => null), file = answer?.ok ? await answer.arrayBuffer().catch(() => null) : null;
+        if (file || !wait || answer?.status === 404) return file; await new Promise(done => setTimeout(done, wait * 1000));
+    }
+}
 let asked = null;
 async function light() {
     const at = [], what = [], put = (v, n, light) => { at.push(v.x, v.y, v.z); what.push(n, Math.random() * 255, light * 255, Math.random() * 255); }, rest = () => new Promise(done => setTimeout(done, 12));   // one at a time, so that nothing on screen waits for it
-    const files = await Promise.all(order.map(id => fetch(new URL(`../../data/figures/${id}.bin`, import.meta.url)).then(r => r.ok ? r.arrayBuffer() : null, () => null)));
+    const files = await Promise.all(order.map(get));
     const sheet = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }), ink = sheet.getContext('2d', { willReadFrequently: true });
-    for (const [n, file] of files.entries()) if (file) { const image = await createImageBitmap(new Blob([read(file).picture], { type: 'image/webp' })); ink.drawImage(image, 0, 0, 64, 64); image.close(); lay(n, file, ink.getImageData(0, 0, 64, 64).data, put); await rest(); }
+    for (const [n, file] of files.entries()) if (file) try { const image = await createImageBitmap(new Blob([read(file).picture], { type: 'image/webp' })); ink.drawImage(image, 0, 0, 64, 64); image.close(); lay(n, file, ink.getImageData(0, 0, 64, 64).data, put); await rest(); } catch (e) { console.warn(`No light on ${order[n]}:`, e); }
     const v = new THREE.Vector3(); for (let i = 0; i < LOOSE; i++) put(v.randomDirection(), 255, .25 + .75 * Math.random() ** 3);
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(at), 3)); geo.setAttribute('what', new THREE.BufferAttribute(new Uint8Array(what), 4, true)); geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1); await rest();   // its size is known: that saves going through all of them
     await warmLamp(); points.geometry = geo; speck.dispose(); cloud = both;
@@ -110,9 +117,10 @@ let since = 0, power = 0, active = -1, formed = 0, waved = Infinity, named = nul
 onUI('begin', () => { lightUp(); if (!reducedMotion) waved = -howLong('opening', CUES.genesis.bang, CUES.genesis.settled) - WAVE.at; });
 onPoint(id => { named = id; });   // point at one in the row, and it shows where it is in the sky
 if (state.started) lightUp();
+export const standsIn = id => !!cloud && glow[order.indexOf(id)] > .02;   // its drawing can still be seen
 export function updateLamp(dt, time) {
+    const u = uniforms, { figure } = state; formed = figure && hasBody(figure.id) ? formed + dt : 0;
     waved += dt; if (!cloud) { if (waved > 0) waved = Infinity; return; }
-    const u = uniforms, { figure } = state;
     // The light goes along with your hand, and leaves its trail behind
     const on = state.started && !state.film && !state.sheet && !dataset.surface && !figure?.held && !(figure?.turned > .1) && flight.t === 1 && !classList.contains('idle') && pointerOnSky(); if (on) dir.set(pointer.x, pointer.y, .5).unproject(camera).sub(camera.position).normalize();
     power = damp(power, !on || behindBody(dir) ? 0 : figure || classList.contains('tutoring') ? .6 : 1, on ? 7 : 5, dt); since += dt;
@@ -121,11 +129,11 @@ export function updateLamp(dt, time) {
     u.wide.value = damp(u.wide.value, pointer.source === 'hand' ? WIDER.hand : pointer.touch ? WIDER.finger : 1, 5, dt);
     for (const [i, s] of trail.entries()) { if (i) s.age += dt; const p = s.power * Math.exp(-s.age / COOLS) * Math.min(1, (TRAIL - 1 - i) / 3); most = Math.max(most, p); u.lamps.value[i].set(s.at.x, s.at.y, s.at.z, p > .01 ? p : 0); }
     // The one you are on your way to, or point at. When it has a body of its own it lets go of these lines
-    formed = figure && hasBody(figure.id) ? formed + dt : 0; const taken = smoothstep(formed, TAKEN[0], TAKEN[0] + TAKEN[1]), going = figure ? order.indexOf(figure.id) : -1;
+    const taken = smoothstep(formed, TAKEN[0], TAKEN[0] + TAKEN[1]), going = figure ? order.indexOf(figure.id) : -1;
     if (named && !(pointer.source === 'hand' ? pointer.over?.el === button(named) : button(named).matches(':hover'))) named = null;
     const id = figure && taken < 1 ? figure.id : atlas.inSky() ?? named, n = id ? order.indexOf(id) : -1;
     if (n !== active) { active = n; if (n >= 0 && glow[n] < .05) { const from = on && !named ? dir : skyDirection(...plates[id].at); u.from.value.set(from.x, from.y, from.z, 0); } } u.from.value.w += dt * DRAWS;
-    for (let i = 0; i < glow.length; i++) { glow[i] = damp(glow[i], i !== n ? 0 : i === going ? 1 - taken : named ? .7 : 1, i === n ? 9 : 3.5, dt); dark[i] = i === going ? taken : damp(dark[i], 0, 1.5, dt); most = Math.max(most, glow[i]); }
+    for (let i = 0; i < glow.length; i++) { glow[i] = damp(glow[i], i !== n ? 0 : i === going ? (1 - taken) * (1 - smoothstep(figure.turned, .04, .3)) : named ? .7 : 1, i === n ? 9 : 3.5, dt); dark[i] = i === going ? taken : damp(dark[i], 0, 1.5, dt); most = Math.max(most, glow[i]); }
     // As the opening lands, the Sun's light goes out over the sky
     const wave = atlas.waving = waved > 0 && waved < WAVE.long && !figure; if (wave) { sun.copy(camera.position).negate().normalize(); u.wave.value.set(sun.x, sun.y, sun.z, waved * WAVE.speed); } else u.wave.value.w = -1;
     cloud.visible = wave || most > .01; if (!cloud.visible) return;
