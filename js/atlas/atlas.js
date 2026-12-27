@@ -38,7 +38,7 @@ scene.add(figures.stage);
 
 // --- Where you are, and where you were ---
 let last = 'Ori', from = null, showing = null, there = false;
-atlas.has = id => id in facts;
+atlas.has = id => id in facts; atlas.note = noteOf;
 atlas.visit = (id = null) => {
     id ??= last; if (!facts[id] || state.figure?.id === id) return;
     selectFigure(shotOf(id));

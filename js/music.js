@@ -6,11 +6,11 @@
 // as quiet as the rest of the sound, and goes through the same volume and mute button. The film has its own score (finale/score.js).
 
 import { soundOutput } from './sound.js';
-import { state } from './state.js';
+import { atlas, state } from './state.js';
 import { SUN_INDEX } from './bodies.js';
 import { on, pointer } from './interaction.js';
 import { isFlying } from './camera.js';
-import { surfaceMode } from './surface.js';
+import { readSurfaceSound, surfaceMode } from './surface.js';
 import { touching } from './worlds/kit.js';
 import { clamp, damp, easeInOut } from './helpers.js';
 
@@ -55,25 +55,36 @@ function chime(who, step, big) {
     const now = performance.now(); if (now - lastAt < (who === last ? AGAIN_MS : SOONEST_MS)) return;
     last = who; lastAt = now; bell(step, 1, { big, side: pointer.x });
 }
-const sound = i => { if (i >= 0) chime(i, stepOf(i), BIG[i]); };
-// The dock is in the same order as the planets, with the Sun first. What isn't a world has its note written on it (js/atlas/atlas.js)
-const dock = document.getElementById('dock'), inDock = el => { const { note } = el.dataset, i = [...dock.querySelectorAll('.world')].indexOf(el); if (note) chime(note, +note, STARS); else sound(i > 0 ? i - 1 : i ? -1 : SUN_INDEX); };
-on('over', over => { if (state.film || performance.now() - pointer.lastInput > LYING_MS) return; if (over.type === 'planet') sound(over.index); else if (over.el) inDock(over.el); });
-dock.addEventListener('pointerover', e => { const el = e.target.closest('.world'); if (el && !el.contains(e.relatedTarget) && e.pointerType === 'mouse') inDock(el); });
+// What you point at has a note if it is a world, out there or in the dock (its places are in the order of the planets, with the Sun first), if it is a constellation, or if it
+// carries one: the constellations' own place in the dock (js/atlas/atlas.js), a light of the tutorial (js/tutorial.js). Gives [who it is, its step, how big it rings], or null
+const dock = document.getElementById('dock');
+function under({ type, index, id, el }) {
+    if (type === 'figure') return [id, atlas.note(id), STARS]; const { note } = el?.dataset ?? {}; if (note) return [note, +note, STARS];
+    const at = el ? [...dock.querySelectorAll('.world')].indexOf(el) : index + 1, i = at > 0 ? at - 1 : at ? -1 : SUN_INDEX; return i < 0 ? null : [i, stepOf(i), BIG[i]];
+}
+export const noteUnder = over => under(over)?.[1] ?? null;
+const sound = over => { const it = under(over); if (it) chime(...it); };
+on('over', over => { if (!state.film && over.type !== 'figure' && performance.now() - pointer.lastInput < LYING_MS) sound(over); });
+dock.addEventListener('pointerover', e => { const el = e.target.closest('.world'); if (el && !el.contains(e.relatedTarget) && e.pointerType === 'mouse') sound({ el }); });
 
-let visiting = -1, flying = false, stroke = 0; const was = touching.finger.value.clone();
+const TOUCHES_AT = .86;   // how far along a dive is when you feel the ground coming
+let visiting = -1, flying = false, down = false, stroke = 0, sung = 0; const was = touching.finger.value.clone(), ground = {};
+export const singingFor = () => (room ? Math.max(0, sung - room.ctx.currentTime) : 0);   // how much longer the three notes of the world you have just chosen take, in seconds
 export function updateMusic(dt) {
     const output = soundOutput(), playing = output && output.ctx.state === 'running' && !document.hidden;
     if (playing) room ??= build(output);
     const now = state.targetPlanet && !state.film ? state.currentIdx : -1, left = visiting, landed = flying && !isFlying();
-    visiting = now; flying = isFlying();
+    visiting = now; flying = isFlying(); readSurfaceSound(ground);
+    const lands = ground.mode === 'landed' || ground.mode === 'diving' && ground.progress > TOUCHES_AT, touches = lands && !down; down = lands;
     const at = touching.finger.value, moved = touching.touch.value > .05 ? Math.min(at.angleTo(was) / Math.max(dt, .004), 4) : 0; was.copy(at); stroke = damp(stroke, moved, moved > stroke ? 9 : 3, dt);
     if (!room || !playing) return;
 
     // Off you go: three notes running up to the world you chose. Down again when you leave it. And a deep, slow one as you arrive.
     // The constellations have their own (js/atlas/sounds.js)
-    if (now !== left && !state.film && !state.figure) { const to = stepOf(now >= 0 ? now : left), run = now >= 0 ? [-5, -3, 0] : [0, -2, -5]; run.forEach((d, k) => ring(to + d, now >= 0 ? .5 + .25 * k : .6 - .15 * k, { big: .7, wait: k * .085, soft: .008 })); }
+    if (now !== left && !state.film && !state.figure) { const to = stepOf(now >= 0 ? now : left), run = now >= 0 ? [-5, -3, 0] : [0, -2, -5]; run.forEach((d, k) => ring(to + d, now >= 0 ? .5 + .25 * k : .6 - .15 * k, { big: .7, wait: k * .085, soft: .008 })); sung = output.ctx.currentTime + .34; }
     if (landed && now >= 0) for (const d of [-5, -10]) ring(stepOf(now) + d, .8, { big: 1.8, soft: .5 });
+    // It rings once more, all the way down, as you come to rest on it
+    if (touches && now >= 0) [[-10, 1.1], [-5, .9], [0, .4]].forEach(([d, loud]) => ring(stepOf(now) + d, loud, { big: 1.8, soft: .3 }));
 
     // A world you stroke sings, higher towards its north. Closing fingers tune in to the note of the world they are about to choose
     const free = !state.film && !surfaceMode() && !state.sheet, over = free && pointer.over?.type === 'planet' && pointer.over.index !== now ? pointer.over.index : -1;

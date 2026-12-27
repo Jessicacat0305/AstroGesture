@@ -12,6 +12,7 @@ import { INTRO_SECONDS, updateCamera } from './camera.js';
 import { updateSurface } from './surface.js';
 import { startSound, toggleSound, updateSound } from './sound.js';
 import { updateMusic } from './music.js';
+import { soundOn, updateAnswers } from './answers.js';
 import { updateHand, palm, handAlpha } from './hand.js';
 import { updateLock } from './lock.js';
 import { updateFabric } from './fabric.js';
@@ -82,7 +83,7 @@ function animate(now) {
     }
     atlas.update(dt, time);
     const view = film ?? updateSurface(dt, time);
-    updateSound(dt); updateMusic(dt);
+    updateSound(dt); updateMusic(dt); updateAnswers();
 
     // Your hand floats between the camera and whatever you're looking at, and lights what's near it
     const focus = state.targetPlanet; if (film) state.hand.present = false;   // the film draws it itself
@@ -101,19 +102,19 @@ function animate(now) {
 }
 
 const $ = id => document.getElementById(id);
-const toggleHand = () => (state.hand.camera === 'on' ? stopHand() : startHand());
+const toggleHand = () => (state.hand.camera === 'on' ? stopHand() : startHand()), switchSound = () => { if (toggleSound()) soundOn(); };
 // The hand on the title closes, and behind its flash the opening begins. Most browsers only let sound start with a press
 const enter = () => { startSound(); closeHand(begin); };
 $('begin_hand').addEventListener('click', () => { enter(); startHand(); });
 $('begin_mouse').addEventListener('click', enter);
 $('hand_btn').addEventListener('click', toggleHand);
-$('sound_btn').addEventListener('click', toggleSound);
+$('sound_btn').addEventListener('click', switchSound);
 // C switches the camera and M switches the sound, which there is on the title too.
 addEventListener('keydown', e => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || /INPUT|TEXTAREA/.test(e.target.tagName)) return;
     const key = e.key.toLowerCase();
     if (key === 'c' && state.started) toggleHand();
-    if (key === 'm') toggleSound();
+    if (key === 'm') switchSound();
 });
 $('help_btn').addEventListener('click', () => openControls());
 on('escape', () => { if (controlsOpen()) { closeControls(); return true; } if (tutoring() && !state.allow.back) { stopTutorial(); return true; } });

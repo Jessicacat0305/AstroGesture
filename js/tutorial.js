@@ -11,6 +11,7 @@ import { drawDemo } from './demohand.js';
 import { isFlying } from './camera.js';
 import { beginDive, liftOff, surfaceMode } from './surface.js';
 import { pictures } from './webcam.js';
+import { burst, climb, gotIt, playTune, wayUp } from './answers.js';
 import { clamp, reducedMotion } from './helpers.js';
 
 const $ = id => document.getElementById(id);
@@ -57,7 +58,7 @@ const MOUSE = [
 
 // --- Running it ------------------------------------------------------------------------
 const landing = () => surfaceMode() === 'diving' || surfaceMode() === 'landed';
-let lessons = null, n = 0, done = 0, time = 0, shown = 0, tipFor = 0;
+let lessons = null, n = 0, done = 0, right = 0, time = 0, shown = 0, tipFor = 0;   // right: how many you have got right this time
 export const tutoring = () => !!lessons;
 const seen = s => { try { return (localStorage.getItem(KEY) || '').includes(s); } catch { return false; } };
 const remember = s => { try { localStorage.setItem(KEY, (localStorage.getItem(KEY) || '') + s + ' '); } catch { /* private window: it just runs again next time */ } };
@@ -65,14 +66,14 @@ const source = () => (state.hand.camera === 'on' ? 'hand' : 'mouse');
 
 export function startTutorial(force = true) {
     if (!state.started || !force && seen(source())) return;
-    closeControls(); lessons = source() === 'hand' ? HAND : MOUSE; n = 0;
+    closeControls(); lessons = source() === 'hand' ? HAND : MOUSE; n = right = 0;
     el.dataset.source = source(); document.body.classList.add('tutoring');
     $('t_dots').innerHTML = lessons.map(() => '<i></i>').join('');
     begin();
 }
 function begin() {
     const l = lessons[n];
-    L = { orbs: 0, turned: 0, waved: 0, net: 0, zin: 0, zout: 0, changed: 0, idle: 0, near: 0, peak: 0, almost: 0, sideways: 0, missed: 0, px: pointer.x, py: pointer.y }; done = 0; shown = 0; tipFor = 0;
+    L = { orbs: 0, turned: 0, waved: 0, net: 0, zin: 0, zout: 0, changed: 0, idle: 0, near: 0, peak: 0, almost: 0, sideways: 0, missed: 0, climbed: 0, px: pointer.x, py: pointer.y }; done = 0; shown = 0; tipFor = 0;
     Object.assign(state.allow, NONE, l.allow);
     if (l.system) toSystem();
     else if (!l.surface && surfaceMode()) liftOff();   // stepping back from the surface lesson
@@ -96,20 +97,26 @@ function close() {
     lessons = null; orbs.replaceChildren(); el.classList.remove('open'); el.inert = true; document.body.classList.remove('tutoring', 'point-sun', 'show-names');
     Object.assign(state.allow, ALL); toSystem(); updateUI(); setHits(null);
 }
-function finish() { remember(el.dataset.source); close(); openControls(true); }
+function finish() { remember(el.dataset.source); close(); openControls(true); if (right) celebrate(); }
+// Every lesson gave you one note of a tune. Now you hear all of it, and what you have learned lights up along with it
+function celebrate() {
+    const times = playTune(), rows = [...$('c_rows').children], light = { duration: 900, easing: 'ease-out' };
+    rows.forEach((row, i) => { const delay = times[Math.round(i * (times.length - 1) / (rows.length - 1))] * 1000; row.animate({ color: ['var(--lamp)', 'var(--ink)'] }, { ...light, delay }); row.firstChild.animate({ boxShadow: ['0 0 0 3px rgba(255, 176, 102, 1)', '0 0 0 3px rgba(255, 176, 102, 0)'] }, { ...light, delay }); });
+}
 // keep = false when it stops because you switched to the camera: those lessons weren't finished, so they run again next time
 export function stopTutorial(keep = true) { if (!lessons) return; if (keep) remember(el.dataset.source); close(); }
 
 // --- Practice targets ---
 function nextOrb(l) {
     const [x, y] = SPOTS[L.orbs], o = document.createElement('button');
-    o.className = 'orb'; o.dataset.hit = ''; o.setAttribute('aria-label', 'Practice light'); o.style.left = x * 100 + '%'; o.style.top = y * 100 + '%';
+    o.className = 'orb'; o.dataset.hit = ''; o.dataset.note = wayUp(n, lessons.length, L.orbs + 1);   // so it rings when your hand is on it (js/music.js), each higher than the last
+    o.setAttribute('aria-label', 'Practice light'); o.style.left = x * 100 + '%'; o.style.top = y * 100 + '%';
     if (l.orbs === 'choose') o.addEventListener('click', () => pop(o, l));
     orbs.append(o);
 }
 function pop(o, l) {
     if (o.classList.contains('gone')) return;
-    o.classList.add('gone'); o.disabled = true; L.orbs++; L.idle = L.missed = 0; setTimeout(() => o.remove(), 400);
+    o.classList.add('gone'); o.disabled = true; L.orbs++; burst(+o.dataset.note, SPOTS[L.orbs - 1][0] * 2 - 1); L.idle = L.missed = 0; setTimeout(() => o.remove(), 400);
     if (L.orbs < 3) nextOrb(l);
 }
 
@@ -152,8 +159,9 @@ export function updateTutorial(dt, t) {
     }
     const p = l.system && surfaceMode() ? 0 : clamp(l.goal(dt));   // a lesson in the whole system waits until you're back up there
     shown += (p - shown) * (1 - Math.exp(-14 * dt)); bar.style.transform = `scaleX(${shown.toFixed(3)})`;
+    const quarter = Math.min(Math.floor(p * 4 + 1e-6), 3); if (quarter > L.climbed) { L.climbed = quarter; if (p < 1 && !l.orbs) climb(n, lessons.length, quarter); }   // you can hear that you are doing it right
     if (p >= 1) {
-        done = WELL_DONE_MS / 1000; el.classList.add('did'); $('t_dots').children[n].className = 'done'; say('Got it'); bar.style.transform = 'scaleX(1)'; Object.assign(state.allow, NONE); updateUI(); return;
+        done = WELL_DONE_MS / 1000; right++; gotIt(n, lessons.length); el.classList.add('did'); $('t_dots').children[n].className = 'done'; say('Got it'); bar.style.transform = 'scaleX(1)'; Object.assign(state.allow, NONE); updateUI(); return;
     }
     // Corrections hold for a moment so they can be read
     const s = l.stuck();

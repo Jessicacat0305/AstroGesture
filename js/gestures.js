@@ -11,6 +11,7 @@ import { surfaceMode } from './surface.js';
 import { cyclePlanet, goBack, setCamera, showHold } from './ui.js';
 import { openCamera, closeCamera, pictures } from './webcam.js';
 import { follower, shaper } from './follow.js';
+import { tap } from './answers.js';
 import { clamp, damp, mix, spring } from './helpers.js';
 
 const { smoothstep } = THREE.MathUtils;
@@ -139,7 +140,7 @@ function see(l, now) {
     const touching = toMiddle && !holding && settled && mid < TAP_ON;
     if (mid > TAP_OFF || !toMiddle) tapped = false;
     tapAt = touching && !tapped ? tapAt ?? now : null;
-    if (tapAt !== null && now - tapAt >= TAP_MS) { tapAt = null; tapped = true; flick = null; goBack(); }
+    if (tapAt !== null && now - tapAt >= TAP_MS) { tapAt = null; tapped = true; flick = null; tap('back'); goBack(); }
     showHold(tapped && toMiddle ? 1 : toMiddle && !holding ? (TAP_SHOW - mid) / (TAP_SHOW - TAP_ON) : 0);
 
     pose = fist ? 'fist' : up[0] && !up[1] && !up[2] && !up[3] && gap > PINCH_OFF ? 'pointing' : 'hand';

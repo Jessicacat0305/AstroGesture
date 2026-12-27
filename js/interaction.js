@@ -111,24 +111,28 @@ export function press() {
     const over = pointer.over ?? (pointer.source === 'hand' && performance.now() - recentAt < (closing ? CLOSING_MEMORY_MS : PINCH_MEMORY_MS) && !remembered?.el?.disabled ? remembered : null);
     pointer.pressed = true;
     drag = { x: pointer.x, y: pointer.y, x0: pointer.x, y0: pointer.y, t: performance.now(), t0: performance.now(), vx: 0, vy: 0, travel: 0, give: 0, firm: pointer.strength, trail: [], zoomed: 0, over };
-    over?.el?.classList.add('is-pressed');
+    over?.el?.classList.add('is-pressed'); emit('press', over);
 }
 
 export function release(cancelled = false) {
     if (!drag) return;
     const d = drag, held = performance.now() - d.t0, still = performance.now() - d.t > 90;
-    drag = null; pointer.pressed = false; d.over?.el?.classList.remove('is-pressed'); wake();
+    drag = null; pointer.pressed = false; d.over?.el?.classList.remove('is-pressed'); wake(); let answered = cancelled;   // what you choose, and what you give back, has a sound of its own (js/answers.js)
     if (pointer.dragging) {
         pointer.dragging = false;
         if (!cancelled && !still && !surfaceMode() && !state.figure) { const [x, y] = thrown(d); spin.x = clamp(x, -THROW, THROW); spin.y = clamp(y, -THROW, THROW) * 0.6; }   // let go while moving and it keeps turning
     } else if (pointer.crush > GIVES[0] && d.over?.index === SUN_INDEX) {   // the Sun had begun to give way, and you let it go: that wasn't a tap
+        answered = true;
     } else if (state.figure?.held) {   // you had it in your hand, and it flies back out
+        answered = true;
     } else if (!cancelled && held < TAP_MS[pointer.source] && d.zoomed < 0.15 && d.over) {
+        answered = true;
         if (d.over.type === 'ui') d.over.el.click();
         else if (d.over.type === 'figure') atlas.tap(d.over.id);
         else if (isVisited(d.over.index) && beginDive()) spin.x = spin.y = 0;
         else selectPlanet(d.over.index);
     } else if (!cancelled && d.zoomed < 0.15) emit('miss');
+    if (!answered) emit('let go');
 }
 
 // There is something under the pinch that you could be choosing

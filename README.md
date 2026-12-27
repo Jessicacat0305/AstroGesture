@@ -51,12 +51,13 @@ Visit one, and it builds itself a body out of stardust and comes to life:
     *   **Its card** says when the Sun is really in front of your star sign, in which year the light you see tonight set out, the best month to see it, and what to look for.
 *   **A Real Coast on Earth**: Golden-hour light through a scattering sky, rolling sea swells that reflect the sky and glitter in the sun, surf on a curving beach, and grass that glows when the low sun shines through it.
 *   **Gentle on the Stomach**: On a surface, looking around eases in and out. Only Mars's gusts and floating on the cloud worlds add a slight camera movement, and with your system's Reduce Motion setting on, the weather and that movement stop, the planets are there from the start, and the film becomes two still scenes with slow fades: the black hole, and the universe in your hand. On the cloud worlds you can't look straight down into the fog.
-*   **Learn by Doing**: A nine-lesson tutorial (it ends with landing on Mars and lifting off again) demonstrates each move, shows what the app sees your hand doing, corrects you when a move isn't landing, and moves on once you've done it. The ? button shows every control on one page.
+*   **Learn by Doing**: A nine-lesson tutorial (it ends with landing on Mars and lifting off again) demonstrates each move, shows what the app sees your hand doing, corrects you when a move isn't landing, and moves on once you've done it. You can hear that you're getting it right: notes climb with the move, and each lesson ends on the next note of the title's tune, which has nine as well. After the last one you hear it whole. The ? button shows every control on one page.
 *   **Your Hand in Space**: Your hand is a window onto a deeper sky, with an eclipse for an edge and a constellation for bones. Pinch to light a star between your fingers, swipe to shed stardust, and squeeze the Sun to see its light through your hand. It lights the worlds it comes near, the asteroid belt moves out of its way, and a faint grid shows space itself dipping under it.
 *   **Flights Through Dust**: Flights rush through dust that hangs in space, lit by the Sun and by the world ahead. Change your mind and the path bends. With Reduce Motion, flights are instant and there is no dust.
 *   **Film Camera**: An opening shot that pulls back from the Sun as the planets form, curved flights between planets, and arrivals on the sunlit side.
 *   **Living Sun**: Cells of boiling gas, sunspots, dark filaments, arches of plasma and a streaming corona, with real HDR bloom and a lens flare.
 *   **The Music of the Spheres**: Every world has its own quiet note, Mercury's the highest and Neptune's the lowest, so sweeping along them or along the dock plays a tune.
+*   **Small Sounds That Answer You**: A pinch is a soft tap, and whatever you have caught rings along with it, so you know that you have it. Buttons knock, your hand is greeted with two rising notes when the camera finds it, and a world you land on rings deep as you come to rest. There is a sound only where it tells you something, all in the scale of the worlds, and `M` turns it off with the rest.
 *   **Realistic Axial Tilts**: Each planet leans at its true angle — Earth at 23.4°, Saturn's rings tilted with it, and Uranus rolled almost fully on its side (98°).
 *   **Living Earth**: City lights on the dark side, clouds that stand above the ground and cast shadows, sunlight glinting off the oceans, the aurora, and the Moon beside it.
 *   **Real Ground**: Mars, Mercury and the Moon use real heights measured by laser from orbit (MOLA, MESSENGER, LOLA), so their mountains and craters throw real shadows.
@@ -193,6 +194,7 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 *   **Change what pointing, pinching or dragging does** → `js/interaction.js`.
 *   **Change the planet card or buttons** → `js/ui.js`; all styling is in `css/app.css`.
 *   **Change the dock** → `js/dock.js`. **Change the tutorial's lessons** → `js/tutorial.js`.
+*   **Change the sound of a pinch, a button or a finished lesson** → `js/answers.js`.
 *   **Change camera flights or framing** → `js/camera.js`.
 *   **Change the title** (the shot, how the hand is held, where the planets are) → `LOOK` in `js/title.js`; its photographs have to be taken again then. How the light comes on is in `css/app.css`, and its music is `TITLE_TUNE` and `title()` in `js/finale/score.js`.
 *   **Change a landing site** (readings, caption, landmarks, how far down you can look) → the `worlds` list near the top of `js/surface.js`; Earth's coast is in `js/surface-earth.js`.
@@ -261,6 +263,7 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/tryout.js` | Has the browser draw each kind of glass, shadow and blurred word once before you need it, so that it doesn't stop to work out how just as you do something | what is tried out, and in which order |
 | `js/dock.js`, `js/studio.js`, `js/glass.js` | The dock's live worlds on their line of light, the small studio that draws them and the card's portraits, and the glass of the buttons | dock size and swell |
 | `js/music.js` | The note each world has | the scale, how loud the notes are |
+| `js/answers.js` | The small sounds that answer you: a pinch, a button, your hand coming into view, a lesson you have got right | what makes a sound, how loud a tap is, the tune of the lessons |
 | `js/tutorial.js` | The tutorial and the controls sheet | lessons, wording, corrections |
 | `js/demohand.js` | The demonstration hand | how each move is acted out |
 | `js/ui.js` | Title, planet card, buttons, messages: `selectPlanet()`, `exitSelection()`, `cyclePlanet()` | wording, what the buttons do |

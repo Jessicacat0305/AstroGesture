@@ -40,7 +40,7 @@ export const atlas = {
     asked: undefined,        // the one you wanted before they had come, or null for wherever you were last
     inSky: () => null,       // the one you're resting on in the sky (js/constellations.js)
     waving: false,           // the Sun's light is on its way over the whole sky (js/atlas/lamp.js)
-    visit(id = null) { atlas.asked = id; }, has: () => false, next() {}, tap() {}, turn() {}, peek() {}, under: () => null, fill() {}, hint: () => '', update() {},
+    visit(id = null) { atlas.asked = id; }, has: () => false, note: () => 2, next() {}, tap() {}, turn() {}, peek() {}, under: () => null, fill() {}, hint: () => '', update() {},
 };
 
 const TURN = Math.PI * 2;

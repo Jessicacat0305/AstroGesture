@@ -3,13 +3,13 @@ import { grade } from './scene.js';
 import { readSurfaceSound } from './surface.js';
 import { state } from './state.js';
 import { flight } from './camera.js';
-import { gradual } from './helpers.js';
+import { damp, gradual } from './helpers.js';
 
 const SETTINGS_KEY = 'astrogesture-sound';
-const FADE_PLACE = .40, FOLLOW_CUE = .055, FADE_MUTE = .30; // seconds
+const FADE_PLACE = .40, FOLLOW_CUE = .055, FADE_MUTE = .30, RING_OUT = 3; // seconds
 const NOISE_SECONDS = 32, NOISE_SEAM_SECONDS = .12, NOISE_RATE = 48000, NOISE_SLICE = 20000;   // the last: samples worked out at a time
 const PEAK_LIMIT = .70, LIMIT_KNEE = .53;
-const SPACE_LEVEL = .018, FLIGHT_LEVEL = .55, PASSAGE_LEVEL = .75;
+const SPACE_LEVEL = .018, FLIGHT_LEVEL = .55, PASSAGE_LEVEL = .75, MADE_ROOM = .25;   // the last: what is left of the rush of a flight while it makes room
 const MARS_LEVEL = .68, MARS_GUST = .34, MARS_GRIT = .075;
 const VENUS_LEVEL = 1.12, EARTH_BREEZE = .30, EARTH_BREAKER = .92;
 const GIANT_LEVEL = .66;
@@ -29,6 +29,7 @@ let muted = false, audio, muteTimer;
 let flashHigh = false;
 let waveAge = 2, waveLength = 9, waveSize = .9;
 let fadeFrom = 0, fadeTo = 0, fadeStart = 0;
+let roomUntil = 0, room = 1;
 try { muted = localStorage.getItem(SETTINGS_KEY) === 'off'; } catch {}
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -141,9 +142,10 @@ function updatePlayback() {
     if (document.hidden) ctx.suspend().catch(() => {});
     else if (!muted) ctx.resume().catch(() => {});
     else if (ctx.state === 'running' && fadeFrom > 0 && now < fadeStart + FADE_MUTE) {
+        // It runs on in silence for a little, so that notes still to come don't wait and ring when the sound comes back.
         muteTimer = setTimeout(() => {
             if (muted) ctx.suspend().catch(() => {});
-        }, (fadeStart + FADE_MUTE - now) * 1000 + 30);
+        }, (fadeStart + RING_OUT - now) * 1000);
     } else ctx.suspend().catch(() => {});
 }
 
@@ -158,11 +160,16 @@ export function startSound() {
 // Where the film's score plays: through the same volume, mute button and all. Null until there is sound
 export const soundOutput = () => audio && { ctx: audio.ctx, out: audio.output, noise: audio.buffer };
 
+// For so many seconds the rush of a flight sinks, so that a few notes can be heard over it (js/answers.js)
+export function makeRoom(seconds) { if (audio) roomUntil = Math.max(roomUntil, audio.ctx.currentTime + seconds); }
+
+// Returns whether it is on now
 export function toggleSound() {
     muted = !muted;
     try { localStorage.setItem(SETTINGS_KEY, muted ? 'off' : 'on'); } catch {}
     showSound();
     updatePlayback();
+    return !muted;
 }
 document.addEventListener('visibilitychange', updatePlayback);
 // Browsers only let sound start with a press, Safari only during it. The title's music waits for the first one, anywhere;
@@ -224,7 +231,8 @@ export function updateSound(dt) {
     const quiet = state.film ? 0 : 1;   // the film has its own score
     aim(audio.drone, quiet * SPACE_LEVEL * space * (.88 + .12 * Math.sin(now * .16)), now,
         kind === MERCURY ? FOLLOW_CUE : FADE_PLACE);
-    aim(audio.travel, quiet * (FLIGHT_LEVEL * warp + PASSAGE_LEVEL * rush), now, FOLLOW_CUE);
+    room = now < roomUntil ? damp(room, MADE_ROOM, 25, dt) : damp(room, 1, 3, dt);
+    aim(audio.travel, quiet * room * (FLIGHT_LEVEL * warp + PASSAGE_LEVEL * rush), now, FOLLOW_CUE);
     aim(audio.travelHz, 700 + 850 * warp + 370 * rush, now, FOLLOW_CUE);
     aim(audio.thunder, storm ? 1 : 0, now);
 
