@@ -27,7 +27,7 @@ function volume(w, h, d, how) {
 }
 
 // A picture looked up along a curve that keeps its edges sharp (Catmull-Rom), however often it is done
-const SHARP = `vec4 sharp(sampler2D m,vec2 uv){ vec2 size=vec2(textureSize(m,0)), s=uv*size, t=floor(s-.5)+.5, f=s-t, a=f*(-.5+f*(1.-.5*f)), b=1.+f*f*(-2.5+1.5*f), c=f*(.5+f*(2.-1.5*f)), e=f*f*(-.5+.5*f), g=b+c; vec2 l=(t-1.)/size, k=(t+c/g)/size, r=(t+2.)/size;
+export const SHARP = `vec4 sharp(sampler2D m,vec2 uv){ vec2 size=vec2(textureSize(m,0)), s=uv*size, t=floor(s-.5)+.5, f=s-t, a=f*(-.5+f*(1.-.5*f)), b=1.+f*f*(-2.5+1.5*f), c=f*(.5+f*(2.-1.5*f)), e=f*f*(-.5+.5*f), g=b+c; vec2 l=(t-1.)/size, k=(t+c/g)/size, r=(t+2.)/size;
   return (texture(m,vec2(k.x,l.y))*g.x*a.y+texture(m,vec2(l.x,k.y))*a.x*g.y+texture(m,k)*g.x*g.y+texture(m,vec2(r.x,k.y))*e.x*g.y+texture(m,vec2(k.x,r.y))*g.x*e.y)/(g.x*a.y+a.x*g.y+g.x*g.y+e.x*g.y+g.x*e.y); }`;
 
 // --- Noise ---
@@ -176,7 +176,7 @@ export const GLOBE = `vec4 globe(vec3 ray,vec3 m,float size){ float b=dot(ray,m)
 
 const OFFSETS = [[0, 0], [1, 1], [1, 0], [0, 1]], LAMPS = 5;   // the order in which each 2x2 points are done
 /* Builds the clouds of one world. shape: glsl `vec2 shape(vec3 p)`, the distance to the big forms and how billowy they are. look: the glsl described at MARCH. Without a shape, `further` gives all of them, and they can move. up: the lowest and highest place with cloud. reach: how far you can see it. brush: how wide your finger is, in radians, heal: how many seconds the cloud takes to close again. sharp, steps and lights: the size of the picture, how many steps along each sight and towards the Sun, which is what it costs. dense: how thick the cloud is. deep: how much cloud your finger takes away, close to you and more for each kilometre further off. stride: longer steps for softer clouds. flat: they lie in level sheets, so a flat look may take longer steps. parts: whether your finger opens the clouds at all. wind: what carries off what it drew (kilometres a second, for each one of height between you and that layer), calm: how soon the air there rests, curl: how hard eddies spin off it, left and right in turn, comb: above 0 it is drawn in threads, and only while it moves.
-   Gives back: lamps and hues (lights inside the cloud: where and how far they reach, 0 for none, and their colours), drawn (the finger's map), noise (round heads in r and g, soft hills in b and a), update(dt, time, camera) and warm */
+   Gives back: lamps and hues (lights inside the cloud: where and how far they reach, 0 for none, and their colours), drawn (the finger's map), noise (round heads in r and g, soft hills in b and a), rub (how loudly your finger goes through cloud, if there is any below that height), update(dt, time, camera) and warm */
 export function* makeClouds(world, { shape, look, up, uniforms = {}, air = '', reach = 330, deep = [1.2, .085], heal = 13, brush = .058, sharp = .56, steps = 86, lights = 4, dense = 3.8, stride = 1, parts = true, wind = new THREE.Vector3(), calm = 1.1, curl = 0, comb = 0, flat: even = false }) {
     const { site, group } = world, noise = yield* makeGrains(), forms = shape ? yield* makeForms(shape, { ...uniforms, grains: { value: noise.texture } }, site.sun, new THREE.Vector2(...up)) : noise;
     const phone = matchMedia('(pointer: coarse)').matches, scale = phone ? .46 : sharp;
@@ -216,5 +216,6 @@ export function* makeClouds(world, { shape, look, up, uniforms = {}, air = '', r
         gather.u.before.value = past[0].texture; gather.u.moved.value.subVectors(shared.eye.value, eyeWas); gather.u.fresh.value = fresh ? 1 : clamp(gather.u.moved.value.length() * 1.5); eyeWas.copy(shared.eye.value);
         gather.draw(past[1]); past.reverse(); lay.u.picture.value = past[0].texture; was.value.copy(turn.value).invert();
     }
-    return { lamps, hues, drawn, noise: noise.texture, update, warm: [() => { fit(); pen.u.from.value = maps[0].texture; pen.draw(maps[1]); }, () => march.draw(now), () => { gather.u.before.value = past[0].texture; gather.draw(past[1]); }] };
+    const rub = top => world.finger.touching && world.finger.ray.y < top ? .5 * clamp(world.finger.speed / 1.6) ** .6 : 0;
+    return { lamps, hues, drawn, noise: noise.texture, rub, update, warm: [() => { fit(); pen.u.from.value = maps[0].texture; pen.draw(maps[1]); }, () => march.draw(now), () => { gather.u.before.value = past[0].texture; gather.draw(past[1]); }] };
 }

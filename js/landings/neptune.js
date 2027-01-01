@@ -97,14 +97,14 @@ export default {
         );
         passingGrains(world.group, world.weather, world.renderHeight, false); yield;
         const clouds = yield* makeClouds(world, { look: LOOK, air: AIR, up: UP, uniforms: { from, across, eyeAt }, parts: false, brush: .060, comb: 13, heal: 15, dense: .85, flat: true, stride: 2, steps: 64, reach: 240, lights: 2, wind: FROM.clone().multiplyScalar(-SPEED / 7), calm: .32, curl: .17 });
-        grains.value = clouds.noise; let open = 0;
+        grains.value = clouds.noise; let open = 0; const heard = { rub: 0, whirl: 0 };
         return {
-            sky, warm: clouds.warm, update(dt, time, camera) {
+            sky, heard, draws: ray => ray.y < -.01, warm: clouds.warm, update(dt, time, camera) {
                 // Hold still and the deck opens under your finger. An eye that is still closing elsewhere closes first
-                const { ray, still } = finger, t = DECK / Math.max(.17, -ray.y), flat = t / Math.hypot(ray.x, ray.z) * Math.sqrt(1 - Math.min(ray.y, -.17) ** 2), x = ray.x * flat, z = ray.z * flat, e = eyeAt.value, here = open < .02 || Math.hypot(x - e.x, z - e.y) < t * .09, on = still > .25 && here;
+                const { ray } = finger, still = finger.touching ? finger.still : 0, t = DECK / Math.max(.17, -ray.y), flat = t / Math.hypot(ray.x, ray.z) * Math.sqrt(1 - Math.min(ray.y, -.17) ** 2), x = ray.x * flat, z = ray.z * flat, e = eyeAt.value, here = open < .02 || Math.hypot(x - e.x, z - e.y) < t * .09, on = still > .25 && here;
                 if (on && open < .02) e.set(x, z, 0);
                 open = damp(open, on ? 1 : 0, on ? 1.15 : still > .25 ? 3 : .55, dt); e.z = open < .004 ? 0 : open * .36 * Math.hypot(e.x, e.y, DECK);
-                clouds.update(dt, time, camera); drawn.value = clouds.drawn.value;
+                clouds.update(dt, time, camera); drawn.value = clouds.drawn.value; heard.rub = clouds.rub(-.01); heard.whirl = open * .5;
             },
         };
     },

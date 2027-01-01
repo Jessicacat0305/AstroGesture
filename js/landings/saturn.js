@@ -63,16 +63,19 @@ vec3 lit(vec3 p,vec3 ray,float far,vec4 f,float tau,float d,float base,vec4 hand
 const RINGS = `uniform vec3 ringNormal,ringObserver; uniform sampler2D rings;
 vec4 ringAt(float r){ return textureLod(rings,vec2(r<${CASSINI_INNER}?(r-1.24)*.67/(${CASSINI_INNER}-1.24):r<${CASSINI_OUTER}?.67+(r-${CASSINI_INNER})*.07/(${CASSINI_OUTER}-${CASSINI_INNER}):.74+(r-${CASSINI_OUTER})*.26/(2.27-${CASSINI_OUTER}),.5),0.); }`;
 const SKY = AIR.replaceAll('sun)', 'sunDir)') + RINGS + GLOBE + POINTS + `
-uniform vec3 titan,enceladus; uniform sampler2D drawn;
+uniform vec3 titan,enceladus; uniform sampler2D drawn; uniform float near;   // near: how close you have come to Titan
 vec3 worldSky(vec3 ray,float angle){
-  vec2 own; float star=points(ray,130.,.022,70.,own); vec3 col=vec3(.006,.010,.018)+mix(vec3(1.,.82,.62),vec3(.75,.86,1.),own.y)*star*(.25+own.y*own.y);
+  vec2 own; float star=points(ray,130.,.022,70.,own); vec3 col=vec3(.006,.010,.018)+mix(vec3(1.,.82,.62),vec3(.75,.86,1.),own.y)*star*(.25+own.y*own.y)*pow(1.-near,4.);
   float along=dot(ray,ringNormal); vec3 ring=ringObserver-ray*dot(ringObserver,ringNormal)/min(along,-.00001); float r=length(ring), fine=fwidth(r);
   // Ice blows from the south pole of Enceladus, and shows because the Sun is behind it
   float far=acos(clamp(dot(ray,enceladus),-1.,1.))/.0055, plume=max(0.,dot(normalize(ray-enceladus),-ringNormal)); col+=vec3(.55,.62,.72)*.16*pow(plume,9.)*exp(-max(far-1.,0.)*.42)*step(1.,far);
   vec4 e=globe(ray,enceladus,.0055); col=mix(col,vec3(1.,1.02,1.05)*(smoothstep(-.1,.7,dot(e.xyz,sunDir))*1.6+.16),e.a);
   // Titan is lit from behind as well, and its air carries the sunlight right round it
-  vec4 g=globe(ray,titan,.0105); float near=acos(clamp(dot(ray,titan),-1.,1.))/.0105, side=dot(normalize(ray-titan),normalize(sunDir-titan));
-  col=mix(col,vec3(.95,.52,.19)*(smoothstep(-.35,.35,dot(g.xyz,sunDir))*1.3+.10),g.a); col+=vec3(1.,.60,.26)*(exp(-pow((near-1.)*9.,2.))*(.22+.9*smoothstep(-.3,1.,side))+.12*exp(-max(near-1.,0.)*2.4)*step(1.,near));
+  vec4 g=globe(ray,titan,.0105); float off=length(ray-titan)/.0105, side=dot(normalize(ray-titan),normalize(sunDir-titan));
+  col=mix(col,vec3(.95,.52,.19)*(smoothstep(-.35,.35,dot(g.xyz,sunDir))*1.3+.10),g.a); vec3 lit=vec3(1.,.60,.26)*(exp(-pow((off-1.)*9.,2.))*(.22+.9*smoothstep(-.3,1.,side))+.12*exp(-max(off-1.,0.)*2.4)*step(1.,off));
+  // Close to: a thick orange haze that reaches higher on the side of the Sun, and over it a thin blue one that floats free, as Cassini saw them
+  if(near>0.){ float sunny=.10+.90*smoothstep(-1.1,1.,side), x=off-1., low=x<0.?exp(x*16.):exp(-x*(44.-14.*side)), free=exp(-pow((x-.082)*90.,2.))+.28*exp(-pow((x-.050)*60.,2.)), band=.9+.2*noise2(vec2(x*130.,3.+side)); lit=mix(lit,(vec3(1.5,.74,.27)*low*band+vec3(.26,.36,.85)*free)*sunny,near); }
+  col+=lit;
   if(along<0.&&r>1.24&&r<2.28){
     vec4 band=(ringAt(r)*2.+ringAt(r-fine*.6)+ringAt(r+fine*.6))*.25; float grain=noise2(vec2(r*420.,3.))*.5+noise2(vec2(r*1300.,7.))*.5; grain=mix(.5,grain,1.-smoothstep(.0006,.003,fine));
     float thick=band.a*(.60+.80*grain), through=1.-exp(-thick*2.6/max(.3,-along)), shine=through*exp(-thick*2.5)*3.4;
@@ -82,7 +85,7 @@ vec3 worldSky(vec3 ray,float angle){
     float edge=smoothstep(1.24,1.25,r)*(1.-smoothstep(2.272-max(.003,fine),2.272+max(.003,fine),r)); col=mix(col,col*(1.-through),edge)+ice*edge;
   }
   col+=vec3(1.,.82,.55)*(7.*exp(-angle*520.)+1.1*exp(-angle*130.)+.30*exp(-angle*30.));
-  return mix(haze(ray),col,clear(ray,5200.)*smoothstep(-.02,.085,ray.y));
+  return mix(haze(ray)*(1.-.62*near),col,clear(ray,5200.)*smoothstep(-.02,.085,ray.y));
 }`;
 
 // --- Hold still: what ice does with the Sun ---
@@ -104,7 +107,7 @@ function makeHalo({ group, site, finger, weather }, veil) {
         vertexShader: 'varying vec3 vRay; void main(){ vRay=position; gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); }', fragmentShader: ICE }));
     mesh.frustumCulled = false; mesh.renderOrder = 3; group.add(mesh);
     return dt => {
-        const t = finger.still, m = much.value, to = (v, after, up, down) => damp(v, t > after ? 1 : 0, t > after ? up : down, dt);
+        const t = finger.touching ? finger.still : 0, m = much.value, to = (v, after, up, down) => damp(v, t > after ? 1 : 0, t > after ? up : down, dt);
         m.set(to(m.x, .2, 1.7, .7), to(m.y, .7, 1.5, .8), to(m.z, .9, 1.5, .9)); veil.value = m.x; mesh.visible = m.x > .004;
     };
 }
@@ -121,12 +124,12 @@ function makeRain({ group, finger, renderHeight }) {
     const points = new THREE.Points(geometry, new THREE.ShaderMaterial({ uniforms: { clock, tall: renderHeight }, vertexShader: FALL, fragmentShader: 'varying vec3 vCol; void main(){ vec2 p=gl_PointCoord*2.-1.; gl_FragColor=vec4(vCol*max(0.,1.-dot(p,p)),1.); }', transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending }));
     points.frustumCulled = false; points.renderOrder = 0; group.add(points); const was = new THREE.Vector3(), at = new THREE.Vector3();
     const inRings = ray => { const along = ray.dot(RING_NORMAL); if (along > -.02 || ray.y < .03) return false; const r = at.copy(RING_OBSERVER).addScaledVector(ray, -RING_OBSERVER.dot(RING_NORMAL) / along).length(); return r > 1.26 && r < 2.27; };
-    return dt => {
+    return { inRings, rain(dt) {
         clock.value += dt; if (!finger.touching || !inRings(finger.ray)) { owed = 0; was.copy(finger.ray); return; }
         owed = Math.min(owed + dt * (30 + 520 * Math.min(1, was.distanceTo(finger.ray) / Math.max(dt, .001))), 24);
         for (; owed > 1; owed--) { at.lerpVectors(was, finger.ray, rand()); for (let k = 0; k < 3; k++) place[next * 3 + k] = at.getComponent(k) + (rand() - .5) * .07; born[next] = clock.value - rand() * dt; next = (next + 1) % GRAINS; }
         geometry.attributes.position.needsUpdate = geometry.attributes.born.needsUpdate = true; was.copy(finger.ray);
-    };
+    } };
 }
 
 export default {
@@ -134,19 +137,22 @@ export default {
     readings: ['About −140 °C at the cloud tops', 'About 107% of your Earth weight', 'Winds up to 1,800 km/h', '10 h 33 min'],
     sunNote: 'Sunlight takes 80 minutes to get here', sun: SUN, sunSize: rad(.028), pitch: .055, minPitch: -.62, height: 0, way: { from: 1650, glide: 1.1, eye: 60, air: { lit: [1.34, 1.02, .58], deep: [.48, .30, .12], blaze: [2.6, 1.3, .6] } }, fov: 53,
     *build(world) {
-        const map = { value: null }, veil = { value: 0 }, sky = buildSky(world, SKY, { rings: planets[5].uniforms.ringMap, ringNormal: { value: RING_NORMAL }, ringObserver: { value: RING_OBSERVER }, titan: { value: TITAN }, enceladus: { value: ENCELADUS }, drawn: map, veil });
+        const map = { value: null }, veil = { value: 0 }, near = { value: 0 }, look = { direction: TITAN, wide: 2.7 }, heard = { rub: 0, sparks: 0 }, sky = buildSky(world, SKY, { near, rings: planets[5].uniforms.ringMap, ringNormal: { value: RING_NORMAL }, ringObserver: { value: RING_OBSERVER }, titan: { value: TITAN }, enceladus: { value: ENCELADUS }, drawn: map, veil });
         const along = (radius, angle) => ringDirection(radius, angle, RING_NORMAL);
         world.landmarks.push(
             { name: 'A ring', direction: along(2.16, .62) },
             { name: 'B ring', direction: along(1.72, .33) },
             { name: 'Cassini Division', note: 'A 4,800 km gap', direction: along((CASSINI_INNER + CASSINI_OUTER) / 2, .48) },
-            { name: 'Titan', note: 'Bigger than Mercury', direction: TITAN },
+            { name: 'Titan', note: 'Bigger than Mercury', direction: TITAN, size: .0105 },
             { name: 'Enceladus', note: 'Sprays ice into space', direction: ENCELADUS },
             { name: 'Storm clouds', note: 'High clouds rise above Saturn’s deeper belts', direction: direction(.42, .035) },
         );
         passingGrains(world.group, world.weather, world.renderHeight, false); yield;
-        const clouds = yield* makeClouds(world, { shape: SHAPE, air: AIR, look: LOOK, up: UP, uniforms: { across: { value: SHADOW }, veil }, brush: .046, heal: 24, dense: 2.6, deep: [1.1, .038], stride: 1.6, lights: 3, sharp: .51, steps: 76 }), halo = makeHalo(world, veil), rain = makeRain(world);
+        const clouds = yield* makeClouds(world, { shape: SHAPE, air: AIR, look: LOOK, up: UP, uniforms: { across: { value: SHADOW }, veil }, brush: .046, heal: 24, dense: 2.6, deep: [1.1, .038], stride: 1.6, lights: 3, sharp: .51, steps: 76 }), halo = makeHalo(world, veil), { inRings, rain } = makeRain(world);
         const { flash } = world.weather, { lamps: [, storm], hues: [, glow] } = clouds;   // lightning inside the storm, which you hear as well
-        return { sky, warm: clouds.warm, update(dt, time, camera) { storm.set(84, -2, -136, flash.value > .01 ? 20 : 0); glow.set(.72, .82, 1).multiplyScalar(flash.value * 2); halo(dt); rain(dt); clouds.update(dt, time, camera); map.value = clouds.drawn.value; } };
+        let ringing = 0;   // the falling ice tinkles, now and then
+        return { sky, wonders: [look], heard, draws: ray => ray.y < -.01 || inRings(ray), warm: clouds.warm, update(dt, time, camera) {
+            near.value = look.near ?? 0; heard.rub = clouds.rub(-.01); ringing += world.finger.touching && inRings(world.finger.ray) ? dt * Math.min(world.finger.speed, 1.5) * 4 : 0; if (ringing > 1) { ringing = 0; heard.sparks++; }
+            storm.set(84, -2, -136, flash.value > .01 ? 20 : 0); glow.set(.72, .82, 1).multiplyScalar(flash.value * 2); halo(dt); rain(dt); clouds.update(dt, time, camera); map.value = clouds.drawn.value; } };
     },
 };

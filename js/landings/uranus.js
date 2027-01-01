@@ -101,9 +101,9 @@ function makeDiamonds({ site, group, finger, renderHeight }) {
     const much = { value: 0 }, turned = { value: 0 }, thrown = new THREE.Mesh(sheet, new THREE.ShaderMaterial({ uniforms: { much, turned }, vertexShader: 'varying vec2 vFlat; void main(){ vFlat=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: brief(THROWN), transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending })); thrown.frustumCulled = false; thrown.renderOrder = 3; group.add(thrown);
     // Far ones first, so that the near ones lie over them. Those beyond NEAR were falling all along: the haze hid them
     const NEAR = 11, stones = Array.from({ length: MANY }, (_, i) => { const far = 1 - i / (MANY - 1), d = i === GIFT ? REACH : 3.1 * 22 ** (far ** 1.15); return { d, size: i === GIFT ? .165 : .09 + .22 * rand() ** 3 + d * .0009, yaw: 0, y: -99, fall: 1.35 + .6 * rand(), axis: new THREE.Vector3(rand() - .5, rand() - .5, rand() - .5).normalize(), angle: rand() * 6, spin: (.5 + 1.1 * rand()) * (rand() < .5 ? -1 : 1), on: false }; });
-    const gift = stones[GIFT], at = new THREE.Vector3(), goal = new THREE.Vector3(), quaternion = new THREE.Quaternion(), slow = reducedMotion ? .12 : 1; let raining = false, age = 0, held = false, dropping = 0;
+    const gift = stones[GIFT], at = new THREE.Vector3(), goal = new THREE.Vector3(), quaternion = new THREE.Quaternion(), slow = reducedMotion ? .12 : 1; const heard = { sparks: 0 }; let raining = false, age = 0, held = false, dropping = 0;   // all is silent here, but for the one that lands in your hand
     return {
-        get held() { return held; },
+        heard, get held() { return held; },
         update(dt, clear, wanted, camera) {
             tall.value = renderHeight.value / 2 / Math.tan(rad(camera.fov / 2)); warm.value = damp(warm.value, finger.touching ? 1 : 0, 6, dt); const ahead = Math.atan2(finger.ray.x, -finger.ray.z);
             if (wanted && !raining) { age = 0; for (const s of stones) if (!s.on && s !== gift) { s.on = true; s.yaw = ahead + (rand() - .5) * (s.d > NEAR ? 2.3 : 1.7); s.y = s.d > NEAR || reducedMotion ? s.d * (rand() * 1.5 - .6) : s.d * (.72 + .9 * rand()); } } raining = wanted; if (wanted) age += dt;
@@ -113,7 +113,7 @@ function makeDiamonds({ site, group, finger, renderHeight }) {
                     goal.copy(finger.ray); goal.y += .078; goal.normalize().multiplyScalar(REACH);
                     if (!s.on && wanted && age > .9) { s.on = true; at.copy(goal); at.y += reducedMotion ? .5 : 1.9; dropping = 0; }
                     const yours = s.on && dropping === 0 && finger.touching && (held ? finger.speed < 2.2 : wanted);
-                    if (yours) { const k = 1 - Math.exp(-dt * (held ? 9 : 3.2)); at.x += (goal.x - at.x) * k; at.z += (goal.z - at.z) * k; at.y += Math.max((goal.y - at.y) * k, held ? -1 : -1.9 * dt); if (at.distanceTo(goal) < .05) held = true; }
+                    if (yours) { const k = 1 - Math.exp(-dt * (held ? 9 : 3.2)); at.x += (goal.x - at.x) * k; at.z += (goal.z - at.z) * k; at.y += Math.max((goal.y - at.y) * k, held ? -1 : -1.9 * dt); if (!held && at.distanceTo(goal) < .05) { held = true; heard.sparks++; } }
                     else if (s.on) { held = false; dropping = Math.min(dropping + dt * 2.6 * slow + 1e-4, 2.2); at.y -= dropping * dt; if (at.y < -REACH * 1.1 || reducedMotion && dropping > .5) s.on = false; }
                 } else if (s.on) {
                     s.y -= s.fall * dt * slow; if (s.y < -s.d * .85) { s.on = wanted; s.y = s.d * (.75 + .25 * rand()); s.yaw = ahead + (rand() - .5) * 1.8; }
@@ -140,7 +140,7 @@ export default {
         yield; const diamonds = makeDiamonds(world); yield ripples.ready();
         let clear = 0, wide = 0;
         return {
-            sky, warm: [ripples.warm], update(dt, time, camera) {
+            sky, heard: diamonds.heard, draws: ray => ray.y < .06, warm: [ripples.warm], update(dt, time, camera) {
                 // It clears from your finger outwards, and comes back everywhere at once
                 const wanted = finger.touching && (finger.still > .3 || diamonds.held); if (wanted && clear < .02) { hole.value.set(...finger.ray, 0); wide = 0; }
                 clear = damp(clear, wanted ? 1 : 0, wanted ? 2.4 : 1.1, dt); wide = wanted ? Math.min(3.8, wide + dt * (.5 + wide * 1.5)) : wide * Math.exp(-dt * .9); hole.value.w = clear < .004 ? 0 : wide;
