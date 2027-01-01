@@ -141,9 +141,9 @@ number-flow { --number-flow-mask-height: .12em; --number-flow-char-height: 1.1em
 #surface_summary strong { font-size: 18px; font-weight: 400; }
 #sky_names { pointer-events: none; }
 body:not([data-surface=landed]) #sky_names { visibility: hidden; }
-.name.sky-name { text-align: left; padding-left: 31px; line-height: 1.25; white-space: nowrap; transition: opacity 180ms var(--out); }
+.name.sky-name { text-align: left; padding-left: 31px; line-height: 1.25; white-space: nowrap; text-shadow: 0 0 2px rgba(16, 9, 5, .5), 0 1px 7px rgba(16, 9, 5, .7), 0 0 24px rgba(16, 9, 5, .6); transition: opacity 180ms var(--out); }   /* soft, for a black edge round each letter smudges them on a bright sky */
 .name.sky-name.open { opacity: 1; }
-.name.sky-name small { text-align: inherit; font-size: 12px; color: var(--ink); opacity: .86; }
+.name.sky-name small { text-align: inherit; font-size: 12px; color: var(--ink); opacity: .95; }
 .name.sky-name::before { content: ''; position: absolute; left: 4px; top: 8px; width: 20px; height: 1px; background: var(--ink); opacity: .6; }
 .name.sky-name.left { text-align: right; padding: 0 31px 0 0; }
 .name.sky-name.left::before { left: auto; right: 4px; }

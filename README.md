@@ -130,7 +130,11 @@ On the surface, Go back lifts you off into orbit; do it again to return to the w
 
 While the film plays, Go back leaves it at once, and so does pressing the words that appear in the corner, with a mouse or a finger. At the end it waits for you to close your hand (or click), and carries on by itself if you don't.
 
-![Standing on Earth's coast at golden hour, with surf on the beach and the sun glittering on the sea](screenshots/landed-earth.jpg)
+![Standing on Mars, a star drawn in the sand, and a dust devil winding up under a hand made of night sky](screenshots/landed-mars.jpg)
+
+![Standing on Earth's coast at golden hour. A wave has just washed away half of a heart that was drawn in the wet sand](screenshots/landed-earth.jpg)
+
+![The same coast a few seconds later: the Sun has set, the Milky Way stands over the cliffs, and the surf glows blue](screenshots/landed-earth-night.jpg)
 
 ![Above Saturn's cloud tops, with the rings arching across the sky and the Cassini Division labelled](screenshots/landed-saturn.jpg)
 
