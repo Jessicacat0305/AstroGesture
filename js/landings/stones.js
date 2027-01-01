@@ -41,7 +41,7 @@ export const rockFace = ({ look, skin, mesa }, ground) => new THREE.ShaderMateri
 });
 
 // Stones at [x, z, size] and many more strewn by chance. Gives back what ground.js needs for their shadows
-export function* strewStones({ group }, ground, { face, seed, big = [], many = 0, pebbles = 0, near = 4, reach = 60, sizes = [.05, .5], sunk = .24, accept = () => true }) {
+export function* strewStones({ group }, ground, { face, seed, big = [], many = 0, pebbles = 0, near = 4, reach = 60, sizes = [.05, .5], small = [.012, .055], sunk = .24, accept = () => true }) {
     const rand = randomFrom(seed), pose = new THREE.Object3D(), casts = [];
     const lay = (shape, list) => {
         const mesh = new THREE.InstancedMesh(shape, face, list.length), kept = new Float32Array(list.length * 2);
@@ -55,7 +55,7 @@ export function* strewStones({ group }, ground, { face, seed, big = [], many = 0
     const strewn = (n, from, to, [low, high], power) => { const out = []; for (let i = 0; i < n * 6 && out.length < n; i++) { const a = rand() * TAU, r = from * (to / from) ** rand(), x = Math.sin(a) * r, z = -Math.cos(a) * r; if (accept(x, z, rand)) out.push([x, z, mix(low, high, rand() ** power)]); } return out; };
     for (let i = 0; i < big.length; i += 2) { lay(boulder(seed + i * 7, 16), big.slice(i, i + 2)); yield; }
     for (let k = 0; k < 4 && many; k++) { lay(boulder(seed + 50 + k * 13, 6, 20), strewn(many / 4, near * 1.6, reach, sizes, 3)); yield; }
-    for (let k = 0; k < 3 && pebbles; k++) { lay(boulder(seed + 90 + k * 17, 2, 12), strewn(pebbles / 3, near * .7, reach * .5, [.012, .055], 2)); yield; }
+    for (let k = 0; k < 3 && pebbles; k++) { lay(boulder(seed + 90 + k * 17, 2, 12), strewn(pebbles / 3, near * .7, reach * .5, small, 2)); yield; }
     return casts;
 }
 
