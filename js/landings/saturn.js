@@ -148,7 +148,7 @@ export default {
             { name: 'Storm clouds', note: 'High clouds rise above Saturn’s deeper belts', direction: direction(.42, .035) },
         );
         passingGrains(world.group, world.weather, world.renderHeight, false); yield;
-        const clouds = yield* makeClouds(world, { torn: .11, shape: SHAPE, air: AIR, look: LOOK, up: UP, uniforms: { across: { value: SHADOW }, veil }, brush: .046, heal: 24, dense: 2.6, deep: [1.1, .038], stride: 1.6, lights: 3, sharp: .51, steps: 76 }), halo = makeHalo(world, veil), { inRings, rain } = makeRain(world);
+        const clouds = yield* makeClouds(world, { torn: .11, shape: SHAPE, air: AIR, look: LOOK, up: UP, uniforms: { across: { value: SHADOW }, veil }, brush: .046, heal: 24, dense: 2.6, deep: [1.1, .038], stride: 1.6, lights: 3, sharp: .47, steps: 76 }), halo = makeHalo(world, veil), { inRings, rain } = makeRain(world);
         const { flash } = world.weather, { lamps: [, storm], hues: [, glow] } = clouds;   // lightning inside the storm, which you hear as well
         let ringing = 0;   // the falling ice tinkles, now and then
         return { sky, wonders: [look], heard, draws: ray => ray.y < -.01 || inRings(ray), warm: clouds.warm, update(dt, time, camera) {
