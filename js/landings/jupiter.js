@@ -173,7 +173,7 @@ function storm(world, clouds, list, gloom) {
 export default {
     kind: 5, clouds: true, caption: 'Above Jupiter', detail: 'Its bands are clouds of ammonia and water.', tint: 0xc3926c,
     readings: ['About −110 °C at the cloud tops', 'About 240% of your Earth weight', 'Winds reach about 600 km/h in major storms', '9 h 56 min'],
-    sunNote: 'About one-fifth as wide as from Earth', sun: direction(-.30,.205), sunSize: rad(.051), pitch: -.11, minPitch: -.62, height: 0, way: { from: 1470, glide: 1.1, eye: 60, air: { lit: [1.25, .98, .72], deep: [.42, .26, .17], blaze: [2.6, 1.0, .75] } }, fov: 53,
+    sunNote: 'About one-fifth as wide as from Earth', sun: direction(-.30,.205), sunSize: rad(.051), pitch: -.11, minPitch: -.62, height: 0, way: { from: 1470, glide: 1.1, eye: 60, air: { lit: [1.34, .95, .60], deep: [.42, .23, .12], blaze: [2.6, 1.0, .75] } }, fov: 53,
     *build(world) {
         const { landmarks } = world, gloom = { value: 0 }, shade = { value: new THREE.Vector2(-999, 0) }, sky = buildSky(world, SKY, { gloom, shade, io: { value: IO }, europa: { value: EUROPA }, portrait: { value: loadColor('./textures/jupiter_moons.jpg') }, ringNormal: { value: RING_NORMAL }, ringObserver: { value: RING_OBSERVER } });
         landmarks.push(

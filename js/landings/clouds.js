@@ -80,16 +80,18 @@ function* makeForms(shape, uniforms, sun, up) {
 // A map of the directions round you. r: how far the cloud is open there (below 0 it is heaped up), g and b: how the air moves, to the east and up, in radians a second, a: warmth your hand left
 const WAY = 'vec2 mapped(vec3 v){ return vec2(atan(v.x,-v.z)*.15915494+.5,asin(clamp(v.y,-1.,1.))*.31830989+.5); }';
 const DRAW = `uniform sampler2D from; ${SHARP} uniform vec3 tip, tail, push, wind; uniform vec4 brush; uniform float dt, time, heal, keep, calm, comb; uniform sampler3D grains; ${WAY}
+const mat3 ASLANT=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6);   // noise has a grain along its axes, which would show as corners if you looked straight along one
 void main(){ float yaw=(at.x-.5)*6.2831853, up=(at.y-.5)*3.14159265, c=max(cos(up),.2); vec3 v=vec3(sin(yaw)*cos(up),sin(up),-cos(yaw)*cos(up)), e=vec3(cos(yaw),0.,sin(yaw)), n=cross(e,v);
-  // Air runs round the hills of a slowly changing landscape, so that it curls and never piles up. Only in and round what you drew: if it stood still just outside, the edge would stay stuck where it is
-  vec4 here=texture(from,at)*keep; float live=abs(here.r); for(int i=0;i<12;i++){ float a=float(i)*.5236; live+=abs(texture(from,at+vec2(cos(a),sin(a)*2.)*(i%2==0?.006:.014)).r)*keep*.25; } float h=.010; vec3 w=v*1.1+vec3(0.,time*.006,0.);
-  #define ROLL(q) (texture(grains,q).b+.5*texture(grains,(q)*2.3+.3).a)
+  // Air runs round the hills of a slowly changing landscape, so that it curls and never piles up. It does so everywhere: if it stood still outside what you drew, the edges would be stuck and turn square
+  vec4 here=texture(from,at)*keep; float h=.032; vec3 w=v*1.1+vec3(0.,time*.006,0.);
+  #define ROLL(q) (texture(grains,ASLANT*(q)).b+.5*texture(grains,(q)*ASLANT*2.3+.3).a)
   vec2 slope=vec2(ROLL(w+e*h)-ROLL(w-e*h),ROLL(w+n*h)-ROLL(w-n*h))/(2.*h);
-  vec2 air=here.gb+vec2(-slope.y,slope.x)*.010*smoothstep(.0,.35,live)*(1.-.7*smoothstep(.75,1.,here.r));
+  vec2 air=here.gb+vec2(-slope.y,slope.x)*.0105;
   vec3 blown=(wind-v*dot(wind,v))*abs(v.y); air+=vec2(dot(blown,e),dot(blown,n));   // and the wind takes it along, faster where the layer of cloud is nearer to you
   vec2 back=at-air*dt*vec2(1./c,1.)*vec2(.15915494,.31830989), px=1./vec2(textureSize(from,0)); vec4 mild=texture(from,back), low=mild, high=mild;
   for(int i=0;i<9;i++){ vec4 q=texture(from,back+px*1.5*vec2(i%3-1,i/3-1)); low=min(low,q); high=max(high,q); }
-  vec4 s=clamp(mix(sharp(from,back),mild,.55),low,high);   // never more than what was there, or the sharp edges would ring
+  vec4 s=clamp(mix(sharp(from,back),mild,.25),low,high);   // never more than what was there, or the sharp edges would ring
+  vec2 soft=vec2(0.); for(int i=0;i<4;i++) soft+=texture(from,back+px*3.*vec2(i%2*2-1,i/2*2-1)).gb*.25; s.gb=mix(s.gb,soft,.5);   // air drags along the air beside it
   s*=keep; s.r*=exp(-dt/heal); s.r-=sign(s.r)*min(abs(s.r),dt*.005); s.gb*=exp(-dt*calm); s.a*=exp(-dt/3.2);
   if(brush.x>0.){ vec3 a=tip-tail; float k=clamp(dot(v-tail,a)/max(dot(a,a),1e-8),0.,1.), r=length(v-tail-a*k)/brush.y*(comb>0.?1.:.75+.5*texture(grains,v*2.9).b+.35*texture(grains,v*5.3+.4).a-.17), fast=length(push); vec3 past=push-blown; vec2 g=normalize(vec2(dot(past,e),dot(past,n))+1e-5), b=vec2(dot(v-tail-a*k,e),dot(v-tail-a*k,n));
     float hole=exp(-r*r*r*r*.9)*brush.x, rim=exp(-(r-1.5)*(r-1.5)*8.)*.5*brush.x*(1.-smoothstep(-.1,.25,s.r));
