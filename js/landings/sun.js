@@ -8,11 +8,11 @@ import { createPlasma } from './sun-plasma.js';
 import { createTouch } from './sun-touch.js';
 import { createFloor, DEPTH, groundY, ROUND, SPOT } from './sun-floor.js';
 
-const DIP = Math.sqrt(2 * DEPTH / ROUND);   // how far below straight ahead the horizon lies, in radians
 // Above it: black, a thin red glow where the air of the Sun begins, and the corona
 const SKY = `
 vec3 worldSky(vec3 ray, float angle) {
-    float h=max(asin(clamp(ray.y,-1.,1.))+${DIP.toFixed(4)},0.), az=atan(ray.x,-ray.z);
+    // dip: how far below straight ahead the horizon lies, in radians
+    float dip=atan(sqrt(2.*(${DEPTH}.+max(cameraPosition.y,0.))/${ROUND}.)), h=max(asin(clamp(ray.y,-1.,1.))+dip,0.), az=atan(ray.x,-ray.z);
     vec3 col=vec3(.42,.036,.006)*exp(-h*46.)+vec3(.060,.0085,.0022)*exp(-h*9.);
     float streamers=.35+.65*noise2(vec2(az*2.3+9.,2.))*noise2(vec2(az*9.,h*1.5+9.))*2.;
     return col+vec3(.022,.0070,.0034)*streamers*exp(-h*2.6);

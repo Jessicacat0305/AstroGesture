@@ -102,7 +102,7 @@ export default {
         layWater(group, ground.uniforms, rocks); yield;
         const turnGrass = yield* growGrass(group, ground.uniforms); weather.move = addSeabirds(group, weather, looks); weather.move();
         landmarks.push({ name: 'The Moon', note: 'Earth’s only natural satellite', position: evening.moon.position });
-        const dust = makeDust(world, ground, { look: DRY, tint: [.60, .47, .33], wind: WIND, weight: 9.81, puffs: 60, grains: 500 }), before = new THREE.Vector3(); let drew = false; yield;
+        const dust = makeDust(world, ground, { look: DRY, tint: [.86, .68, .48], wind: WIND, weight: 9.81, puffs: 60, grains: 500 }), before = new THREE.Vector3(); let drew = false; yield;
         const { lamp } = ground, on = new THREE.Vector3();
         // The sea in front of the sand: where a line from your eyes meets the water, if it does before it meets the ground
         const afloat = spot => { const { ray } = finger; if (ray.y > -.05) return null; const t = (SEA - 2.05) / ray.y; if (spot && spot.r < t * Math.hypot(ray.x, ray.z) * .985) return null; on.set(ray.x * t, SEA, ray.z * t); return inland(on.x, on.z) < 0 ? on : null; };
