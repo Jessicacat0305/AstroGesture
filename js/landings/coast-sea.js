@@ -72,7 +72,7 @@ void main(){ vec2 p=vAt.xz; float d=vIs.x, s=-d; vec3 sight=vAt-cameraPosition; 
   vec3 trains=vec3(dot(p,vec2(.176,-.085))+clock*.36,dot(p,vec2(.107,.251))+clock*.46,dot(p,vec2(-.194,.063))+clock*.31)+6.*noise2(p*.045+13.)*vec3(1.,-1.,1.); vec3 roll=cos(trains)*vec3(.050,.055,.050)*smoothstep(20.,70.,d)*(1.-smoothstep(.5,3.5,pixel*.25));
   lean+=vec2(dot(roll,vec3(.90,.39,-.95)),dot(roll,vec3(-.435,.92,.31)));
   // What your finger stirs up
-  vec4 stir=vec4(0.); vec2 w=wakeAt(p); if(w.y>0.&&w.y<1.){ float e=1.5/${WIDE}.; stir=texture2D(wake,w); vec2 tilt=vec2(texture2D(wake,w+vec2(e,0.)).x-texture2D(wake,w-vec2(e,0.)).x,texture2D(wake,w+vec2(0.,e*2.)).x-texture2D(wake,w-vec2(0.,e*2.)).x); float r=length(p); vec2 o=p/r; lean+=(vec2(-o.y,o.x)*tilt.x+o*tilt.y)*1.5*(1.-smoothstep(.9,1.,w.y)); stir*=1.-smoothstep(.9,1.,w.y); }
+  vec4 stir=vec4(0.), froth=vec4(0.); vec2 w=wakeAt(p); if(w.y>0.&&w.y<1.){ float e=1.5/${WIDE}.; stir=texture2D(wake,w); vec2 tilt=vec2(texture2D(wake,w+vec2(e,0.)).x-texture2D(wake,w-vec2(e,0.)).x,texture2D(wake,w+vec2(0.,e*2.)).x-texture2D(wake,w-vec2(0.,e*2.)).x); float r=length(p); vec2 o=p/r; lean+=(vec2(-o.y,o.x)*tilt.x+o*tilt.y)*3.*(1.-smoothstep(.9,1.,w.y)); stir*=1.-smoothstep(.9,1.,w.y); froth=textureLod(foam,w*vec2(10.,5.)+vec2(stir.x*.05,clock*.004),.7); }   // its foam, as fine as your finger wherever it is
   vec3 n=normalize(vec3(-lean.x,1.,-lean.y)); float face=clamp(dot(n,-ray),.02,1.), F=.02+.98*pow(1.-face,5.); F*=mix(1.,.72,smoothstep(.05,1.5,pixel));
   vec3 back=reflect(ray,n); back.y=sqrt(back.y*back.y*.86+.0009+.02*smoothstep(.05,1.5,pixel)); back=normalize(back); vec3 mirror=air(back); vec4 cloud=clouds(back); mirror=mix(mirror,cloud.rgb,cloud.a*.75);
   // Light that has been in the water. Where a wave stands up against the Sun, it shines through
@@ -91,14 +91,14 @@ void main(){ vec2 p=vAt.xz; float d=vIs.x, s=-d; vec3 sight=vAt-cameraPosition; 
   if(s>-1.5){ left=max(left*smoothstep(0.,-1.5,s),(1.-smoothstep(.0,2.8,edge))*(.62-.45*u)*smoothstep(-1.5,0.,s)); burst=max(burst,(1.-smoothstep(.0,.10+.16*f1.r,edge))*(1.-.6*u)*smoothstep(-.8,.1,s)); }
 #endif
   for(int i=0;i<ROCKS;i++){ float o=length((p-rocks[i].xy)*vec2(1.,1.1))-rocks[i].z*.92; left=max(left,(1.-smoothstep(0.,.9,o+.3*sin(clock*.8+float(i))))*.62); }
-  left=max(left,stir.w*.62*(1.-.55*night)); float white=max(smoothstep(1.-left,1.45-left,lace+.18)*step(.01,left),smoothstep(.12,.75,burst*(.55+.75*f2.g+.5*lace))); white*=mix(.92,.75,close*f2.a);
+  float churned=smoothstep(.14,.50,stir.w*(.18+1.1*froth.b)+stir.z*froth.b*.6)*(1.-night*.8); float white=max(smoothstep(1.-left,1.45-left,lace+.18)*step(.01,left),smoothstep(.12,.75,burst*(.55+.75*f2.g+.5*lace))); white=max(white,churned); white*=mix(.92,.75,close*f2.a);
   float facing=max(dot(n,sun),0.); vec3 spray=vec3(.80,.84,.86)*(daylight*(facing*.45+.10)+heaven(vec3(0.,1.,0.))*.82);
   // The Sun's path over the water, in glints
   vec3 half_=normalize(sun-ray); float gloss=mix(620.,70.,smoothstep(.01,1.1,pixel)), glint=pow(max(dot(normalize(vec3(-lean.x*1.1,1.,-lean.y*1.1)),half_),0.),gloss)*gloss*.0105; vec3 path=daylight*glint*smoothstep(-.01,.03,sun.y)*(.25+.75*pow(1.-face,2.));
   float clear=(1.-murk)*(1.-F); vec3 col=body*murk*(1.-F)+mirror*F+path; col=mix(col,spray,white); clear*=1.-white;
   // By night the creatures in it flash where the water is torn: where waves break, along the edge on the sand, and round your finger. Up close you see them one by one
-  if(night>.004){ float spark=smoothstep(.62,.97,texture2D(foam,net*1.9+vec2(clock*.03,0.)).a)*close, torn=burst*(.12+1.9*lace*lace)+smoothstep(.55,1.05,left*.7+lace*.55)*.22, hand=stir.z*(.55+.9*f2.b+1.6*spark)+max(0.,stir.w)*.35; 
-    col+=night*(seaGlow*(torn*(.45+1.6*spark)+hand)+vec3(.45,.85,1.)*(torn*spark*.35+stir.z*spark*.9)); }
+  if(night>.004){ float spark=smoothstep(.62,.97,texture2D(foam,net*1.9+vec2(clock*.03,0.)).a)*close, torn=burst*(.12+1.9*lace*lace)+smoothstep(.55,1.05,left*.7+lace*.55)*.22, star=smoothstep(.55,.68,froth.a), hand=stir.z*stir.z*(.16+1.9*froth.b*froth.b+.7*pow(stir.z,6.))+stir.w*froth.b*froth.b*.8+stir.z*star*.5; 
+    col+=night*(seaGlow*(torn*(.45+1.6*spark)+hand)+vec3(.45,.85,1.)*(torn*spark*.35+stir.z*(spark*.5+star*froth.b*1.3))); }
   if(lamp.w>0.){ vec3 l=lamp.xyz-vAt; float near=length(l), size=.11*length(lamp.xz); col+=HAND*lamp.w*(.06+.5*pow(max(dot(n,normalize(l/near-ray)),0.),40.))/(1.+pow(near/size,2.))*(1.-clear); }
 #ifdef SHALLOW
   // Between two waves the water thins out to nothing

@@ -128,7 +128,7 @@ export function makeEvening(world) {
     // The stars of the catalog are the same ones as in space: only the evening and the air near the horizon dim them
     const far = new THREE.Mesh(points.geometry, points.material.clone()); far.frustumCulled = false; far.material.uniforms.pixel = points.material.uniforms.pixel; far.material.uniforms.stars = more.stars;
     far.material.vertexShader = far.material.vertexShader.replace('void main() {', 'varying float vHigh; void main() { vHigh = (mat3(modelMatrix) * centre).y / 13000.;');
-    far.material.fragmentShader = far.material.fragmentShader.replace('void main() {', 'uniform float stars; varying float vHigh; void main() {').replace('vec4(vColor *', 'vec4(vColor * stars * 2.4 * exp(-.05 / max(vHigh, .004)) *'); sky.add(far);
+    far.material.fragmentShader = far.material.fragmentShader.replace('void main() {', 'uniform float stars; varying float vHigh; void main() {').replace('vec4(vColor *', 'vec4(vColor * stars * 3.8 * exp(-.05 / max(vHigh, .004)) *'); sky.add(far);
     const moon = addMoon(world, 0, 0, .257, 87, 0xe8edf6), pale = moon.material.uniforms.moonTint.value.clone(), map = new THREE.Matrix4(), light = [looks.daylight, looks.skyHigh, looks.skyLow, looks.cloudLit, looks.cloudDark].map(u => u.value);
     let dusk = 0, speed = 0, late = 0;
 

@@ -12,12 +12,12 @@ export const MEADOW = `float meadow(vec2 p,float s){ float edge=mix(6.,10.5,nois
 const fract = x => x - Math.floor(x);
 const hash = (x, y) => { let a = fract(x * .1031), b = fract(y * .1031), c = a; const k = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += k; b += k; c += k; return fract((a + b) * c); };
 const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = smooth(0, 1, x - i), v = smooth(0, 1, y - j); return mix(mix(hash(i, j), hash(i + 1, j), u), mix(hash(i, j + 1), hash(i + 1, j + 1), u), v); };
-const meadow = (x, z) => { const s = inland(x, z), edge = mix(6, 10.5, noise(x * .12 + 8, z * .12 + 8)) + (noise(x * .27 + 11, z * .27 + 11) - .5) * 5 - 4.5 * Math.exp(-((x + 8) ** 2 + (z + 7) ** 2) * .022); return smooth(edge, edge + 3.5, s) * smooth(.10, .38, noise(x * .38 + 9, z * .38 + 9) + .35 * smooth(14, 24, s)); };
+export const meadow = (x, z) => { const s = inland(x, z), edge = mix(6, 10.5, noise(x * .12 + 8, z * .12 + 8)) + (noise(x * .27 + 11, z * .27 + 11) - .5) * 5 - 4.5 * Math.exp(-((x + 8) ** 2 + (z + 7) ** 2) * .022); return smooth(edge, edge + 3.5, s) * smooth(.10, .38, noise(x * .38 + 9, z * .38 + 9) + .35 * smooth(14, 24, s)); };
 
 // What your finger does to the grass stays in the picture of the ground (js/landings/marks.js): which way it went in z, and when in w
 export const COMBED = 'const float ROUNDS=64.; float age(float w,float clock){ return mod(clock+1.-w,ROUNDS); }';   // w is the clock, which starts again every 64 seconds. 0: never touched
 
-const SLICES = 8, TUFTS = 3600, BLADES = 9, KNOTS = 4;
+const SLICES = 8, TUFTS = 4600, BLADES = 9, KNOTS = 4;
 function tuft(blades, knots, seed) {
     const rand = randomFrom(seed), at = [], blade = [], index = [];
     for (let b = 0; b < blades; b++) {
@@ -32,7 +32,7 @@ void main(){ vec2 g=root.xy; float y=position.y, r=length(g), ground=textureLod(
   // The wind comes in from the sea in gusts, which you see running over the grass
   float gust=noise2(g*.13+vec2(travel*.16,travel*.05)), flutter=sin(clock*3.1+g.x*1.7+blade.x*3.)*.045; vec2 lean=way*blade.w*.85+vec2(-.90,-.25)*(.10+.48*gust*gust+flutter*calm);
   // Your hand: the blades go down the way it went, and swing back past upright
-  vec2 m=markAt(g); if(m.y<1.){ vec4 t=textureLod(marks,m,0.); if(t.w>0.){ float old=age(t.w,clock), down=t.y*exp(-old*.85)*cos(old*4.6)*(1.-smoothstep(5.,7.,old)), c=t.z*6.28318531; vec2 o=g/r; lean+=(vec2(-o.y,o.x)*cos(c)+o*sin(c)+way*.35)*down*1.9; } }
+  vec2 m=markAt(g); if(m.y<1.){ vec4 t=textureLod(marks,m,0.); if(t.w>0.){ float old=age(t.w,clock), rest=max(0.,old-.3), down=t.y*exp(-rest*.7)*cos(rest*3.1)*(1.-smoothstep(5.,7.,old)), c=t.z*6.28318531; vec2 o=g/r; lean+=(vec2(-o.y,o.x)*cos(c)+o*sin(c)+way*.35)*down*2.7; } }
   float bow=length(lean), up=y*(1.-.20*bow*y)/sqrt(1.+bow*bow*.55*y); vec2 off=lean*y*y*.62/(1.+.35*bow); vec2 across=vec2(-way.y,way.x);
   float wide=(.0042+.0008*r*.35)*(1.-y*.82)*(.8+.5*blade.z); vAt=vec3(g.x,ground-.02,g.y)+vec3(flat_.x,0.,flat_.y)+vec3(off.x,up,off.y)*tall+vec3(across.x,0.,across.y)*blade.y*wide;
   vec3 along=normalize(vec3(lean.x*y*1.24,1.,lean.y*y*1.24)); vN=normalize(cross(along,vec3(across.x,0.,across.y))+vec3(across.x,0.,across.y)*blade.y*.55);
@@ -55,7 +55,7 @@ export function* growGrass(group, uniforms) {
         for (let k = 0; k < count; k++) {
             const a = (i + rand() - .5) * TAU / SLICES, r = from * (to / from) ** (rand() ** (shape === near ? .62 : .8)), x = Math.sin(a) * r, z = -Math.cos(a) * r, much = meadow(x, z);
             if (much < .12 + rand() * .8) continue;
-            roots.push(x, z, rand() * TAU, mix(.26, .62, rand()) * (.55 + .45 * much) * mix(.55, 1, smooth(1.1, 4, r)) * (1 - .3 * smooth(50, 95, r)));
+            roots.push(x, z, rand() * TAU, mix(.32, .74, rand()) * (.55 + .45 * much) * mix(.55, 1, smooth(1.1, 4, r)) * (1 - .3 * smooth(50, 95, r)));
         }
         const mine = new THREE.InstancedBufferGeometry(); mine.index = shape.index; for (const name of ['position', 'blade']) mine.setAttribute(name, shape.attributes[name]);
         mine.setAttribute('root', new THREE.InstancedBufferAttribute(Float32Array.from(roots), 4)); mine.instanceCount = roots.length / 4;

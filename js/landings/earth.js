@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 import { reducedMotion } from '../helpers.js';
 import { AIR, coastX, daySun, inland, makeEvening, SEA, SHORE } from './coast.js';
-import { addSeabirds, COMBED, growGrass, MEADOW } from './coast-life.js';
+import { addSeabirds, COMBED, growGrass, MEADOW, meadow } from './coast-life.js';
 import { layWater, makeWake, WAKE } from './coast-sea.js';
 import { paint, mixPaint } from './bake.js';
 import { rad } from './detail.js';
+import { makeDust } from './dust.js';
 import { layGround, ROUND } from './ground.js';
 import { rockFace, strewStones } from './stones.js';
 
@@ -50,7 +51,7 @@ Soil soil(Soil s,vec2 g,float r,float far,vec2 kind,vec4 trace){
   if(grass>.004||y>4.){
     // Green: short turf that closes up to a meadow with distance
     vec3 lie=TILE(chop,.035,0.).rgb, green=mix(vec3(.052,.074,.024),vec3(.125,.118,.042),smoothstep(.34,.66,turfs.g*.6+turf.g*.4)); green=mix(green,vec3(.20,.150,.068),smoothstep(.52,.70,turf.g)*.55)*(.55+.9*fleck);
-    s.lean+=lie.xy*.9*grass*smoothstep(8.,40.,far); s.color=mix(mix(sand,mix(vec3(.25,.195,.125),vec3(.15,.125,.075),turfs.g)*(.6+.8*fleck),smoothstep(4.,11.,y)),green*mix(.7,1.,smoothstep(12.,45.,far)),grass*mix(.42,1.,smoothstep(7.,26.,far)));   // close by you see the sand between the blades
+    s.lean+=lie.xy*.9*grass*smoothstep(8.,40.,far); s.color=mix(mix(sand,mix(vec3(.25,.195,.125),vec3(.15,.125,.075),turfs.g)*(.6+.8*fleck),smoothstep(4.,11.,y)),green*mix(.7,1.,smoothstep(12.,45.,far)),grass*mix(.42,1.,smoothstep(4.,18.,far)));   // close by you see the sand between the blades
     // Bare rock where it is too steep: beds of it, one on the other, cracked from top to bottom. Seen from the side, so that it isn't drawn out down the cliff
     float bare=steep+(turf.g-.5)*1.3+(fleck-.5)*.5; if(y>4.&&bare>.55){
       float layer=noise2(vec2(bed*.42,1.))*.6+noise2(vec2(bed*1.9,5.))*.4, dark=smoothstep(.56,.40,one.g)*.7+smoothstep(.52,.36,two.g)*.5; vec3 rock=mix(vec3(.19,.155,.120),vec3(.37,.305,.225),layer)*(.55+.9*two.r)*(1.-.62*dark);
@@ -62,6 +63,7 @@ const LOOK = `uniform float clock;
 ${AIR.replace('vec3 haze(', 'vec3 through(')}
 vec3 gleam(vec3 ray);
 vec3 haze(vec3 col,vec3 ray,float far){ return through(col+gleam(ray),ray,far); }`;
+const DRY = LOOK.replace('vec3 gleam(vec3 ray);', 'vec3 gleam(vec3 ray){ return vec3(0.); }');   // for what is never wet
 const GLEAM = `
 vec3 gleam(vec3 ray){ if(gWet<.01) return vec3(0.); vec3 back=reflect(ray,gN); back.y=abs(back.y)+.02; float F=.03+.97*pow(1.-clamp(dot(-ray,gN),0.,1.),4.); vec3 col=air(normalize(back))*F*gWet+daylight*.5*gWet*pow(max(dot(normalize(back),sun),0.),90.)*smoothstep(-.01,.03,sun.y);
   if(night>.01){ vec2 w=wakeAt(vAt.xz); float stir=w.y>0.&&w.y<1.?texture2D(wake,w).z:0., spark=smoothstep(.55,.95,texture2D(foam,vAt.zx*.8).a), s=inland(vAt.xz), left=exp(-gGone/1.1)*smoothstep(0.,.5,gGone)*smoothstep(.0,.4,s)*.22*spark*(1.-smoothstep(12.,45.,length(vAt.xz))); col+=night*(seaGlow*(stir*(.35+1.2*spark)+left)+vec3(.45,.85,1.)*stir*spark*.5)*min(1.,gWet*2.); }
@@ -77,7 +79,7 @@ void rock(inout vec3 n,inout vec3 color,inout float open,float far){ vec3 p=vLoc
 const DIG = `uniform float clock;
 vec4 dig(vec4 m,float q,float t,float deep,vec2 at){ float lump=noise2(at*31.+3.), edge=q*(.96+.07*lump), hole=-DUG*.8*deep*(1.-smoothstep(.10,1.06,edge)), heap=HEAPED*.55*deep*smoothstep(.82,1.15,edge)*(1.-smoothstep(1.18,2.,edge))*(.72+.45*lump);
   m.x=mix(min(m.x,hole),m.x+max(0.,heap-max(m.x,0.))*smoothstep(-.003,0.,m.x)*step(1e-4,t)*step(t,.9999),smoothstep(.84,1.02,edge));
-  float down=1.-smoothstep(1.,2.95,q); if(down>.01){ vec2 way=c-a; float old=m.w>0.?mod(clock+1.-m.w,64.):9.; m.y=max(m.y*exp(-old*.85),down); m.z=fract(atan(way.y,way.x)/6.28318531); m.w=mod(clock,64.)+1.; }
+  float down=1.-smoothstep(1.5,2.95,q); if(down>.01){ vec2 way=c-a; float old=m.w>0.?mod(clock+1.-m.w,64.):9.; m.y=max(m.y*exp(-old*.7),down); m.z=fract(atan(way.y,way.x)/6.28318531); m.w=mod(clock,64.)+1.; }
   return m; }`;
 // And what becomes of it: the next wave that gets there takes it away. Further up only the wind does, and that takes its time
 const WASH = `${ROUND.replace('precision highp sampler2D;', '')}${SHORE}
@@ -95,18 +97,20 @@ export default {
         const rocks = STONES.map(([z, out, size]) => new THREE.Vector3(coastX(z) + out, z, size));
         const shared = { ...looks, wake, travel: weather.travel, calm: { value: reducedMotion ? 0 : 1 } };
         const ground = yield* layGround(world, { land: LAND, look: LOOK, soil: SOIL + GLEAM, looks: shared, wind: WIND, steep: .05, marks: { dig: DIG, settle: WASH, life: 90, looks: { clock: looks.clock } }, *things(ground) {
-            return yield* strewStones(world, ground, { face: rockFace({ look: LOOK.replace('vec3 gleam(vec3 ray);', 'vec3 gleam(vec3 ray){ return vec3(0.); }'), skin: ROCK }, ground), seed: 39, big: rocks.map(({ x, y, z }) => [x, y, z]), many: 60, pebbles: 300, near: 4, reach: 60, sizes: [.05, .34], accept: (x, z, rand) => { const s = inland(x, z); return s > 1 && rand() < (s < 7 ? .30 : .7); } });
+            return yield* strewStones(world, ground, { face: rockFace({ look: DRY, skin: ROCK }, ground), seed: 39, big: rocks.map(({ x, y, z }) => [x, y, z]), many: 60, pebbles: 300, near: 4, reach: 60, sizes: [.05, .34], accept: (x, z, rand) => { const s = inland(x, z); return s > 1 && rand() < (s < 7 ? .30 : .7); } });
         } });
         layWater(group, ground.uniforms, rocks); yield;
         const turnGrass = yield* growGrass(group, ground.uniforms); weather.move = addSeabirds(group, weather, looks); weather.move();
         landmarks.push({ name: 'The Moon', note: 'Earth’s only natural satellite', position: evening.moon.position });
+        const dust = makeDust(world, ground, { look: DRY, tint: [.60, .47, .33], wind: WIND, weight: 9.81, puffs: 60, grains: 500 }), before = new THREE.Vector3(); let drew = false; yield;
         const { lamp } = ground, on = new THREE.Vector3();
         // The sea in front of the sand: where a line from your eyes meets the water, if it does before it meets the ground
         const afloat = spot => { const { ray } = finger; if (ray.y > -.05) return null; const t = (SEA - 2.05) / ray.y; if (spot && spot.r < t * Math.hypot(ray.x, ray.z) * .985) return null; on.set(ray.x * t, SEA, ray.z * t); return inland(on.x, on.z) < 0 ? on : null; };
-        return { sky: evening.sky, ground, update(dt, time, camera) {
+        return { sky: evening.sky, ground, touch: k => dust.burst(k * .6), update(dt, time, camera) {
             const spot = ground.draw(dt), sea = finger.touching ? afloat(spot) : null, at = sea ?? spot, damp = at && inland(at.x, at.z) < 4.5; evening.update(dt, finger, damp);
             waves.update(dt, damp ? at : null, finger.speed); wake.value = waves.wake.value; weather.flash.value = evening.looks.night.value;   // for the sound: how far the night has come
             if (at) lamp.set(at.x * .97, at.y + Math.hypot(at.x, at.z) * .055, at.z * .97, Math.min(1, lamp.w + dt * 5)); else lamp.w = Math.max(0, lamp.w - dt * 3);
+            const dry = spot && !sea && inland(spot.x, spot.z) > 4.5 && meadow(spot.x, spot.z) < .3; if (dry && drew && !reducedMotion) dust.plough(spot, (spot.x - before.x) / dt, (spot.z - before.z) / dt, dt); if (dry) before.copy(spot); drew = dry; dust.update(dt);
             ground.marks.update(dt); ground.turn(camera); turnGrass(camera);
         } };
     },
