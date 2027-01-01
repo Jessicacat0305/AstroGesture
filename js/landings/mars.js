@@ -1,8 +1,8 @@
 // Mars: dunes of fine sand under a butter-coloured sky, late in the afternoon. The Sun is white here, and the sky around it blue
 import * as THREE from 'three';
 import { clamp, damp, mix, reducedMotion } from '../helpers.js';
-import { direction, rad, terrainNoise } from './detail.js';
-import { lumps, makeDevil, makeDust } from './dust.js';
+import { direction, lumps, rad, terrainNoise } from './detail.js';
+import { makeDevil, makeDust } from './dust.js';
 import { layGround } from './ground.js';
 import { addMoon, addSkyPlanet, buildSky, SKY_OBJECT_DISTANCE } from './sky.js';
 import { raiseMesa, rockFace, strewStones } from './stones.js';
@@ -19,7 +19,8 @@ vec3 heaven(vec3 n){ return mix(vec3(.17,.095,.06),vec3(.34,.21,.14),n.y*.5+.5)+
 // A dust devil throws a long, soft shadow. up: how far up it the light passes that is on its way to p
 float shaded(vec3 p){ if(devil.w<.01) return 1.; vec2 d=p.xz-devil.xz, s=normalize(sun.xz); float along=-dot(d,s), off=dot(d,vec2(-s.y,s.x)), up=(along*sun.y/length(sun.xz)+p.y-devil.y)/27.;
   if(along<0.||up<0.||up>1.) return 1.; float w=.45+2.6*pow(up,.82); return 1.-.66*devil.w*exp(-off*off/(w*w))*(1.-smoothstep(.45,1.,up)); }
-vec3 haze(vec3 col,vec3 ray,float far){ float angle=acos(clamp(dot(ray,sun),-1.,1.)); return mix(col,air(vec3(ray.x,max(ray.y,.012),ray.z),angle)*.94,1.-exp(-far*.00036)); }
+// Most of the dust hangs low: 700 m up there is a third as much
+vec3 haze(vec3 col,vec3 ray,float far){ float angle=acos(clamp(dot(ray,sun),-1.,1.)), k=ray.y*far/700., way=far*exp(-max(cameraPosition.y,0.)/700.)*(abs(k)<.001?1.:(1.-exp(-k))/k); return mix(col,air(vec3(ray.x,max(ray.y,.012),ray.z),angle)*.94,1.-exp(-way*.00036)); }
 `;
 const SKY = `${LOOK.replace(/\bsun\b/g, 'sunDir')}
 vec3 worldSky(vec3 ray,float angle){ vec3 col=air(ray,angle); float h=max(ray.y,0.);
@@ -72,11 +73,11 @@ void rock(inout vec3 n,inout vec3 color,inout float open,float far){ vec3 dust=v
 export default {
     kind: 0, caption: 'On Mars', detail: 'The Sun looks two-thirds as wide as it does from Earth.', tint: 0xa56142,
     readings: ['About −65 °C', '38% of your Earth weight', 'Less than 1% as thick as Earth’s', '24 h 39 min'],
-    sunNote: 'Two-thirds as wide as from Earth', sun: direction(-0.28, 0.135), sunSize: rad(0.175), pitch: -0.07, height: 2.65, descent: 155, fov: 51,
+    sunNote: 'Two-thirds as wide as from Earth', sun: direction(-0.28, 0.135), sunSize: rad(0.175), pitch: -0.07, height: 2.65, way: { from: 2200, glide: 1.9, air: { lit: [1.22, .80, .50], deep: [.40, .205, .11], blaze: [3.4, 1.35, .38] } }, fov: 51,
     *build(world) {
         const { group, landmarks, time, weather, finger } = world, sky = buildSky(world, SKY);
         const mesas = [[250, -718, 128, 82, 124, .5, 3], [-900, -1290, 210, 120, 168, 1.1, 5], [330, -2700, 330, 190, 232, 2.2, 8], [1010, -930, 150, 100, 118, .2, 11], [760, 620, 160, 95, 130, .9, 14], [-980, 880, 190, 110, 150, 2.6, 17]];
-        const ground = yield* layGround(world, { land: LAND, look: LOOK, soil: SOIL, looks: { time, gust: weather.gust, travel: weather.travel, devil: { value: new THREE.Vector4() } }, wind: WIND, marks: { pens: { sweep: SWEEP } }, *things(ground) {
+        const ground = yield* layGround(world, { land: LAND, look: LOOK, soil: SOIL, looks: { time, gust: weather.gust, travel: weather.travel, devil: { value: new THREE.Vector4(0, 0, 0, 0) } }, wind: WIND, marks: { pens: { sweep: SWEEP } }, *things(ground) {
             const stone = rockFace({ look: LOOK, skin: ROCK }, ground), cliff = rockFace({ look: LOOK, skin: ROCK, mesa: true }, ground);
             const casts = yield* strewStones(world, ground, { face: stone, seed: 41, big: [[-6.8, -8.6, .62], [9.4, -11.5, .85], [-15.5, -14, 1.15], [13.5, -21, 1.5], [-8.1, -7.4, .26], [10.9, -10.4, .30], [17, -30, .9], [5.2, 7.5, .8]], many: 90, pebbles: 420, near: 5, reach: 90, accept: (x, z, rand) => terrainNoise(x * .07 + 3, z * .07) > .56 + .2 * rand() });
             for (const [x, z, wide, deep, tall, turn, seed] of mesas) casts.push(yield* raiseMesa(world, ground, { face: cliff, x, z, wide, deep, tall, turn, seed }));
@@ -101,7 +102,9 @@ export default {
             if (Math.random() < dt * 26 * d.w) { const a = Math.random() * 7, R = size * mix(.35, 1, Math.random()), v = mix(2, 4.5, Math.random()), x = d.x + Math.cos(a) * R, z = d.z + Math.sin(a) * R; for (let i = 0; i < 5; i++) dust.grain(x, d.y, z, -Math.sin(a) * v, mix(.6, 3.4, Math.random()), Math.cos(a) * v, mix(.4, 1.2, Math.random())); if (Math.random() < .5) dust.puff(x, d.y, z, -Math.sin(a) * v * .6, .3, Math.cos(a) * v * .6, size * mix(.35, .8, Math.random()), mix(.9, 1.8, Math.random()), .20 * d.w); }
             if (r > 2.2 && r < 36) { ground.onMap({ x: d.x, z: d.z, r }, swept && from, here); if (!swept) from.copy(here); const wide = Math.max(.03, .62 * size / r); if (!swept || here.distanceTo(from) > wide * .12) { marks.line(from, middle.copy(from).lerp(here, .5), here, .9 * d.w, .9 * d.w, marks.pens.sweep, wide); from.copy(here); swept = true; } }
         }
-        return { sky, ground, dust, warm: [() => marks.warm()], update(dt, t, camera) {
+        // There is one out there when you come, so that you know of them
+        const arrive = () => { devil.at.set(2, 0, -56, .9); size = 1.8; left = 4.2; swept = false; };
+        return { sky, ground, dust, arrive, touch: k => dust.burst(k), warm: [() => marks.warm()], update(dt, t, camera) {
             direction(0.27 - Math.sin(t * .028) * .59, 0.29, phobos).multiplyScalar(SKY_OBJECT_DISTANCE);
             const spot = ground.draw(dt, !held); if (spot) lamp.set(spot.x * .97, spot.y + spot.r * .055, spot.z * .97, Math.min(1, lamp.w + dt * 5)); else lamp.w = Math.max(0, lamp.w - dt * 3);
             if (spot && before.on && !held && !reducedMotion) dust.plough(spot, (spot.x - before.x) / dt, (spot.z - before.z) / dt, dt);

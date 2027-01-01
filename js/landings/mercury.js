@@ -65,7 +65,7 @@ function makeTerrain() {
 export default {
     kind: 1, caption: 'On Mercury', detail: 'The Sun looks 2.6 times as wide as it does from Earth.', tint: 0x211f24,
     readings: ['430 °C in sunlight, −180 °C at night', '38% of your Earth weight', 'No air at all', '176 Earth days from one sunrise to the next'],
-    sunNote: '2.6 times as wide as from Earth', sun: direction(0.49, 0.135), sunSize: rad(0.69), pitch: -0.13, height: 5.3, descent: 185, fov: 49,
+    sunNote: '2.6 times as wide as from Earth', sun: direction(0.49, 0.135), sunSize: rad(0.69), pitch: -0.13, height: 5.3, way: { from: 185, glide: 1.1 }, fov: 49,
     build(world) {
         const { group, landmarks } = world, sky = buildSky(world, SKY, { stars: { value: starMap } }), ground = buildGround(world, makeTerrain()), { height } = ground, [x, z] = SCARP;
         landmarks.push(

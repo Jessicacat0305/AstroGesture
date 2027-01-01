@@ -130,7 +130,7 @@ export function* layGround(world, { land, look, soil, looks = {}, wind, steep = 
     yield* paint(light, jobs[6][0], jobs[6][2]); mixed.then(() => { for (const [material] of [...jobs, [agree], [lumps]]) material.dispose(); }); for (const p of [...turns, wave, felt]) p.dispose(); yield;
 
     // The mesh. Only how far out its rings are is known to the page; the card looks up how high they lie
-    const rings = RINGS.flatMap(([a, b, n], k) => Array.from({ length: n + (k === RINGS.length - 1) }, (_, i) => a * (b / a) ** (i / n))), row = ACROSS + 1, at = new Float32Array(rings.length * row * 3), index = new Uint16Array((rings.length - 1) * ACROSS * 6); let o = 0;
+    const rings = [.01, ...RINGS.flatMap(([a, b, n], k) => Array.from({ length: n + (k === RINGS.length - 1) }, (_, i) => a * (b / a) ** (i / n)))], row = ACROSS + 1, at = new Float32Array(rings.length * row * 3), index = new Uint16Array((rings.length - 1) * ACROSS * 6); let o = 0;
     rings.forEach((r, j) => { for (let i = 0; i < row; i++) { const a = (i / ACROSS - .5) * TAU / SLICES, k = (j * row + i) * 3; at[k] = Math.sin(a) * r; at[k + 2] = -Math.cos(a) * r; } });
     for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < ACROSS; i++) { const a = j * row + i, b = a + row; index.set([a, a + 1, b, a + 1, b + 1, b], o); o += 6; }
     const slice = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(at, 3)).setIndex(new THREE.BufferAttribute(index, 1)), material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: brief(FRAGMENT(look, soil)) });
@@ -165,7 +165,7 @@ export function* layGround(world, { land, look, soil, looks = {}, wind, steep = 
         return Object.assign(here, { x, y, z, r });
     };
     ground.hit = hit; ground.onMap = onMap;
-    // Only the slices in front of you
-    ground.turn = camera => { const d = camera.getWorldDirection(between), yaw = Math.atan2(d.x, -d.z), wide = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) / Math.max(.25, Math.cos(Math.asin(clamp(d.y, -1, 1)))) + .45; cake.forEach((m, i) => { const a = i * TAU / SLICES - yaw; m.visible = wide > 2 || camera.position.y > 30 || Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < wide; }); };
+    // Only the slices in front of you. On the way down you aren't in the middle yet
+    ground.turn = camera => { const off = Math.hypot(camera.position.x, camera.position.z) > 1, d = camera.getWorldDirection(between), yaw = Math.atan2(d.x, -d.z), wide = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) / Math.max(.25, Math.cos(Math.asin(clamp(d.y, -1, 1)))) + .45; cake.forEach((m, i) => { const a = i * TAU / SLICES - yaw; m.visible = wide > 2 || off || Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < wide; }); };
     return ground;
 }

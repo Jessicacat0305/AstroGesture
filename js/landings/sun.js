@@ -109,7 +109,7 @@ vec3 worldSky(vec3 ray, float angle) {
 export default {
     kind: 8, clouds: true, caption: 'Above the Sun', detail: 'Each bright grain is a bubble of hot gas about as wide as France.', tint: 0xff9a3c,
     readings: ['About 5,500 °C at the surface', 'About 28 times your Earth weight', 'None. Glowing hydrogen and helium', 'About 25 Earth days at its equator'],
-    sun: new THREE.Vector3(0, -1, 0), sunSize: 0, pitch: -.12, minPitch: -.95, height: 0, descent: 1500, fov: 53,
+    sun: new THREE.Vector3(0, -1, 0), sunSize: 0, pitch: -.12, minPitch: -.95, height: 0, way: { from: 1500, glide: 1.1, eye: 60, air: { lit: [2.2, 1.05, .34], deep: [1.3, .46, .10] } }, fov: 53,
     build(world) {
         world.landmarks.length = 0;   // the Sun is not in its own sky
         const sky = buildSky(world, SKY, { cloudDepth: { value: CLOUD_DEPTH }, stormCenter: { value: SUNSPOT } });

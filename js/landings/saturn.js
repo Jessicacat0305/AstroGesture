@@ -130,7 +130,7 @@ vec3 worldSky(vec3 ray, float angle) {
 export default {
     kind: 2, clouds: true, caption: 'Above Saturn', detail: 'Sunlight takes about 80 minutes to reach the cloud tops.', tint: 0xcfaa7b,
     readings: ['About −140 °C at the cloud tops', 'About 107% of your Earth weight', 'Winds up to 1,800 km/h', '10 h 33 min'],
-    sunNote: 'Sunlight takes 80 minutes to get here', sun: direction(-2.76, -0.068), sunSize: rad(0.028), pitch: 0.016, minPitch: -0.5, height: 0, descent: 1650, fov: 53,   // no staring straight down into clouds streaming past
+    sunNote: 'Sunlight takes 80 minutes to get here', sun: direction(-2.76, -0.068), sunSize: rad(0.028), pitch: 0.016, minPitch: -0.5, height: 0, way: { from: 1650, glide: 1.1, eye: 60, air: { lit: [1.2, 1.0, .68], deep: [.36, .26, .15], blaze: [2.6, 1.1, .7] } }, fov: 53,   // no staring straight down into clouds streaming past
     build(world) {
         const sky = buildSky(world, SKY, { rings: planets[5].uniforms.ringMap, ringNormal: { value: RING_NORMAL }, ringObserver: { value: RING_OBSERVER } });
         const along = (radius, angle) => ringDirection(radius, angle, RING_NORMAL), titan = addMoon(world, -0.35, 0.29, 0.13, 4), enceladus = addMoon(world, 0.49, 0.26, 0.06, 12);

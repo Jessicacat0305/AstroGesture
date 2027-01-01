@@ -658,7 +658,7 @@ function buildCoast({ group, site, weather }) {
 export default {
     kind: 4, caption: 'On Earth', detail: 'Liquid oceans cover about 71% of Earth’s surface.', tint: 0x94bde4,
     readings: ['15 °C on average', '100% of your Earth weight', 'About 78% nitrogen and 21% oxygen', '24 h'],
-    sunNote: 'Light reaches Earth in about 8 minutes', sun: direction(.67,rad(8.4)), sunSize: rad(.368), pitch: -.105, height: 2.05, descent: 170, fov: 53,
+    sunNote: 'Light reaches Earth in about 8 minutes', sun: direction(.67,rad(8.4)), sunSize: rad(.368), pitch: -.105, height: 2.05, way: { from: 170, glide: 1.1, air: { lit: [1.35, 1.28, 1.18], deep: [.34, .44, .58], blaze: [3.4, 1.35, .42] } }, fov: 53,
     build(world) {
         const sky = buildSky(world, SKY); buildCoast(world);
         renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;

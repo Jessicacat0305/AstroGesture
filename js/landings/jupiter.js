@@ -10,7 +10,7 @@ const RING_NORMAL = new THREE.Vector3(-.24,.73,.64).normalize(), RED_SPOT = new 
 export default {
     kind: 5, clouds: true, caption: 'Above Jupiter', detail: 'Its bands are clouds of ammonia and water.', tint: 0xc3926c,
     readings: ['About −110 °C at the cloud tops', 'About 240% of your Earth weight', 'Winds reach about 600 km/h in major storms', '9 h 56 min'],
-    sunNote: 'About one-fifth as wide as from Earth', sun: direction(-.33,.17), sunSize: rad(.051), pitch: -.11, minPitch: -.5, height: 0, descent: 1470, fov: 53,
+    sunNote: 'About one-fifth as wide as from Earth', sun: direction(-.33,.17), sunSize: rad(.051), pitch: -.11, minPitch: -.5, height: 0, way: { from: 1470, glide: 1.1, eye: 60, air: { lit: [1.25, .98, .72], deep: [.42, .26, .17], blaze: [2.6, 1.0, .75] } }, fov: 53,
     build(world) {
         const { landmarks } = world, sky = buildSky(world, GIANT_SKY, { cloudDepth: { value: CLOUD_DEPTH }, stormCenter: { value: RED_SPOT }, whiteOval: { value: OVAL }, ringNormal: { value: RING_NORMAL }, ringObserver: { value: RING_OBSERVER } });
         landmarks.push(

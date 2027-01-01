@@ -96,7 +96,7 @@ function apply(view) {
     grade.flash.value.copy(look.flash); grade.shock.value.copy(look.shock); grade.pinch.value.copy(look.pinch);
     grade.exposure.value = look.exposure; grade.drain.value = look.drain; grade.fade.value *= 1 - clamp(look.black);
     bloom.strength = look.bloom; bloom.radius = look.glow;
-    if (film) { grade.bars.value = look.bars; grade.warp.value = look.warp; grade.sun.value.copy(look.flare); grade.passage.value.set(0, 0, 0); grade.earthLook.value = 0; }
+    if (film) { grade.bars.value = look.bars; grade.warp.value = look.warp; grade.sun.value.copy(look.flare); grade.cover.value = 0; grade.earthLook.value = 0; }
     if (look.shake > 0 && !reducedMotion) shake(view, look.shake);
 }
 

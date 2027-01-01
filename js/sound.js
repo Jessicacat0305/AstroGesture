@@ -212,7 +212,7 @@ function thunderRoll(now) {
 export function updateSound(dt) {
     if (!audio) return;
     readSurfaceSound(surface);
-    const { kind, mode, progress, gust, flash } = surface;
+    const { kind, mode, progress, rush, gust, flash } = surface;
     const { ctx } = audio, now = ctx.currentTime;
     const storm = mode === 'landed' && (kind === JUPITER || kind === SATURN);
     // Lightning has a second pulse, so latch one roll for the whole flash.
@@ -223,8 +223,6 @@ export function updateSound(dt) {
     if (lightning) thunderRoll(now);
 
     const settled = smooth(.51, 1, progress);
-    const passage = grade.passage.value;
-    const rush = mode && kind !== MERCURY ? Math.max(passage.x, .57 * passage.y) : 0;
     const warp = mode ? 0 : Math.max(grade.warp.value, flight.rush);
     const slow = Math.sin(now * .61) * .65 + Math.sin(now * 1.37) * .35;
     const space = 1 - smooth(0, .68, progress);

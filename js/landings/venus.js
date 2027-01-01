@@ -88,7 +88,7 @@ function buildGround({ group, site, weather }) {
 export default {
     kind: 3, caption: 'On Venus', detail: 'A solar day lasts almost 117 Earth days.', tint: 0xbe752e,
     readings: ['About 465 °C', '91% of your Earth weight', 'About 90× Earth’s pressure, mostly carbon dioxide', '243 Earth days per rotation, about 117 from sunrise to sunrise'],
-    sunNote: 'Hidden behind the overcast', sun: direction(-.26,.23), sunSize: rad(.367), pitch: -.065, height: 2.5, descent: 130, fov: 51,
+    sunNote: 'Hidden behind the overcast', sun: direction(-.26,.23), sunSize: rad(.367), pitch: -.065, height: 2.5, way: { from: 130, glide: 1.1, air: { lit: [1.25, .98, .58], deep: [.55, .34, .13], blaze: [3.2, 1.7, .55] } }, fov: 51,
     build(world) {
         const sky = buildSky(world, SKY), ground = buildGround(world), [x, z] = MAAT_MONS;
         world.landmarks.push({ name: 'Maat Mons', note: 'A shield volcano with signs of recent activity', position: new THREE.Vector3(x, ground.height(x, z) + 2, z) });
