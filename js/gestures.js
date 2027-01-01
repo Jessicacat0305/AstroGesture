@@ -88,7 +88,11 @@ function steady(middle, bent, size, apart, again) {
 // `l` is the hand in it, if there is one, and `now` is when it was taken
 function see(l, now) {
     const hand = state.hand, aspect = video.videoWidth / video.videoHeight, clock = performance.now();
-    if (!l) { unseen = true; if (hand.tracked && clock - seenAt > (holding && !pointer.crush ? LOST_HOLDING_MS : LOST_MS)) lose(); return; }
+    if (!l) {
+        const chose = holding && held.fresh && held.parting > 0; unseen = true;   // your fingers had begun to open when your hand went out of sight
+        if (hand.tracked && clock - seenAt > (holding && !pointer.crush && !chose ? LOST_HOLDING_MS : LOST_MS)) { if (chose) release(false, true, held.partedAt); lose(); }
+        return;
+    }
     const wasUnseen = unseen; unseen = false;   // a computer that is slow to look at the pictures hasn't lost your hand
     if (!hand.tracked) { foundAt = clock; pose = null; usual = 1; } else if (wasUnseen && clock - seenAt > UNSEEN_MS) backAt = clock;
     const late = now - takenAt, apart = clamp(late / 1000, 0, 0.2); takenAt = now; seenAt = clock;
@@ -120,17 +124,22 @@ function see(l, now) {
     if (holding) low = Math.min(gap, damp(low, gap, LOOSEN, apart)); else high = Math.max(high, gap);
     const tapping = holding && !pointer.dragging && !pointer.zooming && !pointer.crush && (choosing() || now - intent.t < QUICK_MS);   // once you're moving the view or squeezing the Sun, only clearly open fingers let go
     // What you chose with a fist you let go as soon as your first finger is up. But if that still touches the thumb, it never was a fist: a pinch on its way can look like one
-    const risen = held?.fist && up[0] && gap > TOUCH, closed = fist || (holding ? gap < PINCH_OFF + SMEAR_OFF * smear && !(tapping && (risen || gap > low + PINCH_STEP + SMEAR * smear)) : !toMiddle && gap < (straight ? PINCH_STRAIGHT : PINCH_ON) && gap < high - PINCH_STEP);
+    const pinched = low + PINCH_STEP + SMEAR * smear, risen = held?.fist && up[0] && gap > TOUCH, closed = fist || (holding ? gap < PINCH_OFF + SMEAR_OFF * smear && !(tapping && (risen || gap > pinched)) : !toMiddle && gap < (straight ? PINCH_STRAIGHT : PINCH_ON) && gap < high - PINCH_STEP);
+    // Did your fingers open before your hand went, or after? You choose something and are off at once, so there is often one picture of it, with your fingers only half open, and then your hand is a smear or out of sight.
+    // So while your hand is where it closed, every picture counts for as much as they are further apart than pinched fingers look. After that it can only count against it: fingers that are still closed then hadn't opened
+    if (holding && !fist) {
+        const says = gap - (held.fist ? PINCH_ON : Math.min(PINCH_OFF + PINCH_STEP, pinched)), still = Math.hypot(...middle.map((m, i) => m - held.middle[i])) / sized < WENT;
+        if (still && held.parting <= 0) { held.parting = 0; held.partedAt = clock; } held.parting += still ? says : Math.min(says, 0);
+    }
     // When a clear picture showed them well apart, a smear in which they look closed again is only your hand on its way
-    if (holding && !closed) { if (openSince === null) { openSince = now; held.end = middle; held.seenOpen = clock; } held.opened ||= clear && (risen || gap > PINCH_OFF + PINCH_STEP); }
+    if (holding && !closed) { openSince ??= now; held.opened ||= clear && (risen || gap > PINCH_OFF + PINCH_STEP); }
     else if (holding && (clear || !held.opened)) { openSince = null; held.opened = false; }
-    if (closed && !holding && !doubt) { holding = true; low = fist ? 9 : gap; intent = { size: sized, x: middle[0] / sized, y: middle[1] / sized, t: now, mode: null }; path = []; flick = null; held = { ax, ay, middle, fist, fresh, opened: false }; openSince = null; fresh = false; const found = clock - backAt < BACK_MS[1]; backAt = -1e9; press(found); }
+    if (closed && !holding && !doubt) { holding = true; low = fist ? 9 : gap; intent = { size: sized, x: middle[0] / sized, y: middle[1] / sized, t: now, mode: null }; path = []; flick = null; held = { ax, ay, middle, fist, fresh, opened: false, parting: 0, partedAt: clock }; openSince = null; fresh = false; const found = clock - backAt < BACK_MS[1]; backAt = -1e9; press(found); }
     else if (holding && openSince !== null && now - openSince >= (pointer.crush > 0 ? CRUSH_RELEASE_MS : RELEASE_MS)) { holding = false; high = gap; intent = null; pointer.zooming = false; path = []; releasedAt = now;
         // remember which way the hold moved, so the stroke back to where you started doesn't count as a flick
         const mx = (ax - held.ax) * aspect / size, my = (ay - held.ay) / size;
         back = Math.hypot(mx, my) > 0.3 ? { x: Math.sign(mx), y: my > 0.3 ? 1 : 0, until: now + DRAG_RETURN_MS } : null;
-        // In a quick turn pinched fingers can look open half way, and closed again at the end of it. Neither part of it is a choice
-        const chose = held.fresh && Math.hypot(...held.end.map((m, i) => m - held.middle[i])) / sized < WENT, opened = held.seenOpen; held = null;
+        const chose = held.fresh && held.parting > 0, opened = held.partedAt; held = null;
         release(false, chose, opened); }
     if (clear && !closed) fresh = true;
     const settled = now - releasedAt > SETTLE_AFTER_MS;
