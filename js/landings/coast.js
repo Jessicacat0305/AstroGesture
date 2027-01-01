@@ -69,9 +69,9 @@ export const moonWay = out => out.copy(MOON).applyQuaternion(toSky);
 // --- Light and air ---
 // SUNLIGHT, heaven, shaded and haze are what ground.js and stones.js ask for
 export const AIR = `
-#define SUNLIGHT sunlight
+#define SUNLIGHT daylight
 const vec3 HAND=vec3(2.5,1.15,.36);
-uniform vec3 sunlight, skyHigh, skyLow, seaGlow;
+uniform vec3 daylight, skyHigh, skyLow, seaGlow;
 float airMass(float h){ return 1./(h+.105*exp(-h*10.)+.008); }
 // The air that way, without its clouds: day, the colours after the Sun has gone, and night, each as strong as the height of the Sun makes it
 vec3 air(vec3 ray){ float h=max(ray.y,0.), up=max(sun.y,.045), mu=dot(ray,sun), m=airMass(h), flat_=dot(ray.xz,sun.xz)/max(length(ray.xz)*length(sun.xz),1e-4), side=.5+.5*flat_, day=smoothstep(-.11,.12,sun.y);
@@ -87,7 +87,7 @@ vec3 haze(vec3 col,vec3 ray,float far){ return mix(col,air(vec3(ray.x,max(ray.y,
 `;
 
 // Banks of cloud far out over the sea and long feathers high up. They take the colours of the evening one after the other, and then stand black against what is left of it
-const CLOUDS = `
+export const CLOUDS = `
 uniform sampler2D foam; uniform vec3 cloudLit, cloudDark;
 vec4 clouds(vec3 ray){ if(ray.y<.012) return vec4(0.); vec2 q=ray.xz/(ray.y+.085), to=normalize(sun.xz), drift=vec2(clock*.0011,clock*.0004); float mu=max(dot(ray,sun),0.);
   vec2 f=vec2(dot(q,vec2(.86,.51)),dot(q,vec2(-.51,.86)))*vec2(.060,.018)+drift; vec2 warp=(texture2D(foam,f*.7+.3).rg-.5)*.10;
@@ -117,14 +117,14 @@ const FALLS = 3.1, LINGERS = 2.6, DAWNS = 6;   // seconds: how long the Sun take
 
 export function makeEvening(world) {
     const { site, time } = world, sun = site.sun, tiles = paintTiles(), v = () => ({ value: new THREE.Vector3() }), [milkyWay, points] = stars.children;
-    const looks = { clock: { value: 0 }, sunlight: v(), skyHigh: v(), skyLow: v(), cloudLit: v(), cloudDark: v(), seaGlow: v(), night: { value: 0 }, foam: { value: tiles.foam.texture }, chop: { value: tiles.chop.texture } };
+    const looks = { clock: { value: 0 }, daylight: v(), skyHigh: v(), skyLow: v(), cloudLit: v(), cloudDark: v(), seaGlow: v(), night: { value: 0 }, foam: { value: tiles.foam.texture }, chop: { value: tiles.chop.texture } };
     const more = { ...looks, milky: { value: milkyWay.material.map }, toMap: { value: new THREE.Matrix3() }, stars: { value: 0 } };
     const sky = buildSky(world, `uniform float clock; ${AIR}${CLOUDS}${SKY}`.replace(/\bsun\b/g, 'sunDir'), more);
     // The stars of the catalog are the same ones as in space: only the evening and the air near the horizon dim them
     const far = new THREE.Mesh(points.geometry, points.material.clone()); far.frustumCulled = false; far.material.uniforms.pixel = points.material.uniforms.pixel; far.material.uniforms.stars = more.stars;
     far.material.vertexShader = far.material.vertexShader.replace('void main() {', 'varying float vHigh; void main() { vHigh = (mat3(modelMatrix) * centre).y / 13000.;');
     far.material.fragmentShader = far.material.fragmentShader.replace('void main() {', 'uniform float stars; varying float vHigh; void main() {').replace('vec4(vColor *', 'vec4(vColor * stars * 1.5 * exp(-.05 / max(vHigh, .004)) *'); sky.add(far);
-    const moon = addMoon(world, 0, 0, .257, 87, 0xe8edf6), map = new THREE.Matrix4(), light = [looks.sunlight, looks.skyHigh, looks.skyLow, looks.cloudLit, looks.cloudDark].map(u => u.value);
+    const moon = addMoon(world, 0, 0, .257, 87, 0xe8edf6), map = new THREE.Matrix4(), light = [looks.daylight, looks.skyHigh, looks.skyLow, looks.cloudLit, looks.cloudDark].map(u => u.value);
     let dusk = 0, speed = 0, late = 0;
 
     function show() {

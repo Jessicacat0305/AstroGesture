@@ -50,7 +50,7 @@ ${AIR.replace('vec3 haze(', 'vec3 through(')}
 vec3 gleam(vec3 ray);
 vec3 haze(vec3 col,vec3 ray,float far){ return through(col+gleam(ray),ray,far); }`;
 const GLEAM = `
-vec3 gleam(vec3 ray){ if(gWet<.01) return vec3(0.); vec3 back=reflect(ray,gN); back.y=abs(back.y)+.02; float F=.03+.97*pow(1.-clamp(dot(-ray,gN),0.,1.),4.); vec3 col=air(normalize(back))*F*gWet+sunlight*.5*gWet*pow(max(dot(normalize(back),sun),0.),90.)*smoothstep(-.01,.03,sun.y);
+vec3 gleam(vec3 ray){ if(gWet<.01) return vec3(0.); vec3 back=reflect(ray,gN); back.y=abs(back.y)+.02; float F=.03+.97*pow(1.-clamp(dot(-ray,gN),0.,1.),4.); vec3 col=air(normalize(back))*F*gWet+daylight*.5*gWet*pow(max(dot(normalize(back),sun),0.),90.)*smoothstep(-.01,.03,sun.y);
   if(night>.01){ vec2 w=wakeAt(vAt.xz); float stir=w.y>0.&&w.y<1.?texture2D(wake,w).z:0., spark=smoothstep(.55,.95,texture2D(foam,vAt.zx*.8).a), s=inland(vAt.xz), left=exp(-since(s,vAt.z)/1.1)*step(0.,s)*.10; col+=night*(seaGlow*(stir*(.35+1.2*spark)+left*(.3+2.5*spark))+vec3(.45,.85,1.)*stir*spark*.5)*min(1.,gWet*2.); }
   return col; }`;
 
@@ -67,8 +67,8 @@ vec4 dig(vec4 m,float q,float t,float deep,vec2 at){ float lump=noise2(at*44.+3.
   float down=1.-smoothstep(1.,2.95,q); if(down>.01){ vec2 way=c-a; float old=m.w>0.?mod(clock+1.-m.w,64.):9.; m.y=max(m.y*exp(-old*.85),down); m.z=fract(atan(way.y,way.x)/6.28318531); m.w=mod(clock,64.)+1.; }
   return m; }`;
 // And what becomes of it: the next wave that gets there takes it away. Further up only the wind does, and that takes its time
-const WASH = `${ROUND.replace('precision highp sampler2D;', '')}${SHORE} uniform vec2 dots;
-vec4 settle(vec4 m,vec4 around_,float dt){ vec2 uv=gl_FragCoord.xy/dots; float a=(uv.x-.5)*TAU, r=1.7*exp(uv.y*3.14159265), s=inland(r*vec2(sin(a),-cos(a))), gone=s<9.?since(s,-r*cos(a)):90.;
+const WASH = `${ROUND.replace('precision highp sampler2D;', '')}${SHORE}
+vec4 settle(vec4 m,vec4 around_,float dt){ vec2 uv=gl_FragCoord.xy/float(textureSize(before,0).x)*vec2(1.,2.); float a=(uv.x-.5)*TAU, r=1.7*exp(uv.y*3.14159265), s=inland(r*vec2(sin(a),-cos(a))), gone=s<9.?since(s,-r*cos(a)):90.;
   float washed=s<-.5?1.:1.-smoothstep(0.,dt+.05,gone); m.x=mix(m.x,around_.x,1.-exp(-dt*(.10+washed*7.)))*exp(-dt*(washed*2.6+1./life)); if(mod(clock+1.-m.w,64.)>8.) m.yzw=vec3(0.); return m; }`;
 
 export default {
@@ -81,10 +81,9 @@ export default {
         for (const [material, target, strips] of tiles.jobs) yield* paint(target, material, strips);
         const rocks = STONES.map(([z, out, size]) => new THREE.Vector3(coastX(z) + out, z, size));
         const shared = { ...looks, wake, travel: weather.travel, calm: { value: reducedMotion ? 0 : 1 } };
-        const ground = yield* layGround(world, { land: LAND, look: LOOK, soil: SOIL + GLEAM, looks: shared, wind: WIND, steep: .05, marks: { dig: DIG, settle: WASH, life: 90 }, *things(ground) {
+        const ground = yield* layGround(world, { land: LAND, look: LOOK, soil: SOIL + GLEAM, looks: shared, wind: WIND, steep: .05, marks: { dig: DIG, settle: WASH, life: 90, looks: { clock: looks.clock } }, *things(ground) {
             return yield* strewStones(world, ground, { face: rockFace({ look: LOOK.replace('vec3 gleam(vec3 ray);', 'vec3 gleam(vec3 ray){ return vec3(0.); }'), skin: ROCK }, ground), seed: 39, big: rocks.map(({ x, y, z }) => [x, y, z]), many: 60, pebbles: 300, near: 4, reach: 60, sizes: [.05, .34], accept: (x, z, rand) => { const s = inland(x, z); return s > 1 && rand() < (s < 7 ? .30 : .7); } });
         } });
-        const [[pen], [wash, { width, height }]] = ground.marks.brushes; pen.uniforms.clock = wash.uniforms.clock = looks.clock; wash.uniforms.dots = { value: new THREE.Vector2(width, height) };
         layWater(group, ground.uniforms, rocks); yield;
         const turnGrass = yield* growGrass(group, ground.uniforms); weather.move = addSeabirds(group, weather, looks); weather.move();
         landmarks.push({ name: 'The Moon', note: 'Earth’s only natural satellite', position: evening.moon.position });

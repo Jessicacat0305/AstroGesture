@@ -41,8 +41,8 @@ const FRAGMENT = `${NOISE} uniform vec3 sun; uniform vec4 lamp; varying vec3 vAt
 void main(){ vec3 sight=vAt-cameraPosition; float far=length(sight), y=vIs.x; vec3 ray=sight/far, n=normalize(vN); if(dot(n,ray)>0.) n=-n;
   vec3 fresh=mix(vec3(.060,.092,.026),vec3(.105,.120,.036),vIs.w), straw=vec3(.36,.27,.125), color=mix(fresh,straw,clamp(smoothstep(.55,.95,vIs.z)*.75+smoothstep(.35,1.,y)*.45*(.4+vIs.w),0.,1.)); float deep=mix(.22,1.,smoothstep(0.,.62,y));
   float side=dot(n,sun), behind=max(0.,-side)*.5+pow(max(dot(ray,sun),0.),5.)*.75;
-  vec3 col=color*(sunlight*vIs.y*(max(side,0.)*.75+.10)+heaven(normalize(n+vec3(0.,.8,0.)))*.95)*deep+color*vec3(1.25,1.15,.45)*sunlight*vIs.y*behind*deep*.85;
-  col+=sunlight*vIs.y*.030*pow(max(dot(n,normalize(sun-ray)),0.),18.)*y;
+  vec3 col=color*(daylight*vIs.y*(max(side,0.)*.75+.10)+heaven(normalize(n+vec3(0.,.8,0.)))*.95)*deep+color*vec3(1.25,1.15,.45)*daylight*vIs.y*behind*deep*.85;
+  col+=daylight*vIs.y*.030*pow(max(dot(n,normalize(sun-ray)),0.),18.)*y;
   if(lamp.w>0.){ vec3 d=lamp.xyz-vAt; float near=length(d), size=.11*length(lamp.xz); col+=color*HAND*lamp.w*deep*(.35+.65*abs(dot(n,d/near)))/(1.+pow(near/size,3.)); }
   gl_FragColor=vec4(haze(col,ray,far),1.); }`;
 

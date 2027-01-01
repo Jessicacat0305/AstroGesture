@@ -74,8 +74,8 @@ void main(){ vec2 p=vAt.xz; float d=vIs.x, s=-d; vec3 sight=vAt-cameraPosition; 
   vec3 n=normalize(vec3(-lean.x,1.,-lean.y)); float face=clamp(dot(n,-ray),.02,1.), F=.02+.98*pow(1.-face,5.); F*=mix(1.,.72,smoothstep(.05,1.5,pixel));
   vec3 back=reflect(ray,n); back.y=sqrt(back.y*back.y*.86+.0009+.02*smoothstep(.05,1.5,pixel)); back=normalize(back); vec3 mirror=air(back); vec4 cloud=clouds(back); mirror=mix(mirror,cloud.rgb,cloud.a*.75);
   // Light that has been in the water. Where a wave stands up against the Sun, it shines through
-  vec3 down=heaven(vec3(0.,1.,0.))+sunlight*max(sun.y,0.)*.55; float shore=exp(-max(d,0.)*.055);
-  vec3 body=mix(vec3(.012,.082,.125),vec3(.055,.36,.33),shore)*down*(.75+.5*r1.b); float through=pow(max(dot(ray,sun),0.),3.)*.55+.12, crest=clamp(wave.x*1.7,0.,1.); body+=sunlight*vec3(.030,.25,.155)*through*crest*crest*(.5+r2.b);
+  vec3 down=heaven(vec3(0.,1.,0.))+daylight*max(sun.y,0.)*.55; float shore=exp(-max(d,0.)*.055);
+  vec3 body=mix(vec3(.012,.082,.125),vec3(.055,.36,.33),shore)*down*(.75+.5*r1.b); float through=pow(max(dot(ray,sun),0.),3.)*.55+.12, crest=clamp(wave.x*1.7,0.,1.); body+=daylight*vec3(.030,.25,.155)*through*crest*crest*(.5+r2.b);
   float depth=max(vIs.y,0.), murk=1.-exp(-depth*(.55+.9*calm)/max(-ray.y,.16)*.55); 
 #ifndef SHALLOW
   murk=1.;
@@ -90,9 +90,9 @@ void main(){ vec2 p=vAt.xz; float d=vIs.x, s=-d; vec3 sight=vAt-cameraPosition; 
 #endif
   for(int i=0;i<ROCKS;i++){ float o=length((p-rocks[i].xy)*vec2(1.,1.1))-rocks[i].z*.92; left=max(left,(1.-smoothstep(0.,.9,o+.3*sin(clock*.8+float(i))))*.62); }
   left=max(left,stir.w*.62*(1.-.55*night)); float white=max(smoothstep(1.-left,1.45-left,lace+.18)*step(.01,left),smoothstep(.12,.75,burst*(.55+.75*f2.g+.5*lace))); white*=mix(.92,.75,close*f2.a);
-  float facing=max(dot(n,sun),0.); vec3 spray=vec3(.80,.84,.86)*(sunlight*(facing*.45+.10)+heaven(vec3(0.,1.,0.))*.82);
+  float facing=max(dot(n,sun),0.); vec3 spray=vec3(.80,.84,.86)*(daylight*(facing*.45+.10)+heaven(vec3(0.,1.,0.))*.82);
   // The Sun's path over the water, in glints
-  vec3 half_=normalize(sun-ray); float gloss=mix(620.,70.,smoothstep(.01,1.1,pixel)), glint=pow(max(dot(normalize(vec3(-lean.x*1.1,1.,-lean.y*1.1)),half_),0.),gloss)*gloss*.0105; vec3 path=sunlight*glint*smoothstep(-.01,.03,sun.y)*(.25+.75*pow(1.-face,2.));
+  vec3 half_=normalize(sun-ray); float gloss=mix(620.,70.,smoothstep(.01,1.1,pixel)), glint=pow(max(dot(normalize(vec3(-lean.x*1.1,1.,-lean.y*1.1)),half_),0.),gloss)*gloss*.0105; vec3 path=daylight*glint*smoothstep(-.01,.03,sun.y)*(.25+.75*pow(1.-face,2.));
   float clear=(1.-murk)*(1.-F); vec3 col=body*murk*(1.-F)+mirror*F+path; col=mix(col,spray,white); clear*=1.-white;
   // By night the creatures in it flash where the water is torn: where waves break, along the edge on the sand, and round your finger. Up close you see them one by one
   if(night>.004){ float spark=smoothstep(.62,.97,texture2D(foam,net*1.9+vec2(clock*.03,0.)).a)*close, torn=burst*(.45+.9*f1.g)+left*lace*.30, hand=stir.z*(.55+.9*f2.b+1.6*spark)+max(0.,stir.w)*.35; 
