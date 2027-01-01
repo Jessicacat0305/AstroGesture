@@ -81,7 +81,7 @@ vec3 worldSky(vec3 ray, float angle) {
 export default {
     kind: 6, clouds: true, caption: 'Above Uranus', detail: 'Uranus rotates almost on its side.', tint: 0x77bdbd,
     readings: ['About −195 °C', 'About 90% of your Earth weight', 'Winds up to about 900 km/h', '17 h 14 min'],
-    sunNote: 'About 1/19 as wide as from Earth', sun: direction(-.36,.10), sunSize: rad(.014), pitch: -.045, minPitch: -.5, height: 0, descent: 1340, fov: 53,
+    sunNote: 'About 1/19 as wide as from Earth', sun: direction(-.36,.10), sunSize: rad(.014), pitch: -.045, minPitch: -.5, height: 0, way: { from: 1340, glide: 1.1, eye: 60, air: { lit: [.85, 1.18, 1.2], deep: [.18, .38, .42], blaze: [1.7, 1.5, 1.9] } }, fov: 53,
     build(world) {
         const sky = buildSky(world, SKY, { stars: { value: starMap }, cloudDepth: { value: CLOUD_DEPTH }, ringNormal: { value: RING_NORMAL }, ringObserver: { value: RING_OBSERVER } });
         world.landmarks.push(

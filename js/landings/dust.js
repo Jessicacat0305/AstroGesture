@@ -1,8 +1,8 @@
 // dust.js — dust and sand in the air over solid ground: what your finger throws up, what a landing blows away, and the dust devil that winds itself up where you hold still
 import * as THREE from 'three';
 import { brief } from '../shaders.js';
-import { clamp, mix } from '../helpers.js';
-import { NOISE, randomFrom, TAU } from './detail.js';
+import { mix } from '../helpers.js';
+import { NOISE, TAU } from './detail.js';
 
 // --- Puffs and grains ---
 // Each is given a place, a push and a time to live when it is born. Where it is after that the card works out for itself
@@ -57,22 +57,6 @@ export function makeDust({ group, renderHeight }, ground, { look, tint = [.66, .
 }
 
 // --- A dust devil ---
-// Lumps to carve it from: a cube of noise that repeats, made once
-export function* lumps(n = 64) {
-    const cells = [[8, .52], [16, .30], [32, .18]].map(([c, k]) => { const rand = randomFrom(c * 77); return [c, k, Float32Array.from({ length: c ** 3 }, rand)]; }), data = new Uint8Array(n ** 3), ease = t => t * t * (3 - 2 * t);
-    for (let z = 0; z < n; z++) {
-        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
-            let v = 0; for (const [c, k, at] of cells) {
-                const s = c / n, X = x * s, Y = y * s, Z = z * s, i = X | 0, j = Y | 0, l = Z | 0, u = ease(X - i), w = ease(Y - j), q = ease(Z - l), i1 = (i + 1) % c, j1 = (j + 1) % c, l1 = (l + 1) % c, g = (a, b, d) => at[(d * c + b) * c + a];
-                v += k * mix(mix(mix(g(i, j, l), g(i1, j, l), u), mix(g(i, j1, l), g(i1, j1, l), u), w), mix(mix(g(i, j, l1), g(i1, j, l1), u), mix(g(i, j1, l1), g(i1, j1, l1), u), w), q);
-            }
-            data[(z * n + y) * n + x] = v * 255;
-        }
-        if (z % 3 === 2) yield;
-    }
-    const t = new THREE.Data3DTexture(data, n, n, n); t.format = THREE.RedFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t;
-}
-
 // `look` has to declare `uniform vec4 devil`: where its foot stands (xyz) and how strong it is (w). big: its size, and how far it has turned. spark: where a spark is, from its foot, and how bright
 const DEVIL = look => brief(`precision highp sampler3D; varying vec3 vAt; uniform vec3 sun, tint; uniform vec4 spark, lamp; uniform vec2 big; uniform sampler3D lumps; uniform vec2 breeze; ${NOISE}${look}
 mat2 spin(float a){ float c=cos(a), s=sin(a); return mat2(c,s,-s,c); }

@@ -74,7 +74,7 @@ vec4 settle(vec4 m,vec4 around_,float dt){ vec2 uv=gl_FragCoord.xy/float(texture
 export default {
     kind: 4, caption: 'On Earth', detail: 'Liquid oceans cover about 71% of Earth’s surface.', tint: 0x94bde4,
     readings: ['15 °C on average', '100% of your Earth weight', 'About 78% nitrogen and 21% oxygen', '24 h'],
-    sunNote: 'Light reaches Earth in about 8 minutes', sun: daySun, sunSize: rad(.368), pitch: -.105, height: 2.05, descent: 170, fov: 53,
+    sunNote: 'Light reaches Earth in about 8 minutes', sun: daySun, sunSize: rad(.368), pitch: -.105, height: 2.05, way: { from: 2000, glide: 1.6, air: { lit: [1.55, 1.18, .86], deep: [.34, .38, .50], blaze: [3.4, 1.35, .42] } }, fov: 53,
     *build(world) {
         const { group, weather, finger, landmarks } = world, evening = makeEvening(world), { looks, tiles } = evening, waves = makeWake(), wake = { value: waves.wake.value }; yield;
         looks.seaGlow.value.set(.020, .34, .62); yield mixPaint([...tiles.jobs, ...waves.jobs]);

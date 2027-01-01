@@ -25,7 +25,7 @@ void main(){ vUv=uv; vON=normal; vWN=normalize(mat3(modelMatrix)*normal); vec4 w
 
 // The last pass over the picture: the stretch at the edges when something hits, lens flare, film tone curve, vignette,
 // grain and letterbox. It also converts to sRGB, so nothing may run after it.
-export const GRADE = `uniform sampler2D tDiffuse,glow; uniform float time,warp,bars,over,aspect,grain,fade,earthLook; uniform vec3 sun,passage,passageTint,pinch; uniform vec4 flash,shock; uniform sampler2D held,handLight,handBend; uniform vec4 handBox; uniform float hold,exposure,drain; varying vec2 vUv;
+export const GRADE = `uniform sampler2D tDiffuse,glow; uniform float time,warp,bars,over,aspect,grain,fade,earthLook,cover,veiled,grown; uniform vec3 sun,coverTint,pinch; uniform vec4 flash,shock,blaze; uniform vec2 ahead; uniform sampler2D held,handLight,handBend,veil; uniform vec4 handBox; uniform float hold,exposure,drain; varying vec2 vUv;
 vec3 seen(vec2 p){ return texture2D(tDiffuse,p).rgb+texture2D(glow,p).rgb; }
 float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
 float cloud(vec2 p,float period){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
@@ -44,26 +44,21 @@ void main(){ vec2 c=vUv-.5; float r2=dot(c,c), ring=0.; vec3 col=vec3(0.);
  if(warp>.004){ float j=h(vUv+fract(time)), reach=warp*.34*smoothstep(0.,.40,r2); vec3 sum=vec3(0.), all=vec3(0.);
   for(int i=0;i<12;i++){ float k=(float(i)+j)/12.; vec3 w=(1.-k*.7)*(1.+vec3(.5,0.,-.5)*(1.-2.*k)); sum+=w*seen(.5+c*(1.-reach*k)); all+=w; }
   col=mix(col,sum/all,min(warp*12.,1.)); }
- if(hold>0.) col=mix(col,texture2D(held,vUv).rgb,hold);
+ if(hold>0.){ vec2 p=ahead+(vUv-ahead)/grown, e=min(p,1.-p); col=mix(col,texture2D(held,p).rgb,hold*(grown==1.?1.:smoothstep(0.,.08,min(e.x,e.y)))); }
+ if(veiled>0.){ vec2 p=.5+c, e=.8/vec2(textureSize(veil,0)), f=vec2(e.x,-e.y); vec4 v=(texture2D(veil,p+e)+texture2D(veil,p-e)+texture2D(veil,p+f)+texture2D(veil,p-f))*.25; col=col*(1.-v.a)+v.rgb; }   // the cloud you go through on your way down (js/landings/way.js)
  col=col*(1.-palm.a)+palm.rgb;
  // Your hand reaches out over the letterbox. So does a constellation: it brings black bars of its own, which lie behind it (js/atlas/figures.js)
  float shut=1.-step(bars*.085,min(vUv.y,1.-vUv.y)); col=mix(col,palm.rgb,shut*(1.-over)); float dark=shut*(1.-min(1.,palm.a+dot(palm.rgb,vec3(4.))+over*dot(col,vec3(12.))));
  col*=exposure;
  vec2 s=(vUv-sun.xy)*vec2(aspect,1.); float dim=sun.z*max(0.,1.-dot(col,vec3(.4)));   // the lens: a short, fine streak that goes from warm to cool. Never over what is already bright
  col+=dim*exp(-abs(s.y)*620.)*exp(-abs(s.x)*8.)*mix(vec3(.16,.08,.03),vec3(.03,.05,.10),smoothstep(.05,.30,abs(s.x)));
- if(passage.x>.001){
-   vec2 ray=c*vec2(aspect,1.);
-   float radius=length(ray), angle=atan(ray.y,ray.x)*.15915494+.5;
-   float travel=log(radius+.045)*7.-time*8.;
-   float wisps=cloud(vec2(angle*48.,travel),48.)*.68
-       +cloud(vec2(angle*96.+17.4,travel*2.05+17.4),96.)*.32;
-   float banks=cloud(ray*4.3+vec2(time*.61,time*1.28),256.);
-   float textureMask=passage.y*passage.z;
-   float edge=smoothstep(.10,.63,radius);
-   vec3 fog=passageTint*(1.0+textureMask*((wisps-.5)*1.7*smoothstep(.018,.14,radius)+banks*.72-.13));
-   float coverage=mix(passage.x,1.-pow(1.-passage.x,1.+1.15*edge+wisps*.7),textureMask);
-   col=mix(col,fog,coverage);
- }
+ // The air you hit glows at the edges of the picture, and streams off your hand
+ if(blaze.a>.003){ vec2 way=(vUv-ahead)*vec2(aspect,1.); float r=length(way), turn=atan(way.y,way.x)*.15915494+.5, run=log(r+.06)*2.6-time*7.;
+  float fine=cloud(vec2(turn*360.,run),360.), broad=cloud(vec2(turn*52.+9.,run*.6),52.), edge=smoothstep(.34,1.12,r), fire=edge*edge*(.05+.50*broad*broad)+edge*pow(fine*.62+broad*.38,5.)*1.9+.45*pow(edge,5.), wake=0.;
+  if(handBox.z>0.){ float j=h(vUv+fract(time)); for(int i=0;i<12;i++){ float k=(float(i)+j)/12.; vec2 q=(ahead+(vUv-ahead)*(1.-k*.46)-handBox.xy)*handBox.zw; if(max(abs(q.x-.5),abs(q.y-.5))<.5) wake=max(wake,smoothstep(.2,.9,texture2D(handLight,q).a)*(1.-k)); }
+   fire=fire*(1.-.75*palm.a)+wake*wake*(.16+2.1*fine*fine*broad+.45*broad)*(1.-palm.a); }
+  col+=blaze.rgb*blaze.a*fire*mix(vec3(1.,.66,.52),vec3(1.1,1.1,1.1),min(fire*1.4,1.)); }
+ if(cover>0.) col=mix(col,coverTint,cover);
  col=mix(col,flash.rgb,flash.a);
  col=1.-exp(-col*1.15);                                         // filmic shoulder that lets hot orange roll to white
  float lum=dot(col,vec3(.21,.72,.07)); col=mix(col,col*vec3(.93,1.,1.1),(1.-lum)*.35);
