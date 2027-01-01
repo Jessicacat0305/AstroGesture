@@ -10,7 +10,7 @@ import { buildSky, ringDirection, RING_OBSERVER } from './sky.js';
 const RING_NORMAL = new THREE.Vector3(.28, .77, .60).normalize(), SUN = direction(-.36, .10);
 const MOONS = [['Titania', 'Uranus’s largest moon', .24, .25, .105], ['Miranda', 'A small moon with giant cliffs', -.18, .185, .109], ['Ariel', '', .77, .265, .169], ['Oberon', '', -1.08, .35, .078]].map(([name, note, yaw, pitch, size]) => ({ name, note, direction: direction(yaw, pitch), size: rad(size) }));
 // The narrow rings, from their real distances in radii of Uranus: 6, 5, 4, alpha, beta, eta, gamma, delta and epsilon, with how wide each is drawn and how dense it is
-const RINGS = [[1.637, .0006, .5], [1.652, .0006, .5], [1.666, .0006, .5], [1.750, .0010, .7], [1.786, .0010, .7], [1.846, .0006, .5], [1.863, .0008, .8], [1.900, .0010, .8], [2.000, .0034, 1]];
+const RINGS = [[1.637, .0006, .5], [1.652, .0006, .5], [1.666, .0006, .5], [1.750, .0010, .7], [1.786, .0010, .7], [1.846, .0006, .5], [1.863, .0008, .8], [1.890, .0010, .8], [2.000, .0034, 1]];
 
 // --- The haze ---
 const SKY = GLOBE + POINTS + `
