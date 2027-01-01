@@ -33,14 +33,14 @@ Soil soil(Soil s,vec2 g,float r,float far,vec2 kind,vec4 trace){
   float gone=in_<9.?since(in_,g.y):90., wet=in_<9.?exp(-gone/16.)*.95:0.; wet=max(wet,(1.-smoothstep(.3,2.6+1.5*patchy,in_))*.85); float film=in_<9.?exp(-gone/2.6):0.; gWet=max(film*.95,wet*.35);
   float dry=1.-smoothstep(.05,.6,wet), calm=(1.-smoothstep(0.,.4,abs(trace.x)*90.)); vec4 small=rippled(g+.2*vec2(noise2(g*.8),noise2(g*.8+7.)),.13); float seen=dry*calm*near*smoothstep(5.,8.,in_)*(1.-grass)*(.4+.8*patchy);
   s.lean+=small.yz*.06*seen+(grain.xy*.20+fine.xy*.26)*near*mix(.28,1.,dry); s.sun*=mix(1.,small.w,seen*.7);
-  vec3 sand=mix(vec3(.56,.43,.285),vec3(.43,.315,.20),clamp(.2+.6*broad+.5*(fbm-.5)+.25*(grain.z-.5)*near,0.,1.)); sand=mix(sand,vec3(.135,.098,.064),wet*.90); sand*=.86+.28*mix(.5,fine.z,near);
+  vec3 sand=mix(vec3(.56,.455,.335),vec3(.41,.32,.225),clamp(.2+.6*broad+.5*(fbm-.5)+.25*(grain.z-.5)*near,0.,1.)); sand=mix(sand,vec3(.135,.098,.064),wet*.90); sand*=.86+.28*mix(.5,fine.z,near);
   float wrack=(1.-smoothstep(.0,.30,abs(in_-6.3-.9*(noise2(vec2(g.y*.35,7.))-.5)*2.)))*smoothstep(.50,.66,noise2(g*vec2(4.,2.4)+3.))*smoothstep(.35,.6,noise2(vec2(g.y*.21,2.)))*near; sand=mix(sand,vec3(.060,.040,.022),wrack*.8);
   // What you drew. Under the level of the wet sand, water seeps in and stands in it
   float dug=-trace.x*r, damp_=smoothstep(.0,.03,dug)*(1.-grass); sand=mix(sand,vec3(.15,.108,.070),damp_*.75*dry); float level=.012+.05*max(in_,0.)/2., pool=smoothstep(0.,.012,dug-level)*(1.-smoothstep(3.2,4.6,in_)); s.lean=mix(s.lean,vec2(0.),pool); sand*=1.-.55*pool; gWet=max(gWet,pool);
   // Green: short turf that closes up to a meadow with distance, and bare rock where it is too steep
   float tone=texture2D(foam,g*.0061).g, turfy=texture2D(foam,g*.053+.3).g, fleck=texture2D(foam,g*.21).r; vec3 green=mix(vec3(.052,.074,.024),vec3(.125,.118,.042),smoothstep(.34,.66,tone*.6+turfy*.4)); green=mix(green,vec3(.20,.150,.068),smoothstep(.52,.70,turfy)*.55)*(.55+.9*fleck);
   float under=mix(1.,.42,(1.-smoothstep(12.,45.,far))*grass); vec2 bump=vec2(texture2D(foam,g*.053+vec2(.302,.3)).g-turfy,texture2D(foam,g*.053+vec2(.3,.302)).g-turfy)*6.+vec2(texture2D(foam,g*.21+vec2(.003,0.)).r-fleck,texture2D(foam,g*.21+vec2(0.,.003)).r-fleck)*2.5; s.lean+=bump*grass*.55*smoothstep(8.,40.,far); s.color=mix(sand,green*under,grass);
-  float bare=smoothstep(.72,1.15,steep+(turfy-.5)*.9)*smoothstep(4.,14.,y); if(bare>.01){ float bed=y*.55+3.*noise2(g*.03)+.10*dot(g,vec2(.6,.3)), strata=mix(.5,hash21(vec2(floor(bed),3.)),.8)*.6+.4*noise2(vec2(bed*3.1,2.)), crack=texture2D(foam,vec2(dot(g,vec2(.03,.05)),y*.02)).g;
+  s.color=mix(s.color,mix(vec3(.25,.195,.125),vec3(.15,.125,.075),tone),smoothstep(5.,13.,y)*(1.-grass)); float bare=smoothstep(.68,1.05,steep+(turfy-.5)*1.1)*smoothstep(4.,14.,y); if(bare>.01){ float bed=y*.55+3.*noise2(g*.03)+.10*dot(g,vec2(.6,.3)), strata=mix(.5,hash21(vec2(floor(bed),3.)),.8)*.6+.4*noise2(vec2(bed*3.1,2.)), crack=texture2D(foam,vec2(dot(g,vec2(.03,.05)),y*.02)).g;
     vec3 rock=mix(vec3(.105,.088,.072),vec3(.33,.27,.20),strata*.6+crack*.45); s.color=mix(s.color,rock,bare); s.lean+=(crack-.5)*vec2(1.6,1.1)*bare; }
   s.sheen=mix(.05,.5,wet)*(1.-grass)*(1.-pool); gN=normalize(vec3(-s.lean.x*mix(.5,1.,pool),1.,-s.lean.y*mix(.5,1.,pool)));
   return s; }`;

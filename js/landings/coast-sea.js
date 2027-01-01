@@ -39,10 +39,10 @@ export function makeWake() {
 // --- The sea ---
 // The mesh follows the line of the shore: rows along it, close together where the waves break. Each corner only knows how many metres out it is, and where along the shore
 function water(from, to, out) {
-    const along = [], rows = 250; for (let j = 0; j <= rows; j++) { const v = j / rows * 2 - 1; along.push(-6 + Math.sign(v) * (Math.abs(v) * 42 + Math.abs(v) ** 3 * 150 + Math.abs(v) ** 9 * 9000)); }
+    const along = [], rows = 250; for (let j = 0; j <= rows; j++) { const v = j / rows * 2 - 1; along.push(-6 + Math.sign(v) * (Math.abs(v) * 42 + Math.abs(v) ** 3 * 150 + Math.abs(v) ** 9 * 40000)); }
     const columns = out.filter(d => d >= from && d <= to), w = columns.length, at = new Float32Array(along.length * w * 3), index = new Uint32Array((along.length - 1) * (w - 1) * 6);
     along.forEach((z, j) => columns.forEach((d, i) => at.set([d, 0, z], (j * w + i) * 3)));
-    for (let j = 0, k = 0; j < along.length - 1; j++) for (let i = 0; i < w - 1; i++, k += 6) { const a = j * w + i, b = a + w; index.set([a, a + 1, b, b, a + 1, b + 1], k); }
+    for (let j = 0, k = 0; j < along.length - 1; j++) for (let i = 0; i < w - 1; i++, k += 6) { const a = j * w + i, b = a + w; index.set([a, b, a + 1, a + 1, b, b + 1], k); }
     return new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(at, 3)).setIndex(new THREE.BufferAttribute(index, 1));
 }
 const SHEET = 7.5, CLEAR = 14;   // how far up the sand the mesh goes, and how far out you can still see the bottom
@@ -66,7 +66,7 @@ void main(){ vec2 p=vAt.xz; float d=vIs.x, s=-d; vec3 sight=vAt-cameraPosition; 
   float pixel=length(fwidth(p)), calm=smoothstep(-1.,9.,d); vec4 wave=surf(d,p.y);
   // Ripples on the swell, from two pictures of them that drift across each other. Far away only the broad ones are left
   vec2 lean=vLean, wind=vec2(-.16,.05)*clock; vec3 r1=texture2D(chop,p*.085+wind*.9).rgb, r2=texture2D(chop,mat2(.8,-.6,.6,.8)*p*.19-wind.yx*1.3).rgb, r3=texture2D(chop,p*.47+wind*2.6).rgb;
-  float patchy=.55+.9*noise2(p*vec2(.021,.034)+vec2(clock*.02,0.)); lean+=(r1.xy*1.5+r2.xy*.95+r3.xy*.42)*.62*patchy*mix(.25,1.,calm);
+  float patchy=.55+.9*noise2(p*vec2(.021,.034)+vec2(clock*.02,0.)); vec3 r0=texture2D(chop,mat2(.9,.43,-.43,.9)*p*.021+wind*.35).rgb; lean+=(r0.xy*2.6+r1.xy*2.4+r2.xy*1.7+r3.xy*.8)*patchy*mix(.16,1.,calm);
   vec3 trains=vec3(dot(p,vec2(.176,-.085))+clock*.36,dot(p,vec2(.107,.251))+clock*.46,dot(p,vec2(-.194,.063))+clock*.31)+6.*noise2(p*.045+13.)*vec3(1.,-1.,1.); vec3 roll=cos(trains)*vec3(.050,.055,.050)*smoothstep(20.,70.,d)*(1.-smoothstep(.5,3.5,pixel*.25));
   lean+=vec2(dot(roll,vec3(.90,.39,-.95)),dot(roll,vec3(-.435,.92,.31)));
   // What your finger stirs up
@@ -75,7 +75,7 @@ void main(){ vec2 p=vAt.xz; float d=vIs.x, s=-d; vec3 sight=vAt-cameraPosition; 
   vec3 back=reflect(ray,n); back.y=sqrt(back.y*back.y*.86+.0009+.02*smoothstep(.05,1.5,pixel)); back=normalize(back); vec3 mirror=air(back); vec4 cloud=clouds(back); mirror=mix(mirror,cloud.rgb,cloud.a*.75);
   // Light that has been in the water. Where a wave stands up against the Sun, it shines through
   vec3 down=heaven(vec3(0.,1.,0.))+daylight*max(sun.y,0.)*.55; float shore=exp(-max(d,0.)*.055);
-  vec3 body=mix(vec3(.012,.082,.125),vec3(.055,.36,.33),shore)*down*(.75+.5*r1.b); float through=pow(max(dot(ray,sun),0.),3.)*.55+.12, crest=clamp(wave.x*1.7,0.,1.); body+=daylight*vec3(.030,.25,.155)*through*crest*crest*(.5+r2.b);
+  vec3 body=mix(vec3(.012,.082,.125),vec3(.045,.30,.29),shore)*down*(.45+.7*r1.b+.4*r0.b); float through=pow(max(dot(ray,sun),0.),3.)*.55+.12, crest=clamp(wave.x*1.7,0.,1.); body+=daylight*vec3(.030,.25,.155)*through*crest*crest*(.5+r2.b);
   float depth=max(vIs.y,0.), murk=1.-exp(-depth*(.55+.9*calm)/max(-ray.y,.16)*.55); 
 #ifndef SHALLOW
   murk=1.;
@@ -95,8 +95,8 @@ void main(){ vec2 p=vAt.xz; float d=vIs.x, s=-d; vec3 sight=vAt-cameraPosition; 
   vec3 half_=normalize(sun-ray); float gloss=mix(620.,70.,smoothstep(.01,1.1,pixel)), glint=pow(max(dot(normalize(vec3(-lean.x*1.1,1.,-lean.y*1.1)),half_),0.),gloss)*gloss*.0105; vec3 path=daylight*glint*smoothstep(-.01,.03,sun.y)*(.25+.75*pow(1.-face,2.));
   float clear=(1.-murk)*(1.-F); vec3 col=body*murk*(1.-F)+mirror*F+path; col=mix(col,spray,white); clear*=1.-white;
   // By night the creatures in it flash where the water is torn: where waves break, along the edge on the sand, and round your finger. Up close you see them one by one
-  if(night>.004){ float spark=smoothstep(.62,.97,texture2D(foam,net*1.9+vec2(clock*.03,0.)).a)*close, torn=burst*(.45+.9*f1.g)+left*lace*.30, hand=stir.z*(.55+.9*f2.b+1.6*spark)+max(0.,stir.w)*.35; 
-    col+=night*(seaGlow*(torn*(.55+1.6*spark)+hand)+vec3(.45,.85,1.)*(torn*spark*.35+stir.z*spark*.9)); }
+  if(night>.004){ float spark=smoothstep(.62,.97,texture2D(foam,net*1.9+vec2(clock*.03,0.)).a)*close, torn=burst*(.35+.9*f1.g)+smoothstep(.55,1.05,left*.7+lace*.55)*.22, hand=stir.z*(.55+.9*f2.b+1.6*spark)+max(0.,stir.w)*.35; 
+    col+=night*(seaGlow*(torn*(.45+1.6*spark)+hand)+vec3(.45,.85,1.)*(torn*spark*.35+stir.z*spark*.9)); }
   if(lamp.w>0.){ vec3 l=lamp.xyz-vAt; float near=length(l), size=.11*length(lamp.xz); col+=HAND*lamp.w*(.06+.5*pow(max(dot(n,normalize(l/near-ray)),0.),40.))/(1.+pow(near/size,2.))*(1.-clear); }
 #ifdef SHALLOW
   float edge=s>-.3?smoothstep(0.,.035+pixel*1.5,s>0.?vIs.z:9.):1.; gl_FragColor=vec4(haze(col,ray,far)*edge,1.-clear*1.)*vec4(1.,1.,1.,edge);
@@ -106,7 +106,7 @@ void main(){ vec2 p=vAt.xz; float d=vIs.x, s=-d; vec3 sight=vAt-cameraPosition; 
 }`;
 
 export function layWater(group, uniforms, rocks) {
-    const out = []; for (let d = -SHEET; d < 60; d += d < 12 ? .16 : d < 30 ? .28 : .6) out.push(d); for (let d = 60; d < 20000; d *= 1.09) out.push(d); out.push(CLEAR); out.sort((a, b) => a - b);
+    const out = []; for (let d = -SHEET; d < 60; d += d < 12 ? .16 : d < 30 ? .28 : .6) out.push(d); for (let d = 60; d < 45000; d *= 1.09) out.push(d); out.push(CLEAR); out.sort((a, b) => a - b);
     for (const shallow of [false, true]) {
         const mesh = new THREE.Mesh(shallow ? water(-SHEET, CLEAR, out) : water(CLEAR, 1e5, out), new THREE.ShaderMaterial({
             uniforms: { ...uniforms, rocks: { value: rocks } }, defines: { ROCKS: rocks.length, ...(shallow && { SHALLOW: 1 }) }, vertexShader: VERTEX, fragmentShader: brief(FRAGMENT),

@@ -8,11 +8,11 @@ import { ROUND } from './ground.js';
 import { MARKS } from './marks.js';
 
 // Where the grass grows, 0 to 1: the same in the shader of the ground as here, or the blades would stand on bare sand
-export const MEADOW = `float meadow(vec2 p,float s){ float edge=mix(7.2,12.5,noise2(p*.12+8.))+(noise2(p*.27+11.)-.5)*5.; return smoothstep(edge,edge+3.5,s)*smoothstep(.16,.44,noise2(p*.38+9.)+.35*smoothstep(14.,24.,s)); }`;
+export const MEADOW = `float meadow(vec2 p,float s){ float edge=mix(6.,10.5,noise2(p*.12+8.))+(noise2(p*.27+11.)-.5)*5.; return smoothstep(edge,edge+3.5,s)*smoothstep(.10,.38,noise2(p*.38+9.)+.35*smoothstep(14.,24.,s)); }`;
 const fract = x => x - Math.floor(x);
 const hash = (x, y) => { let a = fract(x * .1031), b = fract(y * .1031), c = a; const k = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += k; b += k; c += k; return fract((a + b) * c); };
 const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = smooth(0, 1, x - i), v = smooth(0, 1, y - j); return mix(mix(hash(i, j), hash(i + 1, j), u), mix(hash(i, j + 1), hash(i + 1, j + 1), u), v); };
-const meadow = (x, z) => { const s = inland(x, z), edge = mix(7.2, 12.5, noise(x * .12 + 8, z * .12 + 8)) + (noise(x * .27 + 11, z * .27 + 11) - .5) * 5; return smooth(edge, edge + 3.5, s) * smooth(.16, .44, noise(x * .38 + 9, z * .38 + 9) + .35 * smooth(14, 24, s)); };
+const meadow = (x, z) => { const s = inland(x, z), edge = mix(6, 10.5, noise(x * .12 + 8, z * .12 + 8)) + (noise(x * .27 + 11, z * .27 + 11) - .5) * 5; return smooth(edge, edge + 3.5, s) * smooth(.10, .38, noise(x * .38 + 9, z * .38 + 9) + .35 * smooth(14, 24, s)); };
 
 // What your finger does to the grass stays in the picture of the ground (js/landings/marks.js): which way it went in z, and when in w
 export const COMBED = 'const float ROUNDS=64.; float age(float w,float clock){ return mod(clock+1.-w,ROUNDS); }';   // w is the clock, which starts again every 64 seconds. 0: never touched
@@ -21,7 +21,7 @@ const SLICES = 8, TUFTS = 3600, BLADES = 9, KNOTS = 4;
 function tuft(blades, knots, seed) {
     const rand = randomFrom(seed), at = [], blade = [], index = [];
     for (let b = 0; b < blades; b++) {
-        const a = rand() * TAU, r = .11 * Math.sqrt(rand()), turn = rand() * TAU, tall = mix(.55, 1, rand()), lean = mix(.10, .52, rand()), start = at.length / 3;
+        const a = rand() * TAU, r = .11 * Math.sqrt(rand()), turn = rand() * TAU, tall = mix(.55, 1, rand()), lean = mix(.15, .95, rand() ** 1.4), start = at.length / 3;
         for (let k = 0; k <= knots; k++) for (const side of k === knots ? [0] : [-1, 1]) { at.push(Math.cos(a) * r, k / knots, Math.sin(a) * r); blade.push(turn, side, tall, lean); }
         for (let k = 0; k < knots; k++) { const i = start + k * 2; index.push(i, i + 1, i + 2); if (k < knots - 1) index.push(i + 1, i + 3, i + 2); }
     }
@@ -30,7 +30,7 @@ function tuft(blades, knots, seed) {
 const VERTEX = `${ROUND}${NOISE}${MARKS}${SHORE}${COMBED} uniform sampler2D high, light; uniform float travel, calm; attribute vec4 blade, root; varying vec3 vAt, vN; varying vec4 vIs;
 void main(){ vec2 g=root.xy; float y=position.y, r=length(g), ground=textureLod(high,around(g),0.).r, tall=root.w*blade.z, a=blade.x+root.z; vec2 way=vec2(cos(a),sin(a)), flat_=position.xz*min(1.,root.w*2.2); flat_=vec2(flat_.x*cos(root.z)-flat_.y*sin(root.z),flat_.x*sin(root.z)+flat_.y*cos(root.z));
   // The wind comes in from the sea in gusts, which you see running over the grass
-  float gust=noise2(g*.13+vec2(travel*.16,travel*.05)), flutter=sin(clock*3.1+g.x*1.7+blade.x*3.)*.045; vec2 lean=way*blade.w*.75+vec2(-.90,-.25)*(.10+.48*gust*gust+flutter*calm);
+  float gust=noise2(g*.13+vec2(travel*.16,travel*.05)), flutter=sin(clock*3.1+g.x*1.7+blade.x*3.)*.045; vec2 lean=way*blade.w*.85+vec2(-.90,-.25)*(.10+.48*gust*gust+flutter*calm);
   // Your hand: the blades go down the way it went, and swing back past upright
   vec2 m=markAt(g); if(m.y<1.){ vec4 t=textureLod(marks,m,0.); if(t.w>0.){ float old=age(t.w,clock), down=t.y*exp(-old*.85)*cos(old*4.6)*(1.-smoothstep(5.,7.,old)), c=t.z*6.28318531; vec2 o=g/r; lean+=(vec2(-o.y,o.x)*cos(c)+o*sin(c)+way*.35)*down*1.9; } }
   float bow=length(lean), up=y*(1.-.20*bow*y)/sqrt(1.+bow*bow*.55*y); vec2 off=lean*y*y*.62/(1.+.35*bow); vec2 across=vec2(-way.y,way.x);

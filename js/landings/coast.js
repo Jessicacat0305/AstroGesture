@@ -34,8 +34,8 @@ float since(float s,float z){ if(s<=0.) return 0.; float b=beat(z), n=floor(b), 
 // A wave d metres out. How high, where in the wave that is (0 at its crest, less in front of it), how far it has broken, and how big a wave it is
 vec4 surf(float d,float z){ float b=beat(z)+.3*(sqrt(.833*max(d,0.)+2.45)-1.5652), n=floor(b+.5), x=b-n, big=hash21(vec2(n,17.)), at=4.5+5.5*noise2(vec2(z*.05,n*1.7));
   float steep=1.-smoothstep(at,at+22.,d), tall=mix(1.,.28,smoothstep(at+1.,48.,d))*mix(.28,1.,smoothstep(0.,at,d))*(.72+.5*noise2(vec2(z*.11,n*5.1)));
-  float h=x<0.?exp(-x*x/pow(mix(.17,.030,steep),2.)):exp(-pow(x/mix(.22,.12,steep),1.5));
-  return vec4((.40+.42*big)*tall*h*(1.-smoothstep(90.,170.,d)),x,1.-smoothstep(at-1.,at+1.6,d),big); }
+  float h=x<0.?exp(-x*x/pow(mix(.15,.022,steep),2.)):exp(-pow(x/mix(.20,.085,steep),1.5));
+  return vec4((.30+.34*big)*tall*h*(1.-smoothstep(90.,170.,d)),x,1.-smoothstep(at-1.,at+1.6,d),big); }
 `;
 
 // --- Pictures of spray, mist and ripples ---
@@ -76,10 +76,10 @@ float airMass(float h){ return 1./(h+.105*exp(-h*10.)+.008); }
 // The air that way, without its clouds: day, the colours after the Sun has gone, and night, each as strong as the height of the Sun makes it
 vec3 air(vec3 ray){ float h=max(ray.y,0.), up=max(sun.y,.045), mu=dot(ray,sun), m=airMass(h), flat_=dot(ray.xz,sun.xz)/max(length(ray.xz)*length(sun.xz),1e-4), side=.5+.5*flat_, day=smoothstep(-.11,.12,sun.y);
   vec3 blue=(1.-exp(-vec3(.047,.108,.246)*m))*vec3(.16,.50,1.)*.75*(1.+mu*mu), red=exp(-vec3(.047,.108,.246)*airMass(up)*.79);
-  float warm=pow(max(mu,0.),12.)*exp(-h*4.2), dust=(1.-exp(-.036*m))*.33/pow(1.68-1.64*mu,1.5); dust/=1.+.5*dust;
-  vec3 col=(blue*.62*(1.-warm*.75)+dust*red*vec3(.95,.70,.42)+vec3(.50,.20,.045)*warm*(.5+.5*exp(-h*17.))+vec3(.009,.022,.056)*(1.-warm*.6))*day*day;
-  float gone=1.-smoothstep(-.23,.02,sun.y), dusk_=(1.-smoothstep(-.02,.13,sun.y))*mix(1.,.20,gone), low=1.+1.6*gone;
-  col+=dusk_*(vec3(1.25,.33,.045)*exp(-h*11.*low)*pow(side,4.)+vec3(.72,.38,.14)*exp(-h*4.6*low)*pow(side,3.)+vec3(.34,.10,.20)*exp(-pow((h-.30/low)/.20,2.))*(.25+.75*side)+vec3(.045,.10,.25)*exp(-h*1.1)+vec3(.20,.085,.13)*exp(-pow((h-.15)/.085,2.))*(1.-side));
+  float warm=pow(max(mu,0.),12.)*exp(-h*4.2), dust=(1.-exp(-.036*m))*.33/pow(1.68-1.64*mu,1.5); dust/=1.+1.7*dust;
+  vec3 col=(blue*.62*(1.-warm*.75)+dust*red*vec3(.95,.70,.42)+vec3(.36,.15,.035)*warm*(.5+.5*exp(-h*17.))+vec3(.009,.022,.056)*(1.-warm*.6))*day*day;
+  float gone=1.-smoothstep(-.23,.02,sun.y), dusk_=(1.-smoothstep(-.02,.13,sun.y))*mix(1.,.085,gone), low=1.+1.9*gone;
+  col+=dusk_*(vec3(1.10,.34,.055)*exp(-h*11.*low)*pow(side,4.)+vec3(.72,.38,.14)*exp(-h*4.6*low)*pow(side,3.)+vec3(.20,.085,.13)*exp(-pow((h-.30/low)/.20,2.))*(.25+.75*side)+vec3(.045,.125,.27)*exp(-h*1.1)+vec3(.20,.085,.13)*exp(-pow((h-.15)/.085,2.))*(1.-side));
   return col+vec3(.0026,.0052,.0120)+vec3(.0050,.0090,.0130)*exp(-h*6.); }
 vec3 heaven(vec3 n){ return mix(skyLow,skyHigh,.5+.5*n.y)+skyLow*1.3*max(0.,dot(n,normalize(vec3(sun.x,.25,sun.z)))); }
 float shaded(vec3 p){ return 1.; }
@@ -94,19 +94,19 @@ vec4 clouds(vec3 ray){ if(ray.y<.012) return vec4(0.); vec2 q=ray.xz/(ray.y+.085
   float high=texture2D(foam,f+warp).r*.62+texture2D(foam,f*vec2(2.3,4.1)+warp*1.7).g*.38, feather=smoothstep(.49,.74,high)*smoothstep(.10,.30,ray.y)*(1.-smoothstep(.62,.95,ray.y)*.7);
   vec2 b=q*.031+drift*1.6+vec2(.37,.12); float heap=texture2D(foam,b).g*.70+texture2D(foam,b*3.7).r*.30, next=texture2D(foam,b+to*.010).g*.70+texture2D(foam,b*3.7+to*.03).r*.30;
   float bank=smoothstep(.505,.66,heap)*smoothstep(.014,.05,ray.y)*(1.-smoothstep(.17,.30,ray.y)), lit=clamp(.45+(heap-next)*7.,0.,1.);
-  vec3 col=mix(cloudDark,cloudLit,lit*(.55+.45*mu))+cloudLit*pow(mu,24.)*(1.-bank)*1.4; float a=1.-(1.-bank*.90)*(1.-feather*.42); return vec4(mix(mix(cloudDark,cloudLit,.72),col,bank/max(bank+feather*.5,.01)),a); }
+  vec3 col=mix(cloudDark,cloudLit,lit*(.55+.45*mu))+cloudLit*pow(mu,60.)*(1.-bank)*.3; float a=1.-(1.-bank*.90)*(1.-feather*.42); return vec4(mix(mix(cloudDark,cloudLit,.72),col,bank/max(bank+feather*.5,.01)),a); }
 `;
 const SKY = `uniform sampler2D milky; uniform mat3 toMap; uniform float stars; ${SKY_LOOK}
 vec3 worldSky(vec3 ray,float angle){ vec3 col=air(ray); vec4 cloud=clouds(ray);
   // The Milky Way, from the app's own map. Close to the horizon the air swallows it
   if(stars>.01&&ray.y>0.){ vec3 m=toMap*ray; vec2 uv=vec2(1.-atan(m.z,-m.x)/6.2831853,.5+asin(clamp(m.y,-1.,1.))/3.14159265), dx=dFdx(uv), dy=dFdy(uv); dx.x-=floor(dx.x+.5); dy.x-=floor(dy.x+.5);
-    col+=skyAt(textureGrad(milky,uv,dx,dy).rgb,textureGrad(milky,uv,dx*4.6,dy*4.6).rgb,m,length(fwidth(m))*.75)*stars*exp(-.07/(ray.y+.03)); }
+    col+=skyAt(textureGrad(milky,uv,dx,dy).rgb,textureGrad(milky,uv,dx*4.6,dy*4.6).rgb,m,length(fwidth(m))*.75)*stars*.20*exp(-.06/(ray.y+.03)); }
   return mix(col,cloud.rgb,cloud.a*smoothstep(.0,.05,ray.y)); }`;
 
 // --- The evening ---
 // Hold still and the Sun sets. What the light is like by the height of the Sun (as its sine): the sunlight, the sky from above and from below, and clouds lit and in shade
 const LIGHTS = [
-    [.16, [5.0, 3.35, 1.75], [.40, .50, .74], [.27, .22, .17], [1.15, .88, .62], [.30, .33, .44]],
+    [.16, [4.5, 3.25, 1.95], [.40, .50, .74], [.27, .22, .17], [1.15, .88, .62], [.30, .33, .44]],
     [.075, [3.7, 1.75, .56], [.33, .36, .56], [.28, .17, .12], [1.35, .68, .32], [.27, .24, .34]],
     [.012, [1.15, .28, .045], [.22, .20, .34], [.24, .12, .09], [1.50, .42, .15], [.20, .14, .22]],
     [-.045, [0, 0, 0], [.115, .115, .22], [.12, .058, .058], [.72, .15, .11], [.085, .062, .115]],
