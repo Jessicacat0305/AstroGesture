@@ -15,7 +15,7 @@ import { planets, SUN_INDEX } from './bodies.js';
 import { planetAt, behindSun, isFlying } from './camera.js';
 import { selectPlanet, exitSelection, cyclePlanet, goBack, onUI } from './ui.js';
 import { clamp, damp, mix } from './helpers.js';
-import { FOCUS_NEAR, clearDive, pushDive, beginDive, canLand, surfaceMode, turnSurface, recentreSurface } from './surface.js';
+import { FOCUS_NEAR, clearDive, pushDive, beginDive, canLand, surfaceMode, takesFinger, turnSurface, recentreSurface } from './surface.js';
 import { GIVES } from './finale/timeline.js';
 
 const { smoothstep } = THREE.MathUtils;
@@ -34,7 +34,7 @@ const CHOICE_MS = 700;                           // how long closing fingers kee
 const MAGNET_PX = 30, DOCK_PX = 55;              // buttons pull the hand cursor in from this far; the row of worlds from further
 const PINCH_MEMORY_MS = 160, CLOSING_MEMORY_MS = 450;   // closing your fingers nudges the cursor, so a pinch counts for what you were just pointing at, and for longer if you'd already started closing
 
-export const pointer = { x: 0, y: 0, source: 'mouse', touch: false, visible: false, pressed: false, dragging: false, zooming: false, touchPinch: false, strength: 0, over: null, crush: 0, shut: false, owed: [0, 0], lastInput: performance.now() };   // touch = the 'mouse' is a finger on the screen; crush = how far you've squeezed the Sun, 0 to 1; shut = the film closes the stand-in hand for you; owed = how far the view still is from where a holding hand has led it while the camera couldn't see it, in screen halves
+export const pointer = { x: 0, y: 0, source: 'mouse', touch: false, draws: false, visible: false, pressed: false, dragging: false, zooming: false, touchPinch: false, strength: 0, over: null, crush: 0, shut: false, owed: [0, 0], lastInput: performance.now() };   // touch = the 'mouse' is a finger on the screen; crush = how far you've squeezed the Sun, 0 to 1; shut = the film closes the stand-in hand for you; owed = how far the view still is from where a holding hand has led it while the camera couldn't see it, in screen halves
 const events = new EventTarget();
 export const on = (type, fn) => events.addEventListener(type, e => { if (fn(e.detail) === true) e.preventDefault(); });
 const emit = (type, detail) => !events.dispatchEvent(new CustomEvent(type, { detail, cancelable: true }));   // true if a listener claimed it
@@ -116,7 +116,7 @@ export function press(found = false) {
     wake(); spin.x = spin.y = 0; state.follow = TIGHT[pointer.source];   // catching a moving view stops it
     const remembered = surfaceMode() && recent?.type === 'planet' ? null : recent;
     const over = pointer.over ?? (pointer.source === 'hand' && performance.now() - recentAt < (closing ? CLOSING_MEMORY_MS : PINCH_MEMORY_MS) && !remembered?.el?.disabled ? remembered : null);
-    pointer.pressed = true;
+    pointer.pressed = true; pointer.draws = pointer.touch && takesFinger();   // on a phone, what begins on the ground draws there
     drag = { x: pointer.x, y: pointer.y, x0: pointer.x, y0: pointer.y, t: performance.now(), t0: performance.now(), vx: 0, vy: 0, travel: 0, give: 0, firm: pointer.strength, trail: [], due: found ? null : [0, 0], zoomed: 0, over };
     over?.el?.classList.add('is-pressed'); emit('press', over);
 }
@@ -125,7 +125,7 @@ export function press(found = false) {
 export function release(cancelled = false, chose = !cancelled, opened = Infinity) {
     if (!drag) return;
     const d = drag, held = performance.now() - d.t0, still = performance.now() - d.t > 90;
-    drag = null; pointer.pressed = false; d.over?.el?.classList.remove('is-pressed'); wake(); let answered = cancelled;   // what you choose, and what you give back, has a sound of its own (js/answers.js)
+    drag = null; pointer.pressed = pointer.draws = false; d.over?.el?.classList.remove('is-pressed'); wake(); let answered = cancelled;   // what you choose, and what you give back, has a sound of its own (js/answers.js)
     if (chose && d.began > opened) pointer.dragging = false;
     if (pointer.dragging) {
         pointer.dragging = false;

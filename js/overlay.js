@@ -10,6 +10,7 @@ import { touching } from './worlds/kit.js';
 import { isFlying, behindSun } from './camera.js';
 import { onUI } from './ui.js';
 import { surfaceMode, surfaceObjects } from './surface.js';
+import { lens as telescope } from './landings/lens.js';
 import { ringPx } from './lock.js';
 import { spring, clamp, damp, mix, reducedMotion } from './helpers.js';
 
@@ -159,24 +160,24 @@ function updateSkyNames(view) {
     const taken = caption ? [caption.getBoundingClientRect()] : [], candidates = [];
     view.getWorldDirection(sight);
     for (const tag of skyTags) {
-        const { position, direction } = tag.object;
+        const { position, direction, size = 0, hidden } = tag.object; if (hidden) continue;
         if (direction) target.copy(direction);
         else target.subVectors(position, view.position).normalize();
         const angle = target.dot(sight);
         if (angle < sightLimit) continue;
         target.multiplyScalar(9800).add(view.position).project(view);
         if (Math.abs(target.x) > .98 || Math.abs(target.y) > .98) continue;
-        candidates.push({ tag, angle, x: (target.x + 1) * innerWidth / 2, y: (1 - target.y) * innerHeight / 2,
+        candidates.push({ tag, angle, x: (target.x + 1) * innerWidth / 2, y: (1 - target.y) * innerHeight / 2, r: size / THREE.MathUtils.degToRad(view.fov) * innerHeight,
             w: tag.el.offsetWidth, h: tag.el.offsetHeight });
     }
 
     const visible = new Set();
     candidates.sort((a, b) => b.angle - a.angle);
-    for (const { tag, x, y, w, h } of candidates) {
+    for (const { tag, x, y, r, w, h } of candidates) {
         const top = y - 8;
-        const right = { left: x, right: x + w, top, bottom: top + h };
-        const left = { ...right, left: x - w, right: x };
-        const first = tag.side === 'left' ? left : right, second = first === left ? right : left;
+        const right = { left: x + r, right: x + r + w, top, bottom: top + h };   // beside it, however big it is (js/landings/lens.js)
+        const left = { ...right, left: x - r - w, right: x - r };
+        const first = (telescope.open > .5 && pointer.source === 'hand' ? x < (pointer.x + 1) / 2 * innerWidth : tag.side === 'left') ? left : right, second = first === left ? right : left;   // not over your hand, when it is beside what you look at
         const box = labelFits(first, taken) ? first : labelFits(second, taken) ? second : null;
         if (!box) continue;
         tag.side = box === left ? 'left' : 'right';
