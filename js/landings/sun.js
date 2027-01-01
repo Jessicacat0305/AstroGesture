@@ -1,6 +1,6 @@
 // The Sun: you hover over the photosphere, the layer that gives off the light we see
 import * as THREE from 'three';
-import { reducedMotion } from '../helpers.js';
+import { clamp, reducedMotion } from '../helpers.js';
 import { direction } from './detail.js';
 import { together } from './granules.js';
 import { buildSky } from './sky.js';
@@ -35,9 +35,11 @@ export default {
             { name: 'Prominence', note: 'A loop of glowing gas, many times wider than Earth', direction: direction(.40, .20) },
             { name: 'Spicules', note: 'Jets of gas shooting up from the surface', direction: direction(-.47, -.085) },
         );
-        return { sky, update(dt) {
+        const heard = { rub: 0, thumps: 0, force: 0 }; let flare = 0;
+        return { sky, heard, draws: ray => ray.y < -.1, update(dt) {
             floor.granules.update(dt * (reducedMotion ? .2 : 1));
-            const heard = touch(dt, world.finger); world.weather.flash.value = Math.max(0, heard); world.weather.gust.value = Math.max(0, -heard);   // for the sound: the flare, and the field winding up
+            const was = flare, { touching, speed } = world.finger; flare = touch(dt, world.finger); world.weather.flash.value = Math.max(0, flare); world.weather.gust.value = Math.max(0, -flare);   // for the sound: the flare, and the field winding up
+            if (flare > 0 && was <= 0) { heard.thumps++; heard.force = 1; } heard.rub = touching ? .6 * clamp(speed / 1.6) ** .6 : 0;
         } };
     },
 };

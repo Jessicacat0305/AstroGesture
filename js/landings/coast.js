@@ -5,7 +5,7 @@ import { sky as stars } from '../bodies.js';
 import { SKY_LOOK, skyDirection } from '../sky.js';
 import { brush, picture } from './bake.js';
 import { direction, NOISE, rad, smooth } from './detail.js';
-import { addMoon, buildSky, SKY_OBJECT_DISTANCE } from './sky.js';
+import { buildSky } from './sky.js';
 
 // --- The shore ---
 // The beach across: how high it lies so many metres inland of where still water ends. It is nearly flat where the waves run up, and behind that the wind has heaped up a dune
@@ -64,7 +64,7 @@ const pole = skyDirection(0, 90).applyQuaternion(night), SUN = ecliptic(sunAt), 
 // Where everything is when so much of the evening has passed, 0 to 1
 function turnSky(dusk) { return toSky.copy(night).premultiply(turn.setFromAxisAngle(pole, rad((1 - dusk) * turned))); }
 export const daySun = SUN.clone().applyQuaternion(turnSky(0));
-export const moonWay = out => out.copy(MOON).applyQuaternion(toSky);
+export const MOON_SIZE = rad(.257);
 
 // --- Light and air ---
 // SUNLIGHT, heaven, shaded and haze are what ground.js and stones.js ask for
@@ -101,12 +101,13 @@ vec4 clouds(vec3 ray){ if(ray.y<.012) return vec4(0.); vec2 q=ray.xz/(ray.y+.085
   float bank=smoothstep(.505,.66,heap)*smoothstep(.014,.05,ray.y)*(1.-smoothstep(.17,.30,ray.y)), lit=clamp(.45+(heap-next)*7.,0.,1.);
   vec3 col=mix(cloudDark,cloudLit,lit*(.55+.45*mu))+cloudLit*pow(mu,60.)*(1.-bank)*.3; float a=1.-(1.-bank*.90)*(1.-feather*.42); return vec4(mix(mix(cloudDark,cloudLit,.72),col,bank/max(bank+feather*.5,.01)),a); }
 `;
-const SKY = `uniform sampler2D milky; uniform mat3 toMap; uniform float stars; ${SKY_LOOK}
+const SKY = `uniform sampler2D milky; uniform mat3 toMap; uniform float stars, near, night;   // near: how close you have come to the Moon. Then it gets darker round it
+${SKY_LOOK}
 vec3 worldSky(vec3 ray,float angle){ vec3 col=mix(distance_(ray),air(ray),smoothstep(-.012,.0,ray.y)); vec4 cloud=clouds(ray);
   // The Milky Way, from the app's own map. Close to the horizon the air swallows it
   if(stars>.01&&ray.y>0.){ vec3 m=toMap*ray; vec2 uv=vec2(1.-atan(m.z,-m.x)/6.2831853,.5+asin(clamp(m.y,-1.,1.))/3.14159265), dx=dFdx(uv), dy=dFdy(uv); dx.x-=floor(dx.x+.5); dy.x-=floor(dy.x+.5);
     col+=skyAt(textureGrad(milky,uv,dx,dy).rgb,textureGrad(milky,uv,dx*4.6,dy*4.6).rgb,m,length(fwidth(m))*.75)*stars*.20*exp(-.06/(ray.y+.03)); }
-  return mix(col,cloud.rgb,cloud.a*smoothstep(.0,.05,ray.y)); }`;
+  return mix(col,cloud.rgb,cloud.a*smoothstep(.0,.05,ray.y))*mix(1.,.42,near*night); }`;
 
 // --- The evening ---
 // Hold still and the Sun sets. What the light is like by the height of the Sun (as its sine): the sunlight, the sky from above and from below, and clouds lit and in shade
@@ -122,26 +123,26 @@ const FALLS = 3.1, LINGERS = 2.6, DAWNS = 6;   // seconds: how long the Sun take
 
 export function makeEvening(world) {
     const { site, time } = world, sun = site.sun, tiles = paintTiles(), v = () => ({ value: new THREE.Vector3() }), [milkyWay, points] = stars.children;
-    const looks = { clock: { value: 0 }, daylight: v(), skyHigh: v(), skyLow: v(), cloudLit: v(), cloudDark: v(), seaGlow: v(), night: { value: 0 }, foam: { value: tiles.foam.texture }, chop: { value: tiles.chop.texture } };
+    const looks = { clock: { value: 0 }, daylight: v(), skyHigh: v(), skyLow: v(), cloudLit: v(), cloudDark: v(), seaGlow: v(), night: { value: 0 }, near: { value: 0 }, foam: { value: tiles.foam.texture }, chop: { value: tiles.chop.texture } };
     const more = { ...looks, milky: { value: milkyWay.material.map }, toMap: { value: new THREE.Matrix3() }, stars: { value: 0 } };
     const sky = buildSky(world, `uniform float clock; ${AIR}${CLOUDS}${SKY}`.replace(/\bsun\b/g, 'sunDir'), more);
     // The stars of the catalog are the same ones as in space: only the evening and the air near the horizon dim them
     const far = new THREE.Mesh(points.geometry, points.material.clone()); far.frustumCulled = false; far.material.uniforms.pixel = points.material.uniforms.pixel; far.material.uniforms.stars = more.stars;
     far.material.vertexShader = far.material.vertexShader.replace('void main() {', 'varying float vHigh; void main() { vHigh = (mat3(modelMatrix) * centre).y / 13000.;');
     far.material.fragmentShader = far.material.fragmentShader.replace('void main() {', 'uniform float stars; varying float vHigh; void main() {').replace('vec4(vColor *', 'vec4(vColor * stars * 3.8 * exp(-.05 / max(vHigh, .004)) *'); sky.add(far);
-    const moon = addMoon(world, 0, 0, .257, 87, 0xe8edf6), pale = moon.material.uniforms.moonTint.value.clone(), map = new THREE.Matrix4(), light = [looks.daylight, looks.skyHigh, looks.skyLow, looks.cloudLit, looks.cloudDark].map(u => u.value);
+    const moon = { direction: new THREE.Vector3(), wide: .78 }, map = new THREE.Matrix4(), light = [looks.daylight, looks.skyHigh, looks.skyLow, looks.cloudLit, looks.cloudDark].map(u => u.value);
     let dusk = 0, speed = 0, late = 0;
 
     function show() {
-        turnSky(dusk); sun.copy(SUN).applyQuaternion(toSky); moonWay(moon.position).multiplyScalar(SKY_OBJECT_DISTANCE); far.quaternion.copy(toSky);
+        turnSky(dusk); sun.copy(SUN).applyQuaternion(toSky); moon.direction.copy(MOON).applyQuaternion(toSky); far.quaternion.copy(toSky);
         more.toMap.value.setFromMatrix4(map.makeRotationFromQuaternion(turn.copy(toSky).multiply(milkyWay.quaternion).invert()));
         let k = 0; while (k < LIGHTS.length - 2 && sun.y < LIGHTS[k + 1][0]) k++;
         const a = LIGHTS[k], b = LIGHTS[k + 1], t = clamp((a[0] - sun.y) / (a[0] - b[0])); light.forEach((c, i) => c.set(...[0, 1, 2].map(n => mix(a[i + 1][n], b[i + 1][n], t))));
-        looks.night.value = smooth(-.05, -.20, sun.y); moon.material.uniforms.moonTint.value.copy(pale).multiplyScalar(1 + 2.5 * looks.night.value); more.stars.value = smooth(-.06, -.215, sun.y);
+        looks.night.value = smooth(-.05, -.20, sun.y); more.stars.value = smooth(-.06, -.215, sun.y);
     }
     show();
     return {
-        sky, moon, looks, tiles, get dusk() { return dusk; },
+        sky, moon, toSky, looks, tiles, get dusk() { return dusk; },
         // keep: it stays night though your finger moves, because it is stirring up the light in the water
         update(dt, { touching, still }, keep) {
             looks.clock.value = time.value;

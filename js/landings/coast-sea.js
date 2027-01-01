@@ -24,7 +24,7 @@ export function makeWake() {
     let [now, next] = [0, 1].map(() => picture(WIDE, HIGH)), owed = 0, awake = 0, down = false;
     const from = new THREE.Vector2(), to = new THREE.Vector2(), spread = brush(SPREAD, { was: { value: null }, a: { value: new THREE.Vector2() }, b: { value: new THREE.Vector2() }, press: { value: 0 }, dt: { value: 1 / ROUNDS } });
     return {
-        wake: { value: now.texture }, jobs: [[spread, now]],
+        wake: { value: now.texture }, spread, jobs: [[spread, now]],
         // spot: where your finger touches it (x, z), or null
         update(dt, spot, speed) {
             if (spot) { to.set(Math.atan2(spot.x, -spot.z) + Math.PI, Math.log(Math.hypot(spot.x, spot.z) / REACH[0])); if (!down) from.copy(to); from.x += Math.round((to.x - from.x) / TAU) * TAU; awake = 8; }
