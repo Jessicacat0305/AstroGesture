@@ -62,9 +62,9 @@ const DEVIL = look => brief(`precision highp sampler3D; varying vec3 vAt; unifor
 mat2 spin(float a){ float c=cos(a), s=sin(a); return mat2(c,s,-s,c); }
 float tall_;
 float stuff(vec3 q){ float h=q.y/tall_; if(h>1.||h<-.02) return 0.; float t=big.y; vec2 p=q.xz-h*(vec2(sin(h*3.1+t*.9),cos(h*2.3-t*.7))*1.1+vec2(sin(h*8.-t*1.9),cos(h*7.+t*1.6))*.22)-breeze*h*h*2.2;
-  float r=length(p), w=.24+2.5*pow(max(h,0.),.82)*devil.w+.16*exp(-q.y*2.); if(r>w*2.2+1.9*exp(-q.y*1.1)) return 0.;
+  float r=length(p), w=.24+2.5*pow(max(h,0.),.82)*devil.w+.16*exp(-q.y*2.), edge=w*2.2+1.9*exp(-q.y*1.1); if(r>edge) return 0.;
   float a=texture(lumps,vec3(spin(t*4.6+q.y*.62)*p/(w*3.1),q.y*.085-t*.22)).r, b=texture(lumps,vec3(spin(t*6.9+q.y*1.3)*p/(w*1.45)+.4,q.y*.21-t*.5)).r;
-  float shell=exp(-pow((r-w*.70)/(w*.40),2.))+.30*exp(-r*r/(w*w*.6)), foot=exp(-q.y*1.7)*exp(-r*r*.42)*1.5;
+  float shell=exp(-pow((r-w*.70)/(w*.40),2.))+.30*exp(-r*r/(w*w*.6)), foot=exp(-q.y*1.7)*exp(-r*r*.42)*1.5*(1.-smoothstep(.45*edge,edge,r));
   return (shell*smoothstep(.36,.66,a*.6+b*.42)*(1.1-.55*h)*(1.-smoothstep(.50,1.,h+(a-.5)*.5))+foot*smoothstep(.30,.66,b))*devil.w; }
 void main(){ tall_=mix(2.5,27.,pow(devil.w,.8)); vec3 eye=(cameraPosition-devil.xyz)/big.x, ray=normalize(vAt-cameraPosition); float a=dot(ray.xz,ray.xz), b=dot(eye.xz,ray.xz), h=b*b-a*(dot(eye.xz,eye.xz)-25.); if(h<=0.) discard; h=sqrt(h);
   float near=max((-b-h)/a,.1), end=(-b+h)/a; if(ray.y<0.) end=min(end,-(eye.y+.1)/ray.y); else end=min(end,(tall_-eye.y)/ray.y); if(end<=near) discard;
@@ -82,7 +82,7 @@ export function makeDevil({ group }, ground, { look, tint = [.72, .43, .24], lum
     const own = { devil: ground.uniforms.devil, big: { value: new THREE.Vector2(1, 0) }, spark: { value: new THREE.Vector4() }, lies: { value: new THREE.Vector3(0, 1, 0) }, seed: { value: 0 }, away: { value: 0 } }, given = { ...ground.uniforms, ...own, lumps: { value: lumps }, tint: { value: new THREE.Color(...tint) }, breeze: { value: new THREE.Vector2(...wind) } };
     const shape = new THREE.PlaneGeometry(2, 1); shape.translate(0, .5, 0);
     const column = new THREE.Mesh(shape, new THREE.ShaderMaterial({ uniforms: given, transparent: true, depthWrite: false, side: THREE.DoubleSide, fragmentShader: DEVIL(look),
-        vertexShader: 'uniform vec4 devil; uniform vec2 big; varying vec3 vAt; void main(){ vec3 to=devil.xyz-cameraPosition; vec2 side=normalize(vec2(-to.z,to.x)); float tall=mix(2.5,27.,pow(devil.w,.8)), y=position.y*(tall+.6)-.6; vAt=devil.xyz+vec3(side.x*position.x*5.,y,side.y*position.x*5.)*big.x; float far=length(vAt-cameraPosition); vAt=mix(cameraPosition,vAt,max(.3,1.-3.4*big.x/far)); gl_Position=projectionMatrix*viewMatrix*vec4(vAt,1.); }' }));   // drawn nearer than it is, or the ground before its foot would cut it off
+        vertexShader: 'uniform vec4 devil; uniform vec2 big; varying vec3 vAt; void main(){ vec3 to=devil.xyz-cameraPosition; vec2 side=normalize(vec2(-to.z,to.x)); float tall=mix(2.5,27.,pow(devil.w,.8)), low=.6+2.8*(cameraPosition.y-devil.y)/max(length(to.xz)-2.8*big.x,.8), y=mix(-min(low,12.),tall,position.y); vAt=devil.xyz+vec3(side.x*position.x*5.,y,side.y*position.x*5.)*big.x; float far=length(vAt-cameraPosition); vAt=mix(cameraPosition,vAt,max(.3,1.-3.4*big.x/far)); gl_Position=projectionMatrix*viewMatrix*vec4(vAt,1.); }' }));   // low enough for the dust that lies before its foot, and drawn nearer than it is, or the ground there would cut it off
     const bolt = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: given, ...SPARK, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
     for (const [m, order] of [[column, 3], [bolt, 6]]) { m.frustumCulled = false; m.renderOrder = order; m.visible = false; group.add(m); }
     let wait = 1.2, bright = 0;

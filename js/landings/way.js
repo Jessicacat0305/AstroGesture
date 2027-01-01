@@ -54,7 +54,7 @@ float thick(vec3 p,float t){ float y=(p.y-BOTTOM)/(TOP-BOTTOM); if(y<=0.||y>=1.)
   return smoothstep(.455-.004*t,.66+.008*t,n+.20*(shape-.62)); }
 void main(){ vec3 ray=normalize(look*vec3((gl_FragCoord.xy/size*2.-1.)*lens,-1.)); float h=where.x, dy=ray.y, q=(1.-dy*dy)*where.z*.5, t0=0., t1=-1.;
   if(h>TOP){ float d=dy*dy-4.*q*(h-TOP), e=dy*dy-4.*q*(h-BOTTOM); if(dy<0.&&d>0.){ d=sqrt(d); t0=2.*(h-TOP)/(d-dy); t1=e>0.?2.*(h-BOTTOM)/(sqrt(e)-dy):(d-dy)/(2.*q); } }
-  else if(h>BOTTOM){ float e=dy*dy-4.*q*(h-BOTTOM); t1=dy<0.&&e>0.?2.*(h-BOTTOM)/(sqrt(e)-dy):2.*(TOP-h)/max(dy+sqrt(dy*dy+4.*q*(TOP-h)),.01); }
+  else if(h>BOTTOM){ float e=dy*dy-4.*q*(h-BOTTOM), f=sqrt(dy*dy+4.*q*(TOP-h)); t1=dy>=0.?2.*(TOP-h)/max(dy+f,.01):e>0.?2.*(h-BOTTOM)/(sqrt(e)-dy):(f-dy)/max(2.*q,1e-5); }
   else { float d=dy+sqrt(dy*dy+4.*q*(BOTTOM-h)), e=dy+sqrt(dy*dy+4.*q*(TOP-h)); if(d>.01){ t0=2.*(BOTTOM-h)/d; t1=2.*(TOP-h)/e; } }
   t1=min(t1,t0+8.); vec3 sum=vec3(0.); float j_=fract(52.98*fract(dot(gl_FragCoord.xy+floor(clock*60.)*5.59,vec2(.06711,.00584)))), clear=1., c=max(dot(ray,sun),0.), glow=.62+.34*c+1.5*pow(c,12.);
   if(t1>t0){ float was=t0; vec3 eye=vec3(0.,h,-where.y);
@@ -78,11 +78,11 @@ const spin = new THREE.Matrix3(), turn = new THREE.Matrix4(), toSun = new THREE.
 // Draws what there is in the air between you and the place, and says to the last pass how it glows. hand: where your hand is on screen and how much of it there is. rising: on the way up nothing burns
 export function breathe(site, world, p, dt, hand, rising) {
     const a = site.way.air, u = air.uniforms, eye = now.eye; if (!a) return;
-    const hides = smooth(CHANGE - .04, CHANGE - .006, p) * (1 - smooth(CHANGE + .008, CHANGE + .04, p)), there = smooth(8, 5, now.high) * (1 - smooth(CHANGE + .09, CHANGE + .30, p));
+    const hides = smooth(CHANGE - .04, CHANGE - .006, p) * (1 - smooth(CHANGE + .008, CHANGE + .04, p)), there = smooth(12, 4.4, now.high) * (1 - smooth(CHANGE + .09, CHANGE + .30, p));
     if (!ready) { grade.cover.value = smooth(CHANGE - .12, CHANGE - .01, p) * (1 - smooth(CHANGE + .01, CHANGE + .12, p)); grade.coverTint.value.setHex(site.tint); }
     else if (there > .003) {
         renderer.getDrawingBufferSize(sized).multiplyScalar(1 / SMALL).ceil(); if (small.width !== sized.x || small.height !== sized.y) small.setSize(sized.x, sized.y);
-        const tall = Math.tan(eye.fov * Math.PI / 360); u.lens.value.set(tall * eye.aspect, tall); u.size.value.copy(sized); u.reach.value = mix(3.4, 40, smooth(5.5, 2.6, now.high) ** 2); u.clock.value += dt; u.inside.value = hides; u.to.value.copy(now.to).applyMatrix3(spin.copy(now.axes).transpose());
+        const tall = Math.tan(eye.fov * Math.PI / 360); u.lens.value.set(tall * eye.aspect, tall); u.size.value.copy(sized); u.reach.value = mix(15, 40, smooth(7, 2.6, now.high)); u.clock.value += dt; u.inside.value = hides; u.to.value.copy(now.to).applyMatrix3(spin.copy(now.axes).transpose());
         u.look.value.copy(now.axes).transpose().multiply(spin.setFromMatrix4(turn.makeRotationFromQuaternion(eye.quaternion)));
         u.where.value.set(now.high, now.along, LOW * (1 - smooth(CHANGE - .01, CHANGE + .16, p)), there); u.lit.value.fromArray(a.lit); u.deep.value.fromArray(a.deep); u.palm.value.set(hand.x * .5 + .5, hand.y * .5 + .5, 0, hand.w * .9);
         // The Sun isn't in the same place on both sides. It goes across in the cloud, where you can't see it
