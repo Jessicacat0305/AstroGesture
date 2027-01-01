@@ -164,7 +164,7 @@ export function* layGround(world, { land, look, soil, looks = {}, wind, steep = 
         const was = deep; deep = mix(deep, press, 1 - Math.exp(-dt * 16)); marks.line(start, last, middle.copy(last).lerp(pen, .5), was, deep); start.copy(middle); last.copy(pen); before.copy(finger.ray);
         return Object.assign(here, { x, y, z, r });
     };
-    ground.hit = hit;
+    ground.hit = hit; ground.onMap = onMap;
     // Only the slices in front of you
     ground.turn = camera => { const d = camera.getWorldDirection(between), yaw = Math.atan2(d.x, -d.z), wide = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) / Math.max(.25, Math.cos(Math.asin(clamp(d.y, -1, 1)))) + .45; cake.forEach((m, i) => { const a = i * TAU / SLICES - yaw; m.visible = wide > 2 || camera.position.y > 30 || Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < wide; }); };
     return ground;
