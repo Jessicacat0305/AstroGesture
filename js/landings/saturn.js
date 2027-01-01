@@ -1,148 +1,152 @@
-// Saturn: you float above its clouds, under the rings
+// Saturn: you hang between thin decks of honey-coloured cloud, in the shadow of the rings, with the Sun low behind them
 import * as THREE from 'three';
 import { planets } from '../bodies.js';
-import { direction, rad } from './detail.js';
-import { addMoon, buildSky, ringDirection, RING_OBSERVER } from './sky.js';
-import { buildWeather } from './weather.js';
+import { damp } from '../helpers.js';
+import { direction, rad, randomFrom } from './detail.js';
+import { GLOBE, makeClouds, POINTS } from './clouds.js';
+import { buildSky, ringDirection, RING_OBSERVER } from './sky.js';
+import { passingGrains } from './weather.js';
 
-const RING_NORMAL = new THREE.Vector3(-.21, .72, .66).normalize(), BANK = new THREE.Vector2(-295,-1160);
-const CASSINI_INNER = 1.95, CASSINI_OUTER = 2.03;
+// 38° from the equator, on the winter side: there the rings' shadow falls, and you see the side of them that the Sun shines through. Their arch stands highest to the right of straight ahead
+const LATITUDE = rad(38), EQUATOR = direction(rad(45), 0), RING_NORMAL = new THREE.Vector3(0, Math.sin(LATITUDE), 0).addScaledVector(EQUATOR, -Math.cos(LATITUDE)), UP = [-46, 24];
+const CASSINI_INNER = 1.95, CASSINI_OUTER = 2.03, SUN = direction(rad(-12), rad(5));   // the Sun stands in the gap between the rings
+const TITAN = direction(rad(-28.5), rad(14)), ENCELADUS = ringDirection(3.95, .75, RING_NORMAL);
+// How the rings' shadow lies over the clouds: which way their radius grows, for a step in any direction
+const SHADOW = (() => { const through = SUN.dot(RING_NORMAL), at = RING_OBSERVER.clone().addScaledVector(SUN, -RING_OBSERVER.dot(RING_NORMAL) / through).normalize(); return at.clone().addScaledVector(RING_NORMAL, -at.dot(SUN) / through); })();
 
-const SKY = `
-uniform vec3 ringNormal,ringObserver;
-uniform sampler2D rings;
-vec3 lightning(vec2 point) {
-    vec2 offset=(point-vec2(-92.,-482.))*vec2(.0056,.0042);
-    return vec3(.97,1.26,1.99)*flash*exp(-dot(offset,offset));
+const SHAPE = `float join(float a,float b,float k){ float h=max(k-abs(a-b),0.)/k; return min(a,b)-h*h*k*.25; }
+float n1(vec3 q){ return texture(grains,q).b-.5; }
+// One thin deck: how high, how much of it there is, and how thick it can be. It thins out to nothing at its edges, like a lens
+float deck(vec3 p,float y,float much,float thick,float seed){ vec2 q=p.xz; float n=n1(vec3(q*vec2(.0045,.0105)+seed,seed))+.45*n1(vec3(q*vec2(.012,.030)+seed*1.7,seed+.3)), h=(n+much)*thick;
+  float roll=n1(vec3(q*vec2(.006,.016)+seed*.6,seed+.6))*7.; return abs(p.y-y-roll)-min(h,thick*.55)*.5; }
+vec2 shape(vec3 p){ vec2 q=p.xz;
+  float d=join(deck(p,-10.,.02,13.,.13),deck(p,-23.,.16,15.,.41),2.); d=join(d,deck(p,-40.,.52,18.,.77),3.);
+  // Above you, far off: long clouds like lenses, one on another
+  for(int i=0;i<7;i++){ vec4 c=i==0?vec4(-108.,13.,-122.,24.):i==1?vec4(-104.,17.,-118.,15.):i==2?vec4(8.,8.,-250.,19.):i==3?vec4(112.,15.,-88.,26.):i==4?vec4(-120.,12.,30.,38.):i==5?vec4(60.,16.,110.,40.):vec4(-30.,13.,150.,46.);
+    vec3 o=p-c.xyz; o.x*=.55; float r=length(o.xz)/c.w; d=min(d,max(abs(o.y+r*r*2.5)-2.1*(1.-r*r),(r-1.)*c.w*.3)); }
+  // The storm: white heads that have risen through all of it
+  float tower=30.; for(int i=0;i<15;i++){ float a=float(i)*2.4, k=sqrt(float(i)/14.); vec3 c=vec3(80.+cos(a)*30.*k,3.-20.*k*k+3.*sin(a*3.),-146.+sin(a)*24.*k); tower=join(tower,length(p-c)-(10.5-3.5*k+1.5*sin(a*5.)),3.); }
+  return vec2(join(d,tower,3.),smoothstep(5.,-3.,tower)); }`;
+
+// Saturn's air: butter-yellow low down, where the haze is thick, and the blue of its winter higher up
+const AIR = `uniform float veil;
+float clear(vec3 ray,float t){ float u=ray.y/22.; return exp(-.0040*(u>1e-4?(1.-exp(-u*t))/u:t*(1.+min(-u*t,1.5)*.25))); }
+vec3 haze(vec3 ray){ float c=max(dot(ray,sun),0.), low=exp(-max(ray.y,0.)*6.); return mix(vec3(.044,.082,.150),vec3(.60,.385,.165),low)*(1.-.55*smoothstep(0.,.42,-ray.y))*(1.-.3*veil)+vec3(.95,.57,.23)*(.30*pow(c,5.)*low+.75*pow(c,42.)); }`;
+
+const LOOK = `uniform vec3 across;
+void further(vec3 p,inout vec4 f){}
+float cloud(vec3 p,float far,float base,vec4 f,int fine){
+  if(base>4.) return base-2.2;
+  vec3 w=vec3(time*.085,0.,time*.012);
+  float d=base-(textureLod(grains,(p*vec3(.45,1.3,1.)-w)/19.,0.).b-.5)*mix(3.6,2.,f.a)-(max(.43,textureLod(grains,(p-w*.5-vec3(0.,time*.04,0.))/24.,0.).r)-.56)*6.*f.a;
+  if(d>1.||fine==0) return d-.15;
+  d-=(textureLod(grains,(p.zxy*vec3(1.,.5,1.2)-w.zxy*1.6)/8.1+.2,0.).g-.60)*mix(.75,1.9,f.a);
+  if(fine>1&&far<90.&&d<.4) d-=(textureLod(grains,(p.yzx*vec3(1.,1.,.6)-w.yzx*2.)/2.3+.6,0.).g-.58)*.42*(1.-far/90.);
+  return d;
+}
+// The shadow of the rings, in bands. The Sun is a disc, so each has a soft edge
+float banded(vec3 p){ float u=dot(p,across)*.0045+time*.0009; return mix(.10,1.,smoothstep(-.07,.08,textureLod(grains,vec3(u,.37,.52),0.).b-.5+.5*(textureLod(grains,vec3(u*2.7,.81,.12),0.).b-.5))); }
+vec3 lit(vec3 p,vec3 ray,float far,vec4 f,float tau,float d,float base,vec4 hand){
+  float c=dot(ray,sun), strata=textureLod(grains,vec3(p.x*.003,p.y*.030,p.z*.005)+.4,0.).b-.5, y=p.y+strata*16.;
+  vec3 tint=mix(vec3(.40,.17,.055),vec3(.80,.47,.185),smoothstep(-44.,-25.,y)); tint=mix(tint,vec3(1.,.85,.56),smoothstep(-21.,-8.,y)); tint=mix(tint,vec3(1.,.95,.84),f.a*.8);
+  float cut=smoothstep(.15,.8,hand.r); tint=mix(tint,vec3(.60,.27,.08),.75*cut);
+  float band=banded(p), sunny=band*max(f.g,smoothstep(.1,.6,hand.r)*.4), s=scatter(tau,c);
+  vec3 light=vec3(1.,.74,.41)*1.6*s/(1.+.24*s)*sunny*(1.-.35*veil)*(1.-.62*cut);
+  float above=openness(p,vec3(0.,1.,0.),far,base,f), side=openness(p,normalize(vec3(-sun.x,.2,-sun.z)),far,base,f);
+  light*=(.45+.55*min(1.,(above+side)*.72))*mix(.74,1.,smoothstep(-1.,.3,c));
+  light+=vec3(.085,.112,.150)*above*(.35+.65*f.b)*smoothstep(-52.,4.,p.y)+vec3(.150,.090,.040)*side*(.3+.7*f.b);
+  if(hand.a>.01) light+=vec3(.40,.20,.07)*hand.a*above*smoothstep(-.3,.5,hand.r);
+  return (light+lamplight(p,far,base,f))*tint;
+}`;
+
+// How dense the rings are at a radius, and their colour: the picture's own gap moved to where the division really is
+const RINGS = `uniform vec3 ringNormal,ringObserver; uniform sampler2D rings;
+vec4 ringAt(float r){ return textureLod(rings,vec2(r<${CASSINI_INNER}?(r-1.24)*.67/(${CASSINI_INNER}-1.24):r<${CASSINI_OUTER}?.67+(r-${CASSINI_INNER})*.07/(${CASSINI_OUTER}-${CASSINI_INNER}):.74+(r-${CASSINI_OUTER})*.26/(2.27-${CASSINI_OUTER}),.5),0.); }`;
+const SKY = AIR.replaceAll('sun)', 'sunDir)') + RINGS + GLOBE + POINTS + `
+uniform vec3 titan,enceladus; uniform sampler2D drawn;
+vec3 worldSky(vec3 ray,float angle){
+  vec2 own; float star=points(ray,130.,.022,70.,own); vec3 col=vec3(.006,.010,.018)+mix(vec3(1.,.82,.62),vec3(.75,.86,1.),own.y)*star*(.25+own.y*own.y);
+  float along=dot(ray,ringNormal); vec3 ring=ringObserver-ray*dot(ringObserver,ringNormal)/min(along,-.00001); float r=length(ring), fine=fwidth(r);
+  // Ice blows from the south pole of Enceladus, and shows because the Sun is behind it
+  float far=acos(clamp(dot(ray,enceladus),-1.,1.))/.0055, plume=max(0.,dot(normalize(ray-enceladus),-ringNormal)); col+=vec3(.55,.62,.72)*.16*pow(plume,9.)*exp(-max(far-1.,0.)*.42)*step(1.,far);
+  vec4 e=globe(ray,enceladus,.0055); col=mix(col,vec3(1.,1.02,1.05)*(smoothstep(-.1,.7,dot(e.xyz,sunDir))*1.6+.16),e.a);
+  // Titan is lit from behind as well, and its air carries the sunlight right round it
+  vec4 g=globe(ray,titan,.0105); float near=acos(clamp(dot(ray,titan),-1.,1.))/.0105, side=dot(normalize(ray-titan),normalize(sunDir-titan));
+  col=mix(col,vec3(.95,.52,.19)*(smoothstep(-.35,.35,dot(g.xyz,sunDir))*1.3+.10),g.a); col+=vec3(1.,.60,.26)*(exp(-pow((near-1.)*9.,2.))*(.22+.9*smoothstep(-.3,1.,side))+.12*exp(-max(near-1.,0.)*2.4)*step(1.,near));
+  if(along<0.&&r>1.24&&r<2.28){
+    vec4 band=(ringAt(r)*2.+ringAt(r-fine*.6)+ringAt(r+fine*.6))*.25; float grain=noise2(vec2(r*420.,3.))*.5+noise2(vec2(r*1300.,7.))*.5; grain=mix(.5,grain,1.-smoothstep(.0006,.003,fine));
+    float thick=band.a*(.60+.80*grain), through=1.-exp(-thick*2.6/max(.3,-along)), shine=through*exp(-thick*2.5)*3.4;
+    float behind=dot(ring,sunDir), day=behind<0.?smoothstep(.992,1.012,length(ring-sunDir*behind)):1., hand=texture2D(drawn,vec2(atan(ray.x,-ray.z)*.15915494+.5,asin(ray.y)*.31830989+.5)).a;
+    vec3 ice=vec3(1.,.85,.60)*(shine*(.30+.9*exp(-angle*2.2)+2.2*exp(-angle*20.))*day+through*band.rgb*.07)*(1.-.0042/(.0042+fine)*(1.-smoothstep(.0012,.0026+fine,abs(r-2.214))));
+    ice*=1.+hand*3.*smoothstep(.35,.8,noise2(vec2(r*260.-time*.4,11.)));   // where you stroke them, one ringlet after another lights up
+    float edge=smoothstep(1.24,1.25,r)*(1.-smoothstep(2.272-max(.003,fine),2.272+max(.003,fine),r)); col=mix(col,col*(1.-through),edge)+ice*edge;
+  }
+  col+=vec3(1.,.82,.55)*(7.*exp(-angle*520.)+1.1*exp(-angle*130.)+.30*exp(-angle*30.));
+  return mix(haze(ray),col,clear(ray,5200.)*smoothstep(-.02,.085,ray.y));
+}`;
+
+// --- Hold still: what ice does with the Sun ---
+// Crystals of ammonia ice are octahedra, not the six-sided columns and plates of water ice. Light bent through two faces that meet at 70.5° comes out 42° from the Sun; through a face and a cut corner, 28°. Those that float flat on a face
+// gather it into four mock suns instead of our two, each 35° above or below the level of the Sun. Red is bent least, so it is on the inside. Single crystals glint before the whole ring is there
+const ICE = `uniform vec3 sun; uniform vec3 much; uniform float time; varying vec3 vRay;
+float hash21(vec2 p){ p=fract(p*vec2(234.34,435.345)); p+=dot(p,p+34.23); return fract(p.x*p.y); }
+${POINTS}
+vec3 bent(float angle,float from,float fade){ vec3 x=vec3(angle)-from-vec3(-.0045,.0005,.0065); return vec3(1.,.96,.90)*smoothstep(-.011,.009,x)*exp(-max(x,0.)*fade); }
+void main(){ vec3 ray=normalize(vRay); float angle=atan(length(cross(ray,sun)),dot(ray,sun)); vec3 side=normalize(cross(sun,vec3(0.,1.,0.))); float x=dot(ray,side), y=dot(ray,cross(side,sun)), off=atan(abs(y),abs(x))-.6155;
+  vec3 inner=bent(angle,.489,25.), outer=bent(angle,.733,27.), mock=bent(angle,.733,11.)*exp(-off*off*190.);
+  vec3 col=inner*.26*much.x+outer*.20*much.y+mock*(.95+1.9*exp(-off*off*900.)*exp(-max(angle-.737,0.)*60.))*much.z;
+  vec2 own, two; float g=points(ray,70.,.10,60.,own), h=points(ray,150.,.10,70.,two), on=dot(inner+outer,vec3(.33))*.8+.20*exp(-angle*3.);
+  float a=sin(time*(1.6+3.*own.y)+own.x*900.), b=sin(time*(2.+3.*two.y)+two.x*900.);
+  col+=mix(vec3(1.,.78,.5),vec3(.8,.9,1.),own.y)*on*(g*pow(max(a,0.),14.)*5.+h*pow(max(b,0.),10.)*2.2)*much.x;
+  gl_FragColor=vec4(col*smoothstep(-.62,-.15,ray.y),1.); }`;
+function makeHalo({ group, site, finger, weather }, veil) {
+    const much = { value: new THREE.Vector3() }, mesh = new THREE.Mesh(new THREE.SphereGeometry(9000, 24, 16), new THREE.ShaderMaterial({ uniforms: { sun: { value: site.sun }, much, time: weather.time }, side: THREE.BackSide, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+        vertexShader: 'varying vec3 vRay; void main(){ vRay=position; gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); }', fragmentShader: ICE }));
+    mesh.frustumCulled = false; mesh.renderOrder = 3; group.add(mesh);
+    return dt => {
+        const t = finger.still, m = much.value, to = (v, after, up, down) => damp(v, t > after ? 1 : 0, t > after ? up : down, dt);
+        m.set(to(m.x, .2, 1.7, .7), to(m.y, .7, 1.5, .8), to(m.z, .9, 1.5, .9)); veil.value = m.x; mesh.visible = m.x > .004;
+    };
 }
 
-vec4 clouds(vec3 ray, float depth, float scale, float layer) {
-    float drop=max(-ray.y-.054,0.);
-    float y=max(drop,.013);
-    float travel=(depth+cameraPosition.y)/y;
-    vec2 p=(cameraPosition.xz+ray.xz*travel)*scale;
-    p+=vec2(time*(.009+layer*.0025), layer*36.3);
-    vec2 bend=vec2(noise2(p*.32),noise2(p*.32+9.))*1.65;
-    vec2 wind=p*vec2(.93,1.5)+bend;
-    float coarse=hills(wind);
-    float detail=noise2(wind*5.5);
-    float crown=coarse*.88+detail*.12;
-    float density=smoothstep(.35,.64,crown);
-    float lit=clamp(.39+(coarse-hills(wind+normalize(sunDir.xz)*.24))*5.7,0.,1.);
-    lit=mix(lit,smoothstep(.42,.72,crown),.35);
-    vec3 col=mix(vec3(.21,.116,.073),vec3(1.22,.95,.61),lit);
-    col+=vec3(.12,.087,.055)*layer;
-    col=mix(col,vec3(.99,.75,.46),smoothstep(.56,.72,crown)*.41);
-    vec2 point=cameraPosition.xz+ray.xz*travel;
-    col+=lightning(point)*density*(.45+layer*.24);
-    if(layer<1. && travel>590.){
-        vec2 drift=vec2(time*.35,0.);
-        vec2 bank=(point-vec2(${BANK.x.toFixed(1)},${BANK.y.toFixed(1)})-drift)/vec2(285.,207.);
-        vec2 other=(point-vec2(530.,-1570.)+drift*.71)/vec2(195.,278.);
-        float shape=min(dot(bank,bank),dot(other,other));
-        if(shape<2.5){
-            float scallop=noise2(point*.025);
-            float towers=1.-smoothstep(.25,1.7,shape+(scallop-.5)*.78);
-            vec3 rimColor=mix(vec3(.39,.226,.133),vec3(.94,.74,.51),clamp(lit*.64+scallop*.52,0.,1.));
-            col=mix(col,rimColor,towers*.72);
-            density=max(density,towers*.65);
-        }
-    }
-    float haze=1.-exp(-travel*.000082);
-    return vec4(mix(col,vec3(.73,.52,.315),haze),density*smoothstep(0.,.036,drop));
+// --- Stroke the rings ---
+// Ice falls from where you touch them, as it really does: grains that turn as they fall, and flash when a face meets the Sun
+const GRAINS = 700, FALL = `attribute float born, seed; uniform float clock, tall; varying vec3 vCol;
+void main(){ float age=clock-born, life=3.4+1.8*seed, k=age/life; vec3 ray=normalize(position+vec3(.012*sin(seed*80.+age*.9),-.020*age-.017*age*age,0.)*(.6+.8*fract(seed*17.)));
+  float flash=pow(abs(sin(age*(2.2+5.*fract(seed*7.))+seed*40.)),9.), on=step(0.,age)*smoothstep(0.,.10,k)*(1.-smoothstep(.55,1.,k))*smoothstep(-.03,.06,ray.y);
+  vCol=mix(vec3(1.,.80,.52),vec3(.82,.92,1.),fract(seed*29.))*(.34+5.*flash)*on; gl_Position=on<=0.?vec4(9.,9.,9.,1.):projectionMatrix*viewMatrix*vec4(cameraPosition+ray*8000.,1.); gl_PointSize=(1.5+1.5*fract(seed*3.)+1.3*flash)*tall/982.; }`;
+function makeRain({ group, finger, renderHeight }) {
+    const rand = randomFrom(31), place = new Float32Array(GRAINS * 3), born = new Float32Array(GRAINS).fill(-99), geometry = new THREE.BufferGeometry(), clock = { value: 0 }; let next = 0, owed = 0;
+    for (const [name, data, n] of [['position', place, 3], ['born', born, 1], ['seed', Float32Array.from(born, rand), 1]]) geometry.setAttribute(name, new THREE.BufferAttribute(data, n));
+    const points = new THREE.Points(geometry, new THREE.ShaderMaterial({ uniforms: { clock, tall: renderHeight }, vertexShader: FALL, fragmentShader: 'varying vec3 vCol; void main(){ vec2 p=gl_PointCoord*2.-1.; gl_FragColor=vec4(vCol*max(0.,1.-dot(p,p)),1.); }', transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending }));
+    points.frustumCulled = false; points.renderOrder = 0; group.add(points); const was = new THREE.Vector3(), at = new THREE.Vector3();
+    const inRings = ray => { const along = ray.dot(RING_NORMAL); if (along > -.02 || ray.y < .03) return false; const r = at.copy(RING_OBSERVER).addScaledVector(ray, -RING_OBSERVER.dot(RING_NORMAL) / along).length(); return r > 1.26 && r < 2.27; };
+    return dt => {
+        clock.value += dt; if (!finger.touching || !inRings(finger.ray)) { owed = 0; was.copy(finger.ray); return; }
+        owed = Math.min(owed + dt * (30 + 520 * Math.min(1, was.distanceTo(finger.ray) / Math.max(dt, .001))), 24);
+        for (; owed > 1; owed--) { at.lerpVectors(was, finger.ray, rand()); for (let k = 0; k < 3; k++) place[next * 3 + k] = at.getComponent(k) + (rand() - .5) * .07; born[next] = clock.value - rand() * dt; next = (next + 1) % GRAINS; }
+        geometry.attributes.position.needsUpdate = geometry.attributes.born.needsUpdate = true; was.copy(finger.ray);
+    };
 }
-
-// Six samples through the nearest cloud layer give its tops and troughs depth.
-vec4 upperClouds(vec3 ray) {
-    float down=max(-ray.y-.046,.013);
-    float start=(cameraPosition.y+15.)/down;
-    float stride=15./down;
-    vec3 sum=vec3(0.);
-    float opacity=0.;
-    for (int i=0; i<6; i++) {
-        float level=float(i), distanceToCloud=start+level*stride;
-        vec2 point=cameraPosition.xz+ray.xz*distanceToCloud;
-        vec2 p=point*vec2(.0084,.0109)+vec2(time*.014,9.3)+level*vec2(.08,.16);
-        float shape=hills(p);
-        float density=smoothstep(.47,.65,shape+level*.019);
-        float spread=clamp((shape-hills(p+normalize(sunDir.xz)*.20))*4.6+.39,0.,1.);
-        vec3 cloud=mix(vec3(.29,.159,.082),vec3(1.17,.89,.58),spread);
-        cloud=mix(cloud,vec3(.26,.135,.059),.43*level/5.);
-        cloud+=lightning(point)*level*.11;
-        cloud=mix(cloud,vec3(.73,.52,.315),1.-exp(-distanceToCloud*.00014));
-        float visible=(1.-opacity)*density*.48;
-        sum+=visible*cloud;
-        opacity+=visible;
-        if (opacity>.96) break;
-    }
-    return vec4(sum,opacity);
-}
-
-vec3 worldSky(vec3 ray, float angle) {
-    float h=max(ray.y,0.);
-    vec3 horizon=vec3(.72,.53,.345);
-    vec3 night=vec3(.006,.011,.027);
-    vec3 col=mix(horizon,night,1.-exp(-h*12.));
-    col+=vec3(.20,.12,.065)*exp(-angle*4.)*exp(-h*6.);
-
-    // The observer sits above 46° latitude. Intersect the equatorial plane in Saturn radii.
-    vec3 n=ringNormal;
-    float along=dot(ray,n);
-    vec3 o=ringObserver;
-    float t=-dot(o,n)/min(along,-.00001);
-    vec3 ring=o+ray*t;
-    float r=length(ring);
-    if (along<0. && r>1.37 && r<2.50 && ray.y>-.08) {
-        // Line up the dark gap in the existing texture with the radius of the division.
-        float u=r<${CASSINI_INNER} ? (r-1.37)*.67/(${CASSINI_INNER}-1.37)
-            : r<${CASSINI_OUTER} ? .67+(r-${CASSINI_INNER})*.07/(${CASSINI_OUTER}-${CASSINI_INNER})
-            : .74+(r-${CASSINI_OUTER})*.26/(2.50-${CASSINI_OUTER});
-        vec4 band=texture2D(rings,vec2(u,.5));
-        float behind=dot(ring,sunDir);
-        float shadow=behind<0.?smoothstep(.992,1.008,length(ring-sunDir*behind)):1.;
-        float fine=.96+.04*sin(r*1120.)*sin(r*382.)*(1.-smoothstep(.001,.004,fwidth(r)));
-        float air=1.-exp(-h*8.);
-        float density=1.-pow(max(1.-band.a,0.),1./max(.35,abs(along)));
-        vec3 ice=band.rgb*vec3(1.45,1.38,1.27)*shadow*fine;
-        col=mix(col,ice,density*mix(.44,.98,air)*smoothstep(-.078,-.008,ray.y));
-    }
-
-    if (ray.y<-.054) {
-        vec4 bottom=clouds(ray,430.,.00136,1.7);
-        vec4 middle=clouds(ray,155.,.00245,.8);
-        vec3 deck=mix(vec3(.43,.277,.173),bottom.rgb,bottom.a);
-        deck=mix(deck,middle.rgb,middle.a*.93);
-        if (ray.y<-.084) {
-            vec4 top=upperClouds(ray);
-            deck=mix(deck,deck*(1.-top.a)+top.rgb,smoothstep(.084,.157,-ray.y));
-        }
-        // The upper cloud shoulders soften the light from the deeper discharge.
-        float t=(cameraPosition.y+65.)/max(-ray.y,.062);
-        vec2 point=cameraPosition.xz+ray.xz*t;
-        float cloud=hills(point*.006+time*.012);
-        deck+=lightning(point)*(.24+.54*cloud)*smoothstep(.054,.135,-ray.y);
-        col=mix(col,deck,smoothstep(.055,.105,-ray.y));
-    }
-    return col;
-}
-`;
 
 export default {
     kind: 2, clouds: true, caption: 'Above Saturn', detail: 'Sunlight takes about 80 minutes to reach the cloud tops.', tint: 0xcfaa7b,
     readings: ['About −140 °C at the cloud tops', 'About 107% of your Earth weight', 'Winds up to 1,800 km/h', '10 h 33 min'],
-    sunNote: 'Sunlight takes 80 minutes to get here', sun: direction(-2.76, -0.068), sunSize: rad(0.028), pitch: 0.016, minPitch: -0.5, height: 0, descent: 1650, fov: 53,   // no staring straight down into clouds streaming past
-    build(world) {
-        const sky = buildSky(world, SKY, { rings: planets[5].uniforms.ringMap, ringNormal: { value: RING_NORMAL }, ringObserver: { value: RING_OBSERVER } });
-        const along = (radius, angle) => ringDirection(radius, angle, RING_NORMAL), titan = addMoon(world, -0.35, 0.29, 0.13, 4), enceladus = addMoon(world, 0.49, 0.26, 0.06, 12);
+    sunNote: 'Sunlight takes 80 minutes to get here', sun: SUN, sunSize: rad(.028), pitch: .055, minPitch: -.62, height: 0, descent: 1650, fov: 53,
+    *build(world) {
+        const map = { value: null }, veil = { value: 0 }, sky = buildSky(world, SKY, { rings: planets[5].uniforms.ringMap, ringNormal: { value: RING_NORMAL }, ringObserver: { value: RING_OBSERVER }, titan: { value: TITAN }, enceladus: { value: ENCELADUS }, drawn: map, veil });
+        const along = (radius, angle) => ringDirection(radius, angle, RING_NORMAL);
         world.landmarks.push(
-            { name: 'A ring', direction: along(2.16, -.10) },
-            { name: 'B ring', direction: along(1.76, -.19) },
-            { name: 'Cassini Division', note: 'A 4,800 km gap', direction: along((CASSINI_INNER + CASSINI_OUTER) / 2, .02) },
-            { name: 'Titan', note: 'Bigger than Mercury', position: titan.position },
-            { name: 'Enceladus', note: 'Sprays ice into space', position: enceladus.position },
-            { name: 'Storm clouds', note: 'High clouds rise above Saturn’s deeper belts', position: new THREE.Vector3(BANK.x, -155 - BANK.length() * .054, BANK.y) },
+            { name: 'A ring', direction: along(2.16, .62) },
+            { name: 'B ring', direction: along(1.72, .33) },
+            { name: 'Cassini Division', note: 'A 4,800 km gap', direction: along((CASSINI_INNER + CASSINI_OUTER) / 2, .48) },
+            { name: 'Titan', note: 'Bigger than Mercury', direction: TITAN },
+            { name: 'Enceladus', note: 'Sprays ice into space', direction: ENCELADUS },
+            { name: 'Storm clouds', note: 'High clouds rise above Saturn’s deeper belts', direction: direction(.42, .035) },
         );
-        buildWeather(world);
-        return { sky };
+        passingGrains(world.group, world.weather, world.renderHeight, false); yield;
+        const clouds = yield* makeClouds(world, { shape: SHAPE, air: AIR, look: LOOK, up: UP, uniforms: { across: { value: SHADOW }, veil }, brush: .046, heal: 24, dense: 2.6, deep: [1.1, .038], stride: 1.6, lights: 3, sharp: .53, steps: 80 }), halo = makeHalo(world, veil), rain = makeRain(world);
+        const { flash } = world.weather, { lamps: [, storm], hues: [, glow] } = clouds;   // lightning inside the storm, which you hear as well
+        return { sky, warm: clouds.warm, update(dt, time, camera) { storm.set(84, -2, -136, flash.value > .01 ? 20 : 0); glow.set(.72, .82, 1).multiplyScalar(flash.value * 2); halo(dt); rain(dt); clouds.update(dt, time, camera); map.value = clouds.drawn.value; } };
     },
 };

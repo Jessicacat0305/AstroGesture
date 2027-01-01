@@ -79,23 +79,26 @@ function* makeForms(shape, uniforms, sun, up) {
 // --- What your finger drew ---
 // A map of the directions round you. r: how far the cloud is open there (below 0 it is heaped up), g and b: how the air moves, to the east and up, in radians a second, a: warmth your hand left
 const WAY = 'vec2 mapped(vec3 v){ return vec2(atan(v.x,-v.z)*.15915494+.5,asin(clamp(v.y,-1.,1.))*.31830989+.5); }';
-const DRAW = `uniform sampler2D from; ${SHARP} uniform vec3 tip, tail, push; uniform vec4 brush; uniform float dt, time, heal, keep; uniform sampler3D grains; ${WAY}
+const DRAW = `uniform sampler2D from; ${SHARP} uniform vec3 tip, tail, push, wind; uniform vec4 brush; uniform float dt, time, heal, keep, calm, comb; uniform sampler3D grains; ${WAY}
 void main(){ float yaw=(at.x-.5)*6.2831853, up=(at.y-.5)*3.14159265, c=max(cos(up),.2); vec3 v=vec3(sin(yaw)*cos(up),sin(up),-cos(yaw)*cos(up)), e=vec3(cos(yaw),0.,sin(yaw)), n=cross(e,v);
-  // Air runs round the hills of a slowly changing landscape, so that it curls and never piles up. Only where there is an edge to curl
-  vec4 here=texture(from,at)*keep; float h=.010; vec3 w=v*1.1+vec3(0.,time*.006,0.);
+  // Air runs round the hills of a slowly changing landscape, so that it curls and never piles up. Only in and round what you drew: if it stood still just outside, the edge would stay stuck where it is
+  vec4 here=texture(from,at)*keep; float live=abs(here.r); for(int i=0;i<12;i++){ float a=float(i)*.5236; live+=abs(texture(from,at+vec2(cos(a),sin(a)*2.)*(i%2==0?.006:.014)).r)*keep*.25; } float h=.010; vec3 w=v*1.1+vec3(0.,time*.006,0.);
   #define ROLL(q) (texture(grains,q).b+.5*texture(grains,(q)*2.3+.3).a)
   vec2 slope=vec2(ROLL(w+e*h)-ROLL(w-e*h),ROLL(w+n*h)-ROLL(w-n*h))/(2.*h);
-  vec2 air=here.gb+vec2(-slope.y,slope.x)*.013*smoothstep(.02,.3,abs(here.r))*(1.-.7*smoothstep(.75,1.,here.r));
-  vec2 back=at-air*dt*vec2(1./c,1.)*vec2(.15915494,.31830989), px=1./vec2(textureSize(from,0)), q0=(floor(back/px-.5)+.5)*px; vec4 c0=texture(from,q0), c1=texture(from,q0+vec2(px.x,0.)), c2=texture(from,q0+vec2(0.,px.y)), c3=texture(from,q0+px);
-  vec4 s=clamp(mix(sharp(from,back),texture(from,back),.12),min(min(c0,c1),min(c2,c3)),max(max(c0,c1),max(c2,c3)));   // never more than what was there, or the sharp edges would ring
-  s*=keep; s.r*=exp(-dt/heal); s.r-=sign(s.r)*min(abs(s.r),dt*.008); s.gb*=exp(-dt*1.1); s.a*=exp(-dt/3.2);
-  if(brush.x>0.){ vec3 a=tip-tail; float k=clamp(dot(v-tail,a)/max(dot(a,a),1e-8),0.,1.), r=length(v-tail-a*k)/brush.y, fast=length(push);
+  vec2 air=here.gb+vec2(-slope.y,slope.x)*.010*smoothstep(.0,.35,live)*(1.-.7*smoothstep(.75,1.,here.r));
+  vec3 blown=(wind-v*dot(wind,v))*abs(v.y); air+=vec2(dot(blown,e),dot(blown,n));   // and the wind takes it along, faster where the layer of cloud is nearer to you
+  vec2 back=at-air*dt*vec2(1./c,1.)*vec2(.15915494,.31830989), px=1./vec2(textureSize(from,0)); vec4 mild=texture(from,back), low=mild, high=mild;
+  for(int i=0;i<9;i++){ vec4 q=texture(from,back+px*1.5*vec2(i%3-1,i/3-1)); low=min(low,q); high=max(high,q); }
+  vec4 s=clamp(mix(sharp(from,back),mild,.55),low,high);   // never more than what was there, or the sharp edges would ring
+  s*=keep; s.r*=exp(-dt/heal); s.r-=sign(s.r)*min(abs(s.r),dt*.005); s.gb*=exp(-dt*calm); s.a*=exp(-dt/3.2);
+  if(brush.x>0.){ vec3 a=tip-tail; float k=clamp(dot(v-tail,a)/max(dot(a,a),1e-8),0.,1.), r=length(v-tail-a*k)/brush.y*(comb>0.?1.:.75+.5*texture(grains,v*2.9).b+.35*texture(grains,v*5.3+.4).a-.17), fast=length(push); vec3 past=push-blown; vec2 g=normalize(vec2(dot(past,e),dot(past,n))+1e-5), b=vec2(dot(v-tail-a*k,e),dot(v-tail-a*k,n));
     float hole=exp(-r*r*r*r*.9)*brush.x, rim=exp(-(r-1.5)*(r-1.5)*8.)*.5*brush.x*(1.-smoothstep(-.1,.25,s.r));
-    s.r=max(s.r-rim*min(1.,dt*16.),mix(s.r,max(s.r,hole),1.-exp(-dt*26.)));
+    if(comb>0.){ float threads=.5+.5*cos(dot(b,vec2(-g.y,g.x))/brush.y*comb); hole*=threads*threads*threads; rim=0.; }   // each finger leaves a thread of its own
+    s.r=max(s.r-rim*min(1.,dt*16.),mix(s.r,max(s.r,hole),1.-exp(-dt*70.)));
     vec3 o=v-tip; vec2 q=vec2(dot(o,e),dot(o,n)), m=vec2(dot(push,e),dot(push,n)); float l=length(q)/brush.y;
     // The air goes along with your finger and streams back past it on both sides
     vec2 f=fast>1e-4?m/fast:vec2(0.); float x=dot(q,f)/brush.y, y=dot(q,vec2(-f.y,f.x))/brush.y, near=exp(-l*l*.55);
-    s.gb=mix(s.gb,min(fast,1.6)*.42*(f*(1.-.9*y*y)+vec2(-f.y,f.x)*.9*x*y)+q/max(l*brush.y,1e-3)*.05*l,near*(1.-exp(-dt*10.))*brush.x);
+    s.gb=mix(s.gb,(comb>0.?vec2(0.):min(fast,1.6)*.42*(f*(1.-.9*y*y)+vec2(-f.y,f.x)*.9*x*y)+q/brush.y*.05*min(1.,fast*5.)*exp(-l*l*.3))+vec2(-q.y,q.x)/brush.y*brush.z,near*(1.-exp(-dt*10.))*brush.x);
     s.a=max(s.a,exp(-l*l*.7)*brush.x); }
   o=any(equal(floatBitsToUint(s)&0x7f800000u,uvec4(0x7f800000u)))?vec4(0.):clamp(s,-4.,4.); }`;
 
@@ -103,7 +106,7 @@ void main(){ float yaw=(at.x-.5)*6.2831853, up=(at.y-.5)*3.14159265, c=max(cos(u
 // A world's own glsl gives: `float cloud(vec3 p, float far, float base, vec4 f, int fine)` (the distance to the cloud, f being the big forms there and base how far they are, with your hole in them; fine: how many sizes of billow are wanted, 0 to 2),
 // `void further(vec3 p, inout vec4 f)` (forms too far off or too fine for that picture),
 // `vec3 lit(vec3 p, vec3 ray, float far, vec4 f, float tau, float d, float base, vec4 hand)` (its light; hand: what your finger drew there) and `vec3 haze(vec3 ray)`, `float clear(vec3 ray, float t)` (the air, and how much gets through it)
-const MARCH = `uniform sampler3D forms, grains; uniform sampler2D drawn; uniform mat3 turn; uniform vec3 eye, sun; uniform vec4 screen; uniform float time, touched, frame, reach, deep; uniform vec4 lamp[LAMPS]; uniform vec3 lampHue[LAMPS];
+const MARCH = `uniform sampler3D forms, grains; uniform sampler2D drawn; uniform mat3 turn; uniform vec3 eye, sun; uniform vec4 screen; uniform float time, touched, frame, reach; uniform vec2 deep; uniform vec4 lamp[LAMPS]; uniform vec3 lampHue[LAMPS];
 ${PLACE}${WAY}
 void further(vec3 p,inout vec4 f);
 vec4 opening(vec3 v){ return touched>0.?textureLod(drawn,mapped(v),0.):vec4(0.); }
@@ -116,31 +119,31 @@ float lobe(float c,float g){ float q=1.+g*g-2.*g*c; return (1.-g*g)/(q*sqrt(q));
 float scatter(float tau,float c){ float s=0., a=1., b=1., e=1.; for(int i=0;i<3;i++){ s+=a*exp(-tau*b)*(.62*lobe(c,.78*e)+.38*lobe(c,-.22*e)); a*=.56; b*=.30; e*=.5; } return s; }
 // How open the cloud is that way, for the light that comes from everywhere
 float openness(vec3 p,vec3 way,float far,float base,vec4 f){ return exp(-max(0.,-cloud(p+way*(.7+far*.008),far,base+way.y*.5,f,1))*1.15); }
-vec4 form(vec3 p){ vec4 f=texture(forms,placed(p)); further(p,f); return f; }`;
+vec4 form(vec3 p){ vec4 f=FORMS==1?texture(forms,placed(p)):vec4(16.,1.,.8,0.); further(p,f); return f; }`;
 const WALK = `
 // Your hole: the first so many kilometres of cloud along your sight are gone, or it bulges towards you. What sticks out of the big forms belongs to them, so it is measured from HULL outside them
 const float HULL=4.5;
-float holed(float d, float open, float gone, float t){ return max(d+min(open,0.)*(3.+t*.07),open>0.?HULL*smoothstep(0.,.22,open)+open*(deep+t*.085)-gone:-99.); }
+float holed(float d, float open, float gone, float t){ return PARTS==0?d:max(d+min(open,0.)*(3.+t*.07),open>0.?HULL*smoothstep(0.,.6,open)+open*(deep.x+t*deep.y)-gone:-99.); }
 void main(){
   vec2 px=(floor(gl_FragCoord.xy)*2.+screen.zw+.5)/screen.xy; vec3 ray=normalize(turn*vec3(px*2.-1.,-1.));
   float j=fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*mod(frame,64.),vec2(.06711056,.00583715))));
   vec2 ends=(up.yx-eye.y)/(abs(ray.y)<1e-4?1e-4:ray.y); float t=max(0.,min(ends.x,ends.y)), last=min(reach,max(ends.x,ends.y));
-  vec4 hand=opening(ray); float open=hand.r, gone=0., T=1., mass=0., depth=0.; vec3 sum=vec3(0.), c=vec3(0.);
-  t+=j*(.1+t*.008);
+  vec4 hand=opening(ray); float open=hand.r, gone=0., near=HULL, T=1., mass=0., depth=0.; vec3 sum=vec3(0.), c=vec3(0.);
+  float slide=FLAT==1?1./clamp(abs(ray.y)*1.3,.3,1.):1.; t+=j*(.1+t*.008);
   for(int i=0;i<STEPS;i++){
     if(t>last||T<.012) break;
-    vec3 p=eye+ray*t; vec4 f=form(p); float base=holed(f.r,open,gone,t), d=cloud(p,t,base,f,2), edge=.045+t*.0022, ds=max(d*.82,(.07+t*.0048)*(.7+.6*j));
+    vec3 p=eye+ray*t; vec4 f=form(p); float base=holed(f.r,open,gone,t), d=cloud(p,t,base,f,2), edge=.045+t*.0022, ds=max(d*.82*slide,(.07+t*.0048)*STRIDE*(.7+.6*j));
     if(d<0.){
       float rho=min(1.,-d/edge)*DENSE;
       if(T>.28){ float tau=0., l=.18+t*.004, k=0.;
-      for(int s=0;s<LIGHTS;s++){ k+=l; vec3 q=p+sun*k; vec4 g=form(q); float o=open,w=gone; if(touched>0.){ vec3 v=q-eye; float a=length(v); o=opening(v/a).r; w=gone+a-t; }
+      for(int s=0;s<LIGHTS;s++){ k+=l; vec3 q=p+sun*k; vec4 g=form(q); float o=open,w=gone; if(PARTS==1&&touched>0.){ vec3 v=q-eye; float a=length(v); o=opening(v/a).r; w=gone+a-t; }
         tau+=min(1.,max(0.,-cloud(q,t,holed(g.r,o,w,t),g,s<2?1:0)/(edge+l*.45)))*l*DENSE; l*=2.3; }
         c=lit(p,ray,t,f,tau,d,base,hand); }   // what lies deeper hardly shows, and looks the same
       ds*=1.+1.6*(1.-T);
       float thin=exp(-rho*ds), part=T*(1.-thin); sum+=part*c; mass+=part; depth+=part*t; T*=thin;
     }
-    if(open!=0.&&f.r>HULL) ds=min(ds,f.r-HULL+.4);   // not past the place where the hole begins
-    if(f.r<HULL) gone+=ds;
+    if(PARTS==1&&open!=0.&&f.r>HULL) ds=min(ds,f.r-HULL+.4);   // not past the place where the hole begins
+    gone+=f.r<=0.?ds:max(0.,near-f.r); near=min(f.r,HULL);   // on the way in only what you came nearer counts, however flat you look along it
     t+=ds;
   }
   if(mass>0.){ float a=clear(ray,depth/mass); sum=sum*a+haze(ray)*mass*(1.-a); }
@@ -161,24 +164,24 @@ void main(){
 const LAY = `uniform sampler2D picture; uniform vec2 whole; ${SHARP}
 void main(){ vec4 v=sharp(picture,gl_FragCoord.xy/whole); o=vec4(max(v.rgb,0.),clamp(v.a,0.,1.)); }`;
 
-// For the skies: fine points of light all round you, none of them stretched. how: how many; light: what each of them gives, from its own two random numbers
+// For the skies: fine points of light all round you, none of them stretched. how: how finely the sky is divided, much: how many of the divisions have one, size: higher is smaller, own: two random numbers of its own
 export const POINTS = `float points(vec3 ray,float how,float much,float size,out vec2 own){ vec3 q=ray*how, c=floor(q); own=vec2(hash21(c.xy+c.z*17.3),hash21(c.yz+c.x*31.7+5.)); if(own.x>much) return 0.; vec3 m=normalize(c+.5+.5*(vec3(own.x/much,own.y,fract(own.y*57.))-.5))*how, k=abs(m-c-.5), o=m-q; if(max(k.x,max(k.y,k.z))>.36) return 0.; return exp(-dot(o,o)*size); }`;
 // A globe in the direction m, lit by the Sun as it really would be there. xyz: which way its ground faces, a: how much of it this point covers
 export const GLOBE = `vec4 globe(vec3 ray,vec3 m,float size){ float b=dot(ray,m); vec3 o=(ray-m*b)/sin(size); float r=length(o), aa=fwidth(r)+1e-5; if(b<0.||r>1.+aa) return vec4(0.); return vec4(normalize(o-m*sqrt(max(0.,1.-r*r))),1.-smoothstep(1.-aa,1.+aa*.3,r)); }`;
 
 const OFFSETS = [[0, 0], [1, 1], [1, 0], [0, 1]], LAMPS = 5;   // the order in which each 2x2 points are done
-/* Builds the clouds of one world. shape: glsl `vec2 shape(vec3 p)`, the distance to the big forms and how billowy they are. look: the glsl described at MARCH. up: the lowest and highest place with cloud.
-   Gives back: lamps and hues (lights inside the cloud: where and how far they reach, 0 for none, and their colours), drawn (the finger's map), update(dt, time, camera) and warm */
-export function* makeClouds(world, { shape, look, up, uniforms = {}, air = '', reach = 330, deep = 1.2, heal = 13, brush = .058, sharp = .6, steps = 92, lights = 4, dense = 3.8 }) {
-    const { site, group } = world, noise = yield* makeGrains(), forms = yield* makeForms(shape, { ...uniforms, grains: { value: noise.texture } }, site.sun, new THREE.Vector2(...up));
+/* Builds the clouds of one world. shape: glsl `vec2 shape(vec3 p)`, the distance to the big forms and how billowy they are. look: the glsl described at MARCH. Without a shape, `further` gives all of them, and they can move. up: the lowest and highest place with cloud. deep: how much cloud your finger takes away, close to you and more for each kilometre further off. stride: longer steps for softer clouds. flat: they lie in level sheets, so a flat look may take longer steps. parts: whether your finger opens the clouds at all. wind: what carries off what it drew (kilometres a second, for each one of height between you and that layer), calm: how soon the air there rests, curl: how hard eddies spin off it, left and right in turn, comb: above 0 it is drawn in threads, and only while it moves.
+   Gives back: lamps and hues (lights inside the cloud: where and how far they reach, 0 for none, and their colours), drawn (the finger's map), noise (round heads in r and g, soft hills in b and a), update(dt, time, camera) and warm */
+export function* makeClouds(world, { shape, look, up, uniforms = {}, air = '', reach = 330, deep = [1.2, .085], heal = 13, brush = .058, sharp = .6, steps = 92, lights = 4, dense = 3.8, stride = 1, parts = true, wind = new THREE.Vector3(), calm = 1.1, curl = 0, comb = 0, flat: even = false }) {
+    const { site, group } = world, noise = yield* makeGrains(), forms = shape ? yield* makeForms(shape, { ...uniforms, grains: { value: noise.texture } }, site.sun, new THREE.Vector2(...up)) : noise;
     const phone = matchMedia('(pointer: coarse)').matches, scale = phone ? .46 : sharp;
     const map = () => new THREE.WebGLRenderTarget(...DRAWN, { ...half, wrapS: THREE.RepeatWrapping }), maps = [map(), map()], now = new THREE.WebGLRenderTarget(4, 4, half), past = [0, 1].map(() => new THREE.WebGLRenderTarget(8, 8, half));
     const turn = { value: new THREE.Matrix3() }, was = { value: new THREE.Matrix3() }, screen = { value: new THREE.Vector4(8, 8, 0, 0) }, drawn = { value: maps[0].texture }, time = { value: 0 };
     const lamps = Array.from({ length: LAMPS }, () => new THREE.Vector4()), hues = Array.from({ length: LAMPS }, () => new THREE.Vector3(1, 1, 1));
     const shared = { ...uniforms, forms: { value: forms.texture }, grains: { value: noise.texture }, drawn, time, sun: { value: site.sun }, eye: { value: new THREE.Vector3() }, touched: { value: 0 }, lamp: { value: lamps }, lampHue: { value: hues } };
-    const march = pass(brief(MARCH + air + look + WALK), { ...shared, turn, screen, up: { value: new THREE.Vector2(...up) }, frame: { value: 0 }, reach: { value: reach }, deep: { value: deep } }, { defines: { STEPS: phone ? Math.round(steps * .7) : steps, LIGHTS: lights, LAMPS, DENSE: dense.toFixed(2) } });
+    const march = pass(brief(MARCH + air + look + WALK), { ...shared, turn, screen, up: { value: new THREE.Vector2(...up) }, frame: { value: 0 }, reach: { value: reach }, deep: { value: new THREE.Vector2(...deep) } }, { defines: { STEPS: phone ? Math.round(steps * .7) : steps, LIGHTS: lights, LAMPS, DENSE: dense.toFixed(2), STRIDE: stride.toFixed(2), FORMS: shape ? 1 : 0, PARTS: parts ? 1 : 0, FLAT: even ? 1 : 0 } });
     const gather = pass(GATHER, { now: { value: now.texture }, before: { value: null }, turn, was, screen, moved: { value: new THREE.Vector3() }, fresh: { value: 1 } });
-    const pen = pass(DRAW, { from: { value: null }, grains: shared.grains, tip: { value: new THREE.Vector3(0, 0, -1) }, tail: { value: new THREE.Vector3(0, 0, -1) }, push: { value: new THREE.Vector3() }, brush: { value: new THREE.Vector4(0, brush) }, dt: { value: 0 }, time, heal: { value: heal }, keep: { value: 0 } });
+    const pen = pass(DRAW, { from: { value: null }, grains: shared.grains, tip: { value: new THREE.Vector3(0, 0, -1) }, tail: { value: new THREE.Vector3(0, 0, -1) }, push: { value: new THREE.Vector3() }, brush: { value: new THREE.Vector4(0, brush) }, dt: { value: 0 }, time, heal: { value: heal }, keep: { value: 0 }, wind: { value: wind }, calm: { value: calm }, comb: { value: comb } });
     const whole = { value: new THREE.Vector2() }, lay = pass(LAY, { picture: { value: past[0].texture }, whole }, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor });
     const sheet = lay.scene.children[0]; sheet.renderOrder = 1; group.add(sheet);
     yield Promise.all([march, gather, pen].map(p => renderer.compileAsync(p.scene, still)));
@@ -189,13 +192,13 @@ export function* makeClouds(world, { shape, look, up, uniforms = {}, air = '', r
         now.setSize(w, h); for (const p of past) p.setSize(w * 2, h * 2); screen.value.set(w * 2, h * 2, 0, 0);
         return true;
     };
-    let frame = 0, pressed = 0, left = 0, last = -1;
+    let frame = 0, pressed = 0, left = 0, last = -1, path = 0;
     const face = new THREE.Matrix3(), lens = new THREE.Matrix3(), tail = new THREE.Vector3(), eyeWas = new THREE.Vector3(1e9);
     function stroke(dt) {
         const { finger } = world, u = pen.u; pressed = damp(pressed, finger.touching ? 1 : 0, finger.touching ? 16 : 9, dt);
         if (finger.touching && u.brush.value.x === 0) tail.copy(finger.ray);
-        u.tail.value.copy(tail); u.tip.value.copy(finger.ray); if (finger.touching) u.push.value.lerp(tail.subVectors(finger.ray, tail).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 3), 1 - Math.exp(-dt * 20)); tail.copy(finger.ray);
-        u.brush.value.x = pressed < .02 ? 0 : pressed; left = finger.touching ? heal * 4 : Math.max(0, left - dt);
+        u.tail.value.copy(tail); u.tip.value.copy(finger.ray); if (finger.touching) u.push.value.lerp(tail.subVectors(finger.ray, tail).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 3), 1 - Math.exp(-dt * 20)); path += u.tail.value.distanceTo(finger.ray) + wind.length() * Math.abs(finger.ray.y) * dt; tail.copy(finger.ray);
+        u.brush.value.z = curl * Math.sin(path / brush * .9); u.brush.value.x = pressed < .02 ? 0 : comb ? pressed * clamp(1.6 - finger.still * 4) : pressed; left = finger.touching ? heal * 4 : Math.max(0, left - dt);
         shared.touched.value = left > 0 ? 1 : 0; if (!left) return;
         u.dt.value = dt; u.from.value = maps[0].texture; pen.draw(maps[1]); maps.reverse(); drawn.value = maps[0].texture; u.keep.value = 1;
     }
@@ -208,5 +211,5 @@ export function* makeClouds(world, { shape, look, up, uniforms = {}, air = '', r
         gather.u.before.value = past[0].texture; gather.u.moved.value.subVectors(shared.eye.value, eyeWas); gather.u.fresh.value = fresh ? 1 : clamp(gather.u.moved.value.length() * 1.5); eyeWas.copy(shared.eye.value);
         gather.draw(past[1]); past.reverse(); lay.u.picture.value = past[0].texture; was.value.copy(turn.value).invert();
     }
-    return { lamps, hues, drawn, update, warm: [() => { fit(); pen.u.from.value = maps[0].texture; pen.draw(maps[1]); }, () => march.draw(now), () => { gather.u.before.value = past[0].texture; gather.draw(past[1]); }] };
+    return { lamps, hues, drawn, noise: noise.texture, update, warm: [() => { fit(); pen.u.from.value = maps[0].texture; pen.draw(maps[1]); }, () => march.draw(now), () => { gather.u.before.value = past[0].texture; gather.draw(past[1]); }] };
 }
