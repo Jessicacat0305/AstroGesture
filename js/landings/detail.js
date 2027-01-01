@@ -138,3 +138,21 @@ export function addPebbles(group, height, material, { seed, palette, count, radi
     }
     stones.count=used; stones.receiveShadow=true; group.add(stones);
 }
+
+// Lumps to carve smoke, dust and clouds from: a cube of noise that repeats. They all share one
+let cube;
+export function* lumps() { return cube ??= yield* carve(); }
+function* carve(n = 64) {
+    const cells = [[8, .52], [16, .30], [32, .18]].map(([c, k]) => { const rand = randomFrom(c * 77); return [c, k, Float32Array.from({ length: c ** 3 }, rand)]; }), data = new Uint8Array(n ** 3), ease = t => t * t * (3 - 2 * t);
+    for (let z = 0; z < n; z++) {
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+            let v = 0; for (const [c, k, at] of cells) {
+                const s = c / n, X = x * s, Y = y * s, Z = z * s, i = X | 0, j = Y | 0, l = Z | 0, u = ease(X - i), w = ease(Y - j), q = ease(Z - l), i1 = (i + 1) % c, j1 = (j + 1) % c, l1 = (l + 1) % c, g = (a, b, d) => at[(d * c + b) * c + a];
+                v += k * mix(mix(mix(g(i, j, l), g(i1, j, l), u), mix(g(i, j1, l), g(i1, j1, l), u), w), mix(mix(g(i, j, l1), g(i1, j, l1), u), mix(g(i, j1, l1), g(i1, j1, l1), u), w), q);
+            }
+            data[(z * n + y) * n + x] = v * 255;
+        }
+        if (z % 3 === 2) yield;
+    }
+    const t = new THREE.Data3DTexture(data, n, n, n); t.format = THREE.RedFormat; t.minFilter = t.magFilter = THREE.LinearFilter; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.unpackAlignment = 1; t.needsUpdate = true; return t;
+}

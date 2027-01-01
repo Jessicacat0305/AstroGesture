@@ -132,7 +132,7 @@ function makeRain({ group, finger, renderHeight }) {
 export default {
     kind: 2, clouds: true, caption: 'Above Saturn', detail: 'Sunlight takes about 80 minutes to reach the cloud tops.', tint: 0xcfaa7b,
     readings: ['About −140 °C at the cloud tops', 'About 107% of your Earth weight', 'Winds up to 1,800 km/h', '10 h 33 min'],
-    sunNote: 'Sunlight takes 80 minutes to get here', sun: SUN, sunSize: rad(.028), pitch: .055, minPitch: -.62, height: 0, descent: 1650, fov: 53,
+    sunNote: 'Sunlight takes 80 minutes to get here', sun: SUN, sunSize: rad(.028), pitch: .055, minPitch: -.62, height: 0, way: { from: 1650, glide: 1.1, eye: 60, air: { lit: [1.25, .98, .62], deep: [.46, .30, .14], blaze: [2.6, 1.3, .6] } }, fov: 53,
     *build(world) {
         const map = { value: null }, veil = { value: 0 }, sky = buildSky(world, SKY, { rings: planets[5].uniforms.ringMap, ringNormal: { value: RING_NORMAL }, ringObserver: { value: RING_OBSERVER }, titan: { value: TITAN }, enceladus: { value: ENCELADUS }, drawn: map, veil });
         const along = (radius, angle) => ringDirection(radius, angle, RING_NORMAL);

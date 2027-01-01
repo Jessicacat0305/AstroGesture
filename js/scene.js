@@ -103,8 +103,11 @@ const gradePass = new ShaderPass({
         time: { value: 0 }, aspect: { value: 1 },
         warp: { value: 0 }, bars: { value: 0 }, over: { value: 0 }, fade: { value: 0 },   // over: 1 while a constellation is there, which reaches out over the bars
         sun: { value: new THREE.Vector3() },   // x, y = where the Sun is on screen; z = how visible it is
-        passage: { value: new THREE.Vector3() },   // cover, rushing haze, and how much atmosphere is present
-        passageTint: { value: new THREE.Color() },
+        // On the way down to a place (js/landings/way.js)
+        veil: { value: null }, veiled: { value: 0 },         // the cloud you go through, and whether there is any
+        blaze: { value: new THREE.Vector4() },               // the glow of the air you hit: a colour, and how much of it
+        ahead: { value: new THREE.Vector2(.5, .5) },         // where on screen you are going
+        cover: { value: 0 }, coverTint: { value: new THREE.Color() },   // a plain colour over everything, where nothing may rush at you
         earthLook: { value: 0 },
         grain: { value: reducedMotion ? 0 : 1 },
         // The film's lens (js/finale/director.js). All of these do nothing at these values
@@ -112,7 +115,7 @@ const gradePass = new ShaderPass({
         flash: { value: new THREE.Vector4() },         // a colour laid over the picture, and how much of it
         shock: { value: new THREE.Vector4(.5, .5, 0, 0) },   // a ring of bent light: x, y, radius in screen heights, strength
         pinch: { value: new THREE.Vector3(.5, .5, 0) },      // the picture pulled in towards a point: x, y, strength
-        held: { value: null }, hold: { value: 0 },   // the last frame of the shot before, and how much of it still shows
+        held: { value: null }, hold: { value: 0 }, grown: { value: 1 },   // the last frame of the shot before, how much of it still shows, and how much bigger
         // Your hand (js/hand.js), painted on its own and laid over the picture here, so it can bend what is behind it
         handLight: { value: null },                  // its light, and in alpha how much of the view it hides
         handBend: { value: null },                   // how far it bends the view behind it: x and y, as a share of the picture
