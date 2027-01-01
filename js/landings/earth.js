@@ -1,7 +1,7 @@
 // Earth: a beach at golden hour. Draw in the wet sand until a wave takes it away, comb the grass, stir the sea, and hold still for the night to come
 import * as THREE from 'three';
 import { clamp, reducedMotion } from '../helpers.js';
-import { AIR, coastX, daySun, inland, makeEvening, MOON_SIZE, SEA, SHORE } from './coast.js';
+import { AIR, breaker, coastX, daySun, inland, makeEvening, MOON_SIZE, SEA, SHORE } from './coast.js';
 import { addSeabirds, COMBED, growGrass, MEADOW, meadow } from './coast-life.js';
 import { hangMoon } from './coast-moon.js';
 import { layWater, makeWake, WAKE } from './coast-sea.js';
@@ -107,12 +107,12 @@ export default {
         const { lamp } = ground, on = new THREE.Vector3();
         // The sea in front of the sand: where a line from your eyes meets the water, if it does before it meets the ground
         const afloat = (ray, spot) => { if (ray.y > -.05) return null; const t = (SEA - 2.05) / ray.y; if (spot && spot.r < t * Math.hypot(ray.x, ray.z) * .985) return null; on.set(ray.x * t, SEA, ray.z * t); return inland(on.x, on.z) < 0 ? on : null; };
-        const heard = { rub: 0, thumps: 0, force: 0 };
+        const heard = { rub: 0, thumps: 0, force: 0, wave: 0, big: 0 }; let tide = 0;
         return { sky: evening.sky, ground, wonders: [moon], heard, touch: k => { dust.burst(k * .6); heard.thumps++; heard.force = k * .5; }, draws: ray => !!(ground.hit(ray) ?? afloat(ray)), warm: [() => ground.marks.warm(), waves.spread], update(dt, time, camera) {
             const spot = ground.draw(dt), sea = finger.touching ? afloat(finger.ray, spot) : null, at = sea ?? spot, damp = at && inland(at.x, at.z) < 4.5; evening.update(dt, finger, damp || moon.near > 0); looks.near.value = moon.near ?? 0; turnMoon(moon.direction, evening.toSky);
             waves.update(dt, damp ? at : null, finger.speed); wake.value = waves.wake.value; weather.flash.value = evening.looks.night.value;   // for the sound: how far the night has come
             if (at) lamp.set(at.x * .97, at.y + Math.hypot(at.x, at.z) * .055, at.z * .97, Math.min(1, lamp.w + dt * 5)); else lamp.w = Math.max(0, lamp.w - dt * 3);
-            heard.rub = at ? clamp(finger.speed / 1.6) ** .6 * (sea ? .5 : .8) : 0;
+            heard.rub = at ? clamp(finger.speed / 1.6) ** .6 * (sea ? .5 : .8) : 0; tide = reducedMotion ? tide + dt : time; breaker(tide, heard);   // in a picture that stands still you still hear them
             const dry = spot && !sea && inland(spot.x, spot.z) > 4.5 && meadow(spot.x, spot.z) < .3; if (dry && drew && !reducedMotion) dust.plough(spot, (spot.x - before.x) / dt, (spot.z - before.z) / dt, dt); if (dry) before.copy(spot); drew = dry; dust.update(dt);
             ground.marks.update(dt); ground.turn(camera); turnGrass(camera);
         } };

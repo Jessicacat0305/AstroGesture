@@ -14,7 +14,6 @@ const MARS_LEVEL = .68, MARS_GUST = .34, MARS_GRIT = .075;
 const VENUS_LEVEL = 1.12, EARTH_BREEZE = .30, EARTH_BREAKER = .92;
 const GIANT_LEVEL = .66;
 const SUN_LEVEL = .78, SUN_ROAR = .35, SUN_CRACKLE = .035;
-const WAVE_MIN = 7, WAVE_MAX = 12;
 const THUNDER_DELAY_MIN = .5, THUNDER_DELAY_MAX = 2, THUNDER_LEVEL = 1.32;
 const FLASH_EDGE = .08, FLASH_REARM = .015;
 const RUB_LEVEL = .22, WHIRL_LEVEL = .36, SPARK_LEVEL = .5, THUMP_LEVEL = .42;   // what your finger and your feet do to the ground
@@ -28,7 +27,6 @@ const tip = document.getElementById('sound_tip');
 const surface = {};
 let muted = false, audio, muteTimer;
 let flashHigh = false, sparks = 0, thumps = 0;
-let waveAge = 2, waveLength = 9, waveSize = .9;
 let fadeFrom = 0, fadeTo = 0, fadeStart = 0;
 let roomUntil = 0, room = 1;
 try { muted = localStorage.getItem(SETTINGS_KEY) === 'off'; } catch {}
@@ -184,16 +182,6 @@ function aim(voice, value, now, seconds = FADE_PLACE) {
     voice.last = value;
 }
 
-function wavePhase(dt) {
-    waveAge += dt;
-    if (waveAge >= waveLength) {
-        waveAge -= waveLength;
-        waveLength = between(WAVE_MIN, WAVE_MAX);
-        waveSize = between(.72, 1);
-    }
-    return waveAge / waveLength;
-}
-
 function thunderRoll(now) {
     const { ctx, buffer, thunderBus } = audio;
     const start = now + between(THUNDER_DELAY_MIN, THUNDER_DELAY_MAX);
@@ -267,12 +255,12 @@ export function updateSound(dt) {
         low = VENUS_LEVEL * (.94 + .09 * Math.sin(now * .34) + .06 * slow);
         lowHz = 86 + 9 * slow;
     } else if (kind === EARTH) {
-        const x = wavePhase(dt);
-        // The swell takes its time, breaks, then leaves a longer wash on the sand.
-        const swell = waveSize * smooth(.08, .41, x) * (1 - smooth(.43, .98, x));
-        const foam = waveSize * smooth(.28, .43, x) * (1 - smooth(.44, .83, x));
+        // The wave you see (js/landings/coast.js). It takes its time, breaks, then leaves a longer wash on the sand. flash: how far the night has come. Then the breeze drops
+        const { wave: x = 0, big = 0 } = heard ?? {}, size = .66 + .34 * big;
+        const swell = size * smooth(.08, .41, x) * (1 - smooth(.43, .98, x));
+        const foam = size * smooth(.28, .43, x) * (1 - smooth(.44, .83, x));
         low = .23 + .46 * swell;
-        air = EARTH_BREEZE + EARTH_BREAKER * swell;
+        air = EARTH_BREEZE * (1 - .5 * flash) + EARTH_BREAKER * swell;
         grain = .08 + .30 * foam;
         lowHz = 170;
     } else if (GIANT_WIND[kind]) {
@@ -283,10 +271,11 @@ export function updateSound(dt) {
         lowHz = 118 + 50 * speed;
         whistleHz = 350 + 350 * speed + 45 * slow;
     } else if (kind === SUN) {
-        low = SUN_LEVEL * (1 + .11 * slow);
-        lowHz = 174;
-        air = SUN_ROAR * (.93 + .18 * slow);
-        grain = SUN_CRACKLE * (1 + 2 * Math.max(0, Math.sin(now * 2.7) * Math.sin(now * 4.1)));
+        // gust: how tightly its field is wound up. flash: how much of a flare there is
+        low = SUN_LEVEL * (1 + .11 * slow + .35 * gust);
+        lowHz = 174 + 60 * gust;
+        air = SUN_ROAR * (.93 + .18 * slow + .5 * gust + 1.1 * flash);
+        grain = SUN_CRACKLE * (1 + 2 * Math.max(0, Math.sin(now * 2.7) * Math.sin(now * 4.1)) + 3 * flash);
     }
     const follow = kind === MARS ? FOLLOW_CUE : FADE_PLACE;
     // Progress blends both directions. Keep the weather response quicker than the place fade.

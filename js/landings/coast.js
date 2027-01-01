@@ -8,6 +8,7 @@ import { direction, NOISE, rad, smooth } from './detail.js';
 import { buildSky } from './sky.js';
 
 // --- The shore ---
+export const PERIOD = 8;   // seconds from one wave to the next
 // The beach across: how high it lies so many metres inland of where still water ends. It is nearly flat where the waves run up, and behind that the wind has heaped up a dune
 const profile = s => .07 * s + 3 * smooth(4, 12, s);
 export const coastX = z => 9.53 + .135 * z + Math.sin(z * .023) * 11 + Math.sin(z * .008) * 14;
@@ -17,7 +18,7 @@ export const SEA = -profile(inland(0, 0));   // how far below your feet the sea 
 // Waves roll in, each a little different, rise where it gets shallow, break, and run up the sand. Everything asks these few lines where they are
 export const SHORE = `
 uniform float clock;
-const float PERIOD=8., SEA=${SEA.toFixed(4)};
+const float PERIOD=${PERIOD.toFixed(1)}, SEA=${SEA.toFixed(4)};
 float coastX(float z){ return 9.53+.135*z+sin(z*.023)*11.+sin(z*.008)*14.; }
 float bend(float z){ return .135+.253*cos(z*.023)+.112*cos(z*.008); }
 float inland(vec2 p){ float k=bend(p.y); return (coastX(p.y)-p.x)*inversesqrt(1.+k*k); }
@@ -108,6 +109,11 @@ vec3 worldSky(vec3 ray,float angle){ vec3 col=mix(distance_(ray),air(ray),smooth
   if(stars>.01&&ray.y>0.){ vec3 m=toMap*ray; vec2 uv=vec2(1.-atan(m.z,-m.x)/6.2831853,.5+asin(clamp(m.y,-1.,1.))/3.14159265), dx=dFdx(uv), dy=dFdy(uv); dx.x-=floor(dx.x+.5); dy.x-=floor(dy.x+.5);
     col+=skyAt(textureGrad(milky,uv,dx,dy).rgb,textureGrad(milky,uv,dx*4.6,dy*4.6).rgb,m,length(fwidth(m))*.75)*stars*.20*exp(-.06/(ray.y+.03)); }
   return mix(col,cloud.rgb,cloud.a*smoothstep(.0,.05,ray.y))*mix(1.,.42,near*night); }`;
+
+// The same for the ears: how far the wave has got that breaks nearest to you, from 0, far out, to 1, when it has run back, and how big it is
+const hash = (x, y) => { const f = v => v - Math.floor(v), a = f(x * .1031), b = f(y * .1031), d = a * (b + 33.33) + b * (a + 33.33) + a * (a + 33.33); return f((a + b + 2 * d) * (a + d)); };
+const FIRST = .56 + .9 * mix(hash(0, 3), hash(0, 4), smooth(0, 1, .7)) + .08 * hash(0, 9);   // it breaks half a turn before it gets to your feet
+export function breaker(clock, out) { const b = clock / PERIOD + FIRST, n = Math.floor(b); out.wave = b - n; out.big = hash(n, 17); }
 
 // --- The evening ---
 // Hold still and the Sun sets. What the light is like by the height of the Sun (as its sine): the sunlight, the sky from above and from below, and clouds lit and in shade
