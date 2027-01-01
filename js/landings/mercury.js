@@ -57,8 +57,8 @@ const SOIL = `uniform vec4 strike; uniform vec3 how; uniform float front; unifor
 Soil soil(Soil s,vec2 g,float r,float far,vec2 kind,vec4 trace){
   float broad=noise2(g*.0021+5.)*.40+noise2(g*.017)*.35+noise2(g*.11)*.25, fresh=trace.y;
   // Pocked and rough all over, as finely as you can just make out from here
-  float size=log2(far*.42), k=floor(size), f=size-k, n_=exp2(-k), calm=1.-smoothstep(0.,.4,fresh); vec2 gx=dFdx(g)*n_, gy=dFdy(g)*n_, h=g*n_+k*.37; vec4 grain=mix(textureGrad(pocks,h,gx,gy),textureGrad(pocks,h*.5+.13,gx*.5,gy*.5),f);
-  s.lean+=grain.xy*mix(.35,1.,calm);
+  float size=log2(far*.42), k=floor(size), f=size-k, n_=exp2(-k), calm=1.-smoothstep(0.,.4,fresh); plain=1.-.85*fresh*abs(dot(normalize(gx),normalize(gy))); vec2 hx=gx*n_, hy=gy*n_, h=g*n_+k*.37; vec4 grain=mix(textureGrad(pocks,h,hx,hy),textureGrad(pocks,h*.5+.13,hx*.5,hy*.5),f);
+  s.lean+=grain.xy*mix(.35,1.,calm)*plain;
   s.color=mix(vec3(.060,.050,.042),vec3(.122,.104,.088),smoothstep(.28,.72,broad)); s.color=mix(s.color,vec3(.50,.47,.435),clamp(1.25*kind.x,0.,1.)*.92); s.color=mix(s.color,vec3(.245,.268,.300),clamp(-kind.x,0.,1.)*.9); s.color=mix(s.color,vec3(.50,.47,.435),clamp(1.25*kind.y*(1.-smoothstep(front*.8,front,length(g-strike.xz))),0.,1.)*.92); s.color*=.60+.80*grain.z;
   s.color*=1.-.30*fresh;
   // The flash of an impact lights every slope, and everything throws a new shadow, which moves as the glowing cloud goes up

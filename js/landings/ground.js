@@ -72,21 +72,22 @@ const VERTEX = `${ROUND} uniform sampler2D high; varying vec3 vAt; void main(){ 
 const FRAGMENT = (look, soil, sharp) => `${ROUND}${NOISE}${MARKS}
 uniform sampler2D high, light, ripples, grit; uniform vec3 sun; uniform vec2 wind; uniform vec4 lamp; varying vec3 vAt;
 struct Soil { vec3 color; vec2 lean; float sun, open, sheen; vec3 glow; };   // glow: light of its own
+vec2 gx, gy;   // how far it is on the ground from one dot of the screen to the next. In a furrow the card can't tell, and would blur every grain, so it is worked out from how steep the sand is
 ${look}${look.includes('falls(') ? '' : 'float falls(vec3 n,vec3 ray){ return max(0.,dot(n,sun)); }'}
 // The ripples here: how high, how they lean (in the world's own directions) and how much sun gets past them. long: from one to the next, in metres
 vec4 rippled(vec2 g,float length_){ vec4 t=texture2D(ripples,vec2(dot(g,wind),dot(g,vec2(-wind.y,wind.x)))/(length_*WAVES)); return vec4(t.x,wind*t.y+vec2(-wind.y,wind.x)*t.z,t.w); }
 ${soil}
-void main(){ vec2 g=vAt.xz, dx=dFdx(g), dy=dFdy(g), uv=around(g); vec3 sight=vAt-cameraPosition; float far=length(sight), r2=max(dot(g,g),NEAR*NEAR), r=sqrt(r2); vec3 ray=sight/far;
-  vec2 ux=vec2((g.x*dx.y-g.y*dx.x)/TAU,dot(g,dx)/SPAN)/r2, uy=vec2((g.x*dy.y-g.y*dy.x)/TAU,dot(g,dy)/SPAN)/r2;
+void main(){ vec2 g=vAt.xz, uv=around(g); gx=dFdx(g); gy=dFdy(g); vec3 sight=vAt-cameraPosition; float far=length(sight), r2=max(dot(g,g),NEAR*NEAR), r=sqrt(r2); vec3 ray=sight/far;
+  vec2 ux=vec2((g.x*gx.y-g.y*gx.x)/TAU,dot(g,gx)/SPAN)/r2, uy=vec2((g.x*gy.y-g.y*gy.x)/TAU,dot(g,gy)/SPAN)/r2;
   vec4 lies=textureGrad(light,uv,ux,uy), kind=textureGrad(high,uv,ux,uy), trace=vec4(0.); Soil s=Soil(vec3(.5),lies.xy,${sharp === 1 ? 'lies.z' : `clamp((lies.z-.5)*${sharp.toFixed(1)}+.5,0.,1.)`},lies.w,0.,vec3(0.));
   vec2 out_=g/r, side=vec2(-out_.y,out_.x), m=markAt(g);   // away from you, and to the right
   if(m.y<1.&&texture2D(drawn,m).r>.003){
     // You look along the columns of that picture. So walk along this one until your eye meets the sand, heaped up or dug out
-    float look_=max(.05,-ray.y/length(ray.xz)+dot(s.lean,out_)), t=-1.2*HEAPED/look_, step_=(DUG+1.2*HEAPED)/look_/20., was=0., over=0.;
-    for(int i=0;i<21;i++){ over=-look_*t-texture2D(marks,m+vec2(0.,t/3.14159265)).x; if(over<0.) break; was=over; t+=step_; }
+    float look_=max(.05,-ray.y/length(ray.xz)+dot(s.lean,out_)), t=-1.2*HEAPED/look_, step_=(DUG+1.2*HEAPED)/look_/24., was=0., over=0.;
+    for(int i=0;i<25;i++){ over=-look_*t-texture2D(marks,m+vec2(0.,t/3.14159265)).x; if(over<0.) break; was=over; t+=step_; }
     t-=step_*clamp(-over/max(was-over,1e-5),0.,1.); m.y+=t/3.14159265; g*=exp(t);
     vec2 e=vec2(.0012,0.); trace=marked(m); vec2 tilt=vec2(marked(m+e/vec2(TAU)).x-marked(m-e/vec2(TAU)).x,marked(m+e.yx/3.14159265).x-marked(m-e.yx/3.14159265).x)/(2.*e.x);
-    s.lean+=side*tilt.x+out_*(trace.x+tilt.y);
+    s.lean+=side*tilt.x+out_*(trace.x+tilt.y); vec2 bent=(lies.xy-s.lean)/max(.06,dot(s.lean,ray.xz)-ray.y); gx+=ray.xz*dot(bent,gx); gy+=ray.xz*dot(bent,gy);
     // And then towards the Sun, to see whether a heap is in its way
     vec2 way=normalize(sun.xz); way=vec2(dot(way,side),dot(way,out_)); float rise=max(.05,sun.y/length(sun.xz)-dot(lies.xy,normalize(sun.xz))), lit=1., most=(1.2*HEAPED-trace.x)/rise;
     for(int i=1;i<=16;i++){ float d=most*float(i)/16.; lit=min(lit,1.+(trace.x+d*rise-texture2D(marks,m+way*d/vec2(TAU,3.14159265)).x)/(.0018+d*.03)); }

@@ -27,10 +27,10 @@ vec4 marked(vec2 uv){ vec2 size=vec2(textureSize(marks,0)), at=uv*size-.5, f=fra
 // q: how far from the middle of the stroke, in half-widths. t: how far along it. deep: 0 to 1. at: where, in radians
 const SAND = `
 vec4 dig(vec4 m,float q,float t,float deep,vec2 at){
-  float lump=noise2(at*44.+3.), crumb=noise2(at*97.), edge=q*(.90+.16*lump+.06*crumb);
-  float hole=-DUG*deep*(1.-smoothstep(.08,1.06,edge)), heap=HEAPED*deep*smoothstep(.80,1.20,edge)*(1.-smoothstep(1.22,2.3,edge))*(.62+.62*lump);
+  float crumb=noise2(at*97.), lump=noise2(at*29.+3.)*.62+noise2(at*61.+8.)*.38, edge=q*(.92+.16*lump);
+  float hole=-DUG*deep*(1.-smoothstep(.08,1.06,edge)), heap=HEAPED*deep*smoothstep(.80,1.20,edge)*(1.-smoothstep(1.22,2.3,edge))*(.52+.72*lump);
   m.x=mix(min(m.x,hole),m.x+max(0.,heap-max(m.x,0.))*smoothstep(-.003,0.,m.x)*step(1e-4,t),smoothstep(.84,1.02,edge));   // a furrow stays open, behind it (t = 0) and where it turns back beside itself
-  m.y=max(m.y,(1.-smoothstep(1.35,2.2,edge+crumb*.5-.25))*mix(.35,1.,deep));
+  m.y=max(m.y,(1.-smoothstep(1.62,1.94,edge+(crumb-.5)*.6))*mix(.35,1.,deep));
   return m; }`;
 // And what the wind makes of it: the edges slump first, then it fills in. around: the same dot and its neighbours, averaged
 const WIND = `
