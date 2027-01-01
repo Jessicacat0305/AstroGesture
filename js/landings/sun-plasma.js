@@ -34,19 +34,19 @@ export function measure(camera) { renderer.getDrawingBufferSize(size); screen.va
 const size = new THREE.Vector2();
 
 // --- The loops ---
-// Which way (radians to the right) and how far off its middle is, which way it lies (0: side on), half its width, its height, how thick the bundle is, how hot (0 red, 1 gold), how many threads
+// Which way (radians to the right) and how far off its middle is, which way it lies (0: side on), half its width, its height, how thick the bundle is, how hot (0 red, 1 gold), how many threads, and how far they stand apart: 0 one rope, 1 loops within loops
 const LOOPS = [
-    [.47, 3500, .42, 980, 1330, 150, .10, 300], [.60, 3900, -.25, 520, 760, 90, .05, 110], [-.30, 3100, .55, 330, 640, 60, .10, 130], [-.06, 3900, .2, 210, 400, 40, .05, 60],
-    [-1.18, 3200, -.35, 820, 1180, 130, .10, 240], [-.82, 2700, .8, 250, 420, 45, .15, 80], [1.42, 3300, .35, 700, 1350, 120, .10, 220], [1.08, 2900, -.5, 260, 420, 45, .2, 80], [2.35, 3400, .3, 900, 1250, 140, .08, 200], [-2.3, 3200, -.3, 640, 1100, 110, .1, 180],
+    [.46, 3500, .42, 1100, 1900, 160, .10, 300, 0.75], [.60, 3900, -.25, 520, 760, 90, .05, 110, 0.3], [-.30, 3100, .55, 330, 640, 60, .10, 130, 0.55], [-.06, 3900, .2, 210, 400, 40, .05, 60, 0.9],
+    [-1.18, 3200, -.35, 820, 1180, 130, .10, 240, 0.9], [-.82, 2700, .8, 250, 420, 45, .15, 80, 0.3], [1.42, 3300, .35, 760, 1500, 120, .10, 220, 0.6], [1.08, 2900, -.5, 260, 420, 45, .2, 80, 0.9], [2.35, 3400, .3, 900, 1250, 140, .08, 200, 0.8], [-2.3, 3200, -.3, 640, 1100, 110, .1, 180, 0.5],
 ];
 const LOOP_VERTEX = `
 attribute vec4 seed; attribute float which; uniform vec4 foot[${LOOPS.length}], how[${LOOPS.length}]; uniform float time; varying vec4 vAt; varying vec2 vLook; varying float vBody;
-// foot: its two feet on the ground. how: height, thickness, heat
+// foot: its two feet on the ground. how: height, thickness, heat, and how far its loops stand apart
 vec3 arch(float s, int i){ vec2 A=foot[i].xy, B=foot[i].zw, M=(A+B)*.5; vec3 X=vec3(B-A,0.).xzy; float half_=length(X)*.5; X/=half_*2.; vec3 Z=vec3(-X.z,0.,X.x);
     float a=3.14159*s, up=sin(a), far=-cos(a), part=floor(seed.x*7.), m=chance(part+float(i)*13.)-.5, l=chance(part*3.7+float(i)*5.+2.)-.5, own=(seed.y-.5);   // seven smaller bundles in each, no two alike
-    float tall=how[i].x*(1.+m*.34+own*.10), t=time*.16+part*2.;
+    float loose=how[i].w, size=1.-loose*.62*chance(part*5.1+float(i)*3.+1.), tall=how[i].x*size*(1.+m*.20+own*.10), t=time*.16+part*2.;
     float b=6.2832*seed.z+(1.6+m)*3.1416*(s-.5)*1.3, o=how[i].y*(.10+.9*seed.w*seed.w)*(.16+.84*up);
-    vec3 p=vec3(M.x,groundAt(M)-10.,M.y)+X*far*half_*(1.+.24*up*up+m*.25)+vec3(0.,1.,0.)*up*tall+(X*far*.75+vec3(0.,1.,0.)*up)*cos(b)*o+Z*(sin(b)*o+l*how[i].y*2.2*up+m*how[i].y*1.4);
+    vec3 p=vec3(M.x,groundAt(M)-10.,M.y)+X*far*half_*mix(1.,size,.8)*(1.+.24*up*up+m*.2)+vec3(0.,1.,0.)*up*tall+(X*far*.75+vec3(0.,1.,0.)*up)*cos(b)*o+Z*(sin(b)*o+l*how[i].y*2.2*up+m*how[i].y*1.4);
     p+=X*l*half_*.30*up*up;   // it leans
     return p+up*how[i].y*(vec3(sin(s*9.+t),sin(s*7.-t*.8+2.),sin(s*11.+t*1.2+4.))*.11+vec3(sin(s*31.+own*9.-t*1.7),sin(s*27.+own*7.+t*1.3),0.)*.030); }
 void main(){ int i=int(which+.5); float s=position.x; vec3 p=arch(s,i), q=arch(s+.01,i); vBody=step(.86,fract(seed.x*71.3)); float broad=mix(1.3+1.5*seed.w,how[i].y*.34,vBody);
@@ -64,7 +64,7 @@ void main(){ float s=vAt.x, id=vAt.y+(s<.5?0.:31.), lit=rain(vAt.w,id,.16+.14*vA
 // --- The jets ---
 // Thin fountains, as tall as ten grains are wide, that shoot up and fall back within minutes (here: seconds). They stand in bushes where the magnetism is strong. There are
 // PLACES of them round you, and only those in front of you are drawn
-const JETS = 4200, PLACES = 13200;
+const JETS = 7000, PLACES = 22000;
 const JET_VERTEX = `
 attribute vec4 seed; uniform float time, yaw; varying vec3 vJet; varying float vFade;
 void main(){ float n=floor(yaw/6.2831853*${PLACES}.)+seed.x, k=mod(n,${PLACES}.), a=(n+chance(k*1.3)*2.)*6.2831853/${PLACES}.;
@@ -75,14 +75,14 @@ void main(){ float n=floor(yaw/6.2831853*${PLACES}.)+seed.x, k=mod(n,${PLACES}.)
     vec3 foot=vec3(at.x,groundAt(at)-2.,at.y), up=vec3(lean.x,1.,lean.y); vec3 p=foot+up*s*tall+vec3(lean.y,0.,-lean.x)*s*s*tall*.25, q=p+up+vec3(lean.y,0.,-lean.x)*s*.5;
     ribbon(p,q,position.y,(1.4+2.4*r1)*(1.-s*.8)); vJet=vec3(s,r1,k); vFade=smoothstep(0.,.10,t)*smoothstep(1.,.72,t)*smoothstep(700.,1300.,far); }`;
 const JET_FRAGMENT = `uniform float time; varying vec3 vJet; varying float vFade, vSide, vFaint;
-void main(){ float s=vJet.x, lit=(1.-s)*(.25+.75*exp(-s*3.5))*(.5+vn(vec3(s*5.-time*.8,vJet.z*3.7,2.)))*vFade*vFaint*(1.-vSide*vSide); gl_FragColor=vec4(mix(vec3(1.,.07,.008),vec3(1.6,.34,.05),exp(-s*4.)*(.3+vJet.y))*lit*.8,lit*.4); }`;
+void main(){ float s=vJet.x, lit=(1.-s)*(.30+.9*exp(-s*3.5))*(.5+vn(vec3(s*5.-time*.8,vJet.z*3.7,2.)))*vFade*vFaint*(1.-vSide*vSide); gl_FragColor=vec4(mix(vec3(1.,.07,.008),vec3(1.6,.34,.05),exp(-s*4.)*(.3+vJet.y))*lit*.8,lit*.4); }`;
 
 export function *createPlasma(group, time) {
     chance(7);   // the same Sun every time
     const foot = [], how = [];
-    for (const [yaw, far, lie, half, tall, wide, heat] of LOOPS) {
+    for (const [yaw, far, lie, half, tall, wide, heat, , apart] of LOOPS) {
         const x = Math.sin(yaw) * far, z = -Math.cos(yaw) * far, a = yaw + lie, c = Math.cos(a) * half, s = Math.sin(a) * half;
-        foot.push(new THREE.Vector4(x - c, z - s, x + c, z + s)); how.push(new THREE.Vector4(tall, wide, heat, 0));
+        foot.push(new THREE.Vector4(x - c, z - s, x + c, z + s)); how.push(new THREE.Vector4(tall, wide, heat, apart));
     }
     const which = LOOPS.flatMap((loop, i) => Array(loop[7]).fill(i)), loops = threads(which.length, 72, LOOP_VERTEX, LOOP_FRAGMENT, { time, foot: { value: foot }, how: { value: how } });
     loops.geometry.setAttribute('which', new THREE.InstancedBufferAttribute(new Float32Array(which), 1)); loops.renderOrder = 2; group.add(loops); yield;

@@ -5,12 +5,19 @@
 
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
-import { renderer } from '../scene.js';
+import { camera, renderer } from '../scene.js';
 import { clamp } from '../helpers.js';
 
 const SIDE = 512, FINE = 1024;   // the sums are done on a square of this many points, and then drawn out to this many
 const STEP = .014, PACE = 1.7;   // how far one round takes it, and how far it gets in a second. A cell lives for about ten
-const MOST = 8, BEGIN = 2600;    // rounds in one frame at the most, and before anybody sees it
+const MOST = 8, BEGIN = 1600;    // rounds in one frame at the most, and before anybody sees it
+
+// Asks for the shaders of all these at once, without waiting for them: a browser that has never been here builds them side by side
+export function together(things) {
+    const sheet = new THREE.Group(), old = renderer.getRenderTarget(); sheet.children.push(...things);
+    renderer.setRenderTarget(ANY); const ready = renderer.compileAsync(sheet, camera); renderer.setRenderTarget(old); return ready;
+}
+const ANY = new THREE.WebGLRenderTarget(1, 1);   // a shader that draws into a picture is not the same as one that draws on the screen
 
 const FLAT = 'void main(){ gl_Position=vec4(position.xy,0.,1.); }';
 // The height h changes by -∇²h (which makes domes grow) -∇⁴h (which keeps them round) +½|∇h|² (which pushes them apart, until they meet in sharp lanes)
@@ -42,9 +49,10 @@ export function createGranules(dust) {
     const round = n => { for (let i = 0; i < n; i++) { was.value = now.texture; paint(boil, next); [now, next] = [next, now]; boil.uniforms.seed.value = 0; } };
     const show = () => { was.value = now.texture; paint(draw, relief); };
     return {
-        texture: relief.texture, materials: [boil, draw],
+        texture: relief.texture, ready: together([boil, draw].map(m => new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m))),
         // Lets it boil for a while, so that it is in full swing when somebody comes
         *begin() {
+            yield this.ready;
             for (let i = 0; i < BEGIN; i += 40) { const old = renderer.getRenderTarget(); round(40); renderer.setRenderTarget(old); yield Promise.resolve(); }
             const old = renderer.getRenderTarget(); show(); renderer.setRenderTarget(old);
         },

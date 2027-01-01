@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { reducedMotion } from '../helpers.js';
 import { direction } from './detail.js';
+import { together } from './granules.js';
 import { buildSky } from './sky.js';
 import { createPlasma } from './sun-plasma.js';
 import { createTouch } from './sun-touch.js';
@@ -28,13 +29,14 @@ export default {
         const floor = yield* createFloor(world.group, world.time);
         yield* createPlasma(world.group, world.time);
         const touch = yield* createTouch(world.group, floor.uniforms);
+        together(world.group.children); yield* floor.granules.begin();
         world.landmarks.push(
             { name: 'Sunspot', note: 'Cooler and darker, where magnetism holds back the heat', position: new THREE.Vector3(SPOT.x, groundY(SPOT.x, SPOT.y), SPOT.y) },
-            { name: 'Prominence', note: 'A loop of glowing gas, many times wider than Earth', direction: direction(.52, .17) },
-            { name: 'Spicules', note: 'Jets of gas shooting up from the surface', direction: direction(-.45, .012) },
+            { name: 'Prominence', note: 'A loop of glowing gas, many times wider than Earth', direction: direction(.40, .20) },
+            { name: 'Spicules', note: 'Jets of gas shooting up from the surface', direction: direction(-.47, -.085) },
         );
         return { sky, update(dt) {
-            floor.update(dt * (reducedMotion ? .2 : 1));
+            floor.granules.update(dt * (reducedMotion ? .2 : 1));
             const heard = touch(dt, world.finger); world.weather.flash.value = Math.max(0, heard); world.weather.gust.value = Math.max(0, -heard);   // for the sound: the flare, and the field winding up
         } };
     },
