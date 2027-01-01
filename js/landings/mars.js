@@ -19,7 +19,7 @@ vec3 air(vec3 ray,float angle){ float h=max(ray.y,0.); vec3 col=mix(vec3(.66,.36
 vec3 heaven(vec3 n){ return mix(vec3(.17,.095,.06),vec3(.34,.21,.14),n.y*.5+.5)+vec3(.15,.19,.25)*max(0.,dot(n,normalize(vec3(sun.x,.3,sun.z)))); }
 // A dust devil throws a long, soft shadow. up: how far up it the light passes that is on its way to p
 float shaded(vec3 p){ if(devil.w<.01) return 1.; vec2 d=p.xz-devil.xz, s=normalize(sun.xz); float along=-dot(d,s), off=dot(d,vec2(-s.y,s.x)), up=(along*sun.y/length(sun.xz)+p.y-devil.y)/27.;
-  if(along<0.||up<0.||up>1.) return 1.; float w=.45+2.6*pow(up,.82); return 1.-.66*devil.w*exp(-off*off/(w*w))*(1.-smoothstep(.45,1.,up)); }
+  if(along<0.||up<0.||up>1.) return 1.; float w=.45+2.6*pow(up,.82); return 1.-.66*devil.w*exp(-off*off/(w*w))*smoothstep(0.,1.4,along)*smoothstep(0.,.045,up)*(1.-smoothstep(.45,1.,up)); }
 // Most of the dust hangs low: 700 m up there is a third as much
 vec3 haze(vec3 col,vec3 ray,float far){ float angle=acos(clamp(dot(ray,sun),-1.,1.)), k=ray.y*far/700., way=far*exp(-max(cameraPosition.y,0.)/700.)*(abs(k)<.001?1.:(1.-exp(-k))/k); return mix(col,air(vec3(ray.x,max(ray.y,.012),ray.z),angle)*.94,1.-exp(-way*.00036)); }
 `;
@@ -41,15 +41,19 @@ Soil soil(Soil s,vec2 g,float r,float far,vec2 kind,vec4 trace){ vec2 lies_=s.le
   float broad=noise2(g*.021+5.), patchy=noise2(g*.37), fresh=trace.y, calm=(1.-smoothstep(.0,.5,fresh))*kind.y;
   vec2 bent=g+.16*vec2(noise2(g*.9),noise2(g*.9+7.)); vec4 small=rippled(bent,.115); float seen=calm*(.45+.75*patchy);
   s.lean+=small.yz*.075*seen; s.sun*=mix(1.,small.w,seen);
-  vec4 grain=texture2D(grit,g*.74), fine=texture2D(grit,g*2.9+.37); s.lean+=(grain.xy*.35+fine.xy*.30)*(1.-smoothstep(6.,26.,far));
+  vec4 grain=texture2D(grit,g*.74), fine=texture2D(grit,g*2.9+.37), clod=vec4(0.,0.,.5,0.);
+  // Fresh sand is rougher. But on a side that you see aslant every grain would be drawn out into a hair, so there it is smooth
+  if(fresh>.01){ float plain=1.-abs(dot(normalize(gx),normalize(gy))); grain=textureGrad(grit,g*.74,gx*.74,gy*.74); fine=textureGrad(grit,g*2.9+.37,gx*2.9,gy*2.9); clod=textureGrad(grit,g*.27+.6,gx*.27,gy*.27);
+    vec4 none=vec4(0.,0.,.5,0.); grain=mix(none,grain,plain); fine=mix(none,fine,plain); clod=mix(none,clod,plain); s.lean+=(clod.xy*.5+grain.xy*.45)*fresh*(1.-smoothstep(12.,34.,far)); }
+  s.lean+=(grain.xy*.35+fine.xy*.30)*(1.-smoothstep(6.,26.,far));
   vec3 dust=vec3(.60,.318,.158), sand=vec3(.36,.168,.082);
-  s.color=mix(dust,sand,clamp(.25+.5*broad+.35*small.x*seen+.2*(grain.z-.5),0.,1.)); s.color=mix(s.color,vec3(.205,.086,.043),max(fresh*.78,trace.z*.62)); s.color*=.82+.36*mix(grain.z,fine.z,.4);
+  s.color=mix(dust,sand,clamp(.25+.5*broad+.35*small.x*seen+.2*(grain.z-.5),0.,1.)); s.color=mix(s.color,vec3(.205,.086,.043),max(fresh*.78,trace.z*.62)); s.color*=.82+.36*mix(grain.z,fine.z,.4)+fresh*.5*(clod.z-.5);
   // A face as steep as sand will lie keeps coming down, in tongues
   float lee=1.-kind.y; if(lee>.01){ vec2 down=vec2(-wind.y,wind.x), q=vec2(dot(g,down),dot(g,wind)); q.x+=.8*noise2(q*.31); float a=noise2(q*vec2(1.2,.15)+7.), b=noise2(q*vec2(1.2,.15)+vec2(7.24,7.)), c=noise2(q*vec2(4.3,.5)+3.); s.lean+=down*(a-b)*.9*lee; s.color*=1.+lee*(.44*(a-.5)+.24*(c-.5)); }
   // In a gust sand streams over it, a hand's breadth above the ground
   vec2 f=vec2(dot(g,wind)-travel*1.6,dot(g,vec2(-wind.y,wind.x))); f.y+=1.3*noise2(f*vec2(.11,.35)+3.); float stream=smoothstep(.50,.86,noise2(f*vec2(.16,1.7))*.62+noise2(f*vec2(.5,4.6)+9.)*.42)*(.10+.90*gust)*smoothstep(3.,9.,far)*(1.-smoothstep(70.,190.,far));
   s.color=mix(s.color,dust*1.12,stream*.62); s.lean=mix(s.lean,lies_,stream*.5); s.sun=mix(s.sun,max(s.sun,.55*s.open),stream*.6);
-  s.sheen=.16; return s; }`;
+  s.sheen=.16*(1.-.8*fresh); return s; }`;
 // The track of a dust devil: the bright dust is gone, the ripples are still there
 const SWEEP = `vec4 dig(vec4 m,float q,float t,float deep,vec2 at){ float n=noise2(at*36.)*.5+noise2(at*95.+4.)*.3, c=1.-smoothstep(.45,1.05,q+n-.4); m.z=max(m.z,c*deep); m.x*=1.-.05*c; return m; }`;
 
