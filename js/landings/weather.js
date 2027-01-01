@@ -1,7 +1,7 @@
 // Surface weather uses local scene units. Giant wind speeds are scaled for the view from the clouds.
 import * as THREE from 'three';
-import { mix, reducedMotion } from './helpers.js';
-import { NOISE, randomFrom } from './surface-detail.js';
+import { mix, reducedMotion } from '../helpers.js';
+import { NOISE, randomFrom } from './detail.js';
 
 const WIND = {
     0: { speed: 1.45, gustSpeed: 9.0, gustEvery: [15, 25], buffet: .0036 }, // Mars
@@ -291,7 +291,7 @@ function giantWisps(group, weather) {
     });
 }
 
-export function buildWeather(group, weather, { height, light, renderHeight } = {}) {
+export function buildWeather({ group, weather, renderHeight }, { height, light } = {}) {
     const { wind, gust, time } = weather;
     if (wind.gustEvery) {
         const wisps = groundWisps(group, weather, height, true);

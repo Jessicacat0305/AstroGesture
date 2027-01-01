@@ -1,4 +1,11 @@
+// What the landscapes have in common: noise (the same in the shaders and on the page), directions, stones, pebbles and the shade beneath them
 import * as THREE from 'three';
+import { clamp, mix } from '../helpers.js';
+
+export const TAU = 2 * Math.PI, rad = THREE.MathUtils.degToRad;
+export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+// Which way something lies from where you stand: yaw to the right of straight ahead, pitch above the horizon
+export const direction = (yaw, pitch, out = new THREE.Vector3()) => out.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
 
 export const NOISE = `
 float hash21(vec2 p) {
@@ -20,11 +27,40 @@ float hills(vec2 p) {
 }
 `;
 
+export const STONE_NOISE = `
+float stoneHash(vec3 p) {
+    p=fract(p*.1031);
+    p+=dot(p,p.yzx+33.33);
+    return fract((p.x+p.y)*p.z);
+}
+float stoneNoise(vec3 p) {
+    vec3 i=floor(p), f=fract(p);
+    f=f*f*(3.-2.*f);
+    vec4 a=vec4(stoneHash(i),stoneHash(i+vec3(1,0,0)),stoneHash(i+vec3(0,1,0)),stoneHash(i+vec3(1,1,0)));
+    i.z+=1.;
+    vec4 b=vec4(stoneHash(i),stoneHash(i+vec3(1,0,0)),stoneHash(i+vec3(0,1,0)),stoneHash(i+vec3(1,1,0)));
+    vec4 row=mix(a,b,f.z);
+    return mix(mix(row.x,row.y,f.x),mix(row.z,row.w,f.x),f.y);
+}
+`;
+
 export function randomFrom(seed) {
     return () => {
         seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
         return seed / 4294967296;
     };
+}
+
+// Repeatable terrain and rock placement without saving generated assets.
+export function terrainNoise(x, z) {
+    const i = Math.floor(x), j = Math.floor(z);
+    const noise = (a, b) => {
+        let n = Math.imul(a, 374761393) + Math.imul(b, 668265263);
+        n = Math.imul(n ^ (n >>> 13), 1274126177);
+        return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+    };
+    const u = smooth(0, 1, x - i), v = smooth(0, 1, z - j);
+    return mix(mix(noise(i, j), noise(i + 1, j), u), mix(noise(i, j + 1), noise(i + 1, j + 1), u), v);
 }
 
 // The broad faces stay rounded; a few angular shoulders break the outline.

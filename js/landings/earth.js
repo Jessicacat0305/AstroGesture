@@ -1,6 +1,9 @@
 // Earth shares one atmosphere between the sky, sea reflections and coastal haze.
 import * as THREE from 'three';
-import { NOISE, addContactShadows, addPebbles, randomFrom, roundedStone } from './surface-detail.js';
+import { renderer } from '../scene.js';
+import { addContactShadows, addPebbles, direction, NOISE, rad, randomFrom, roundedStone, terrainNoise } from './detail.js';
+import { landscapeMesh } from './land.js';
+import { addMoon, buildSky } from './sky.js';
 
 const SHORE_STONES = [[-8,.2,.76],[-13,1.05,1.18],[-21,-.3,.81],[-29,1.5,1.43],[-43,.3,1.1]];
 const SEA_STEPS = 164, GRASS_TUFTS = 14500, SHADOW_SIZE = 1792;
@@ -97,7 +100,7 @@ vec3 coastHaze(vec3 toward, vec3 sunlight) {
 }
 `;
 
-export const EARTH_SKY = ATMOSPHERE + `
+const SKY = ATMOSPHERE + `
 vec3 worldSky(vec3 ray, float angle) {
     return coastSky(ray,sunDir,time);
 }
@@ -603,8 +606,8 @@ function addSeabirds(group, weather) {
     };
 }
 
-export function buildCoast(group,site,weather,landscapeMesh,noise) {
-    const { time }=weather;
+function buildCoast({ group, site, weather }) {
+    const { time }=weather, noise=terrainNoise;
     const base=coastHeight(0,0,noise), terrain=(x,z)=>coastHeight(x,z,noise)-base;
     const sand=new THREE.Color(0xdfcfb4);
     const ground=coastalMaterial(site,time,-base,false);
@@ -651,3 +654,15 @@ export function buildCoast(group,site,weather,landscapeMesh,noise) {
     shadow.needsUpdate=true;
     group.add(sun,sun.target,new THREE.HemisphereLight(0xaacaff,0x626b68,1.05));
 }
+
+export default {
+    kind: 4, caption: 'On Earth', detail: 'Liquid oceans cover about 71% of Earth’s surface.', tint: 0x94bde4,
+    readings: ['15 °C on average', '100% of your Earth weight', 'About 78% nitrogen and 21% oxygen', '24 h'],
+    sunNote: 'Light reaches Earth in about 8 minutes', sun: direction(.67,rad(8.4)), sunSize: rad(.368), pitch: -.105, height: 2.05, descent: 170, fov: 53,
+    build(world) {
+        const sky = buildSky(world, SKY); buildCoast(world);
+        renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        world.landmarks.push({ name: 'The Moon', note: 'Earth’s only natural satellite', position: addMoon(world, -.24, .281, .257, 87, 0xe8edf6).position });
+        return { sky };
+    },
+};
