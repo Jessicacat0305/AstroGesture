@@ -47,7 +47,7 @@ function water(from, to, out) {
 }
 const SHEET = 7.5, CLEAR = 14;   // how far up the sand the mesh goes, and how far out you can still see the bottom
 
-const COMMON = `${ROUND}${NOISE}${SHORE} uniform sampler2D high, chop; uniform float time;
+const COMMON = `${ROUND}${NOISE}${SHORE} uniform sampler2D high, chop;
 `;
 const VERTEX = `${COMMON} varying vec3 vAt; varying vec2 vIs; varying vec2 vLean;
 float heave(vec2 p,float d){ return (sin(dot(p,vec2(.47,.21))+clock*.67)*.10+sin(dot(p,vec2(1.08,-.15))+clock*.89)*.045+sin(dot(p,vec2(1.21,1.23))+clock*1.1)*.022)*smoothstep(3.,16.,d)*(1.-smoothstep(60.,140.,d)); }
