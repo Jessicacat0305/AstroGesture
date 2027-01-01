@@ -39,7 +39,7 @@ export const canLand = () => !!landingSite() && !visit && !isFlying() && !state.
 export const surfaceObjects = () => surfaceMode() === 'landed' ? visit.world.landmarks : null;
 export const surfaceMode = () => visit && (visit.back ? 'lifting' : visit.progress < 1 ? 'diving' : 'landed');
 export function readSurfaceSound(out) {
-    out.kind = visit?.world.site.kind;
+    out.kind = visit?.site.kind;
     out.mode = surfaceMode();
     out.progress = visit?.progress ?? 0;
     out.gust = visit?.world?.weather.gust.value ?? 0;
