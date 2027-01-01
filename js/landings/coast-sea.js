@@ -55,7 +55,7 @@ float top(vec2 p,float d,float z){ return surf(d,z).x+heave(p,d); }
 void main(){ float d=position.x, z=position.z, k=bend(z), s=-d; vec2 out_=vec2(1.,-k)*inversesqrt(1.+k*k), side=vec2(k,1.)*inversesqrt(1.+k*k), p=vec2(coastX(z)+d*sqrt(1.+k*k),z);
   float here=top(p,d,z), e=.10+.004*abs(d); vLean=vec2(0.); if(d<170.){ vec2 slope=vec2(top(p+out_*e,d+e,z)-here,top(p+side*e,d,z+e*side.y)-here)/e; vLean=out_*slope.x+side*slope.y; }
   float ground=textureLod(high,around(p),0.).r, y=SEA+here, front=-9.; if(s>-4.){ float b=beat(z), n=floor(b); front=reachOf(n,z)*surge(b-n)-s; float r=length(p), up=smoothstep(-1.,1.5,s);
-    float film=ground+.022+.0011*r+(.10*smoothstep(0.,2.2,front)+here*exp(-max(s,0.)*1.1)*smoothstep(0.,.5,front)*.6)*(1.-.5*(b-n)); y=mix(y,front>-.6-.02*r?film:ground-.15,s>0.?1.:0.); if(s<=0.) y=max(y,ground+.02); vLean*=1.-up; }
+    float thin=ground+.022+.0011*r, film=thin+(.10*smoothstep(0.,2.2,front)*smoothstep(0.,2.,s)+here*exp(-max(s,0.)*1.1)*smoothstep(0.,.5,front))*(1.-.5*(b-n)*smoothstep(0.,1.,s)); y=mix(max(y,thin),front>-.6-.02*r?film:ground-.15,smoothstep(-.7,.5,s)); vLean*=1.-up; }
   vAt=vec3(p.x,y,p.y); vIs=vec2(d,y-ground); gl_Position=projectionMatrix*viewMatrix*vec4(vAt,1.); }`;
 const FRAGMENT = `${COMMON} uniform vec3 sun; uniform float night; uniform vec3 rocks[ROCKS]; uniform vec4 lamp; varying vec3 vAt; varying vec2 vIs; varying vec2 vLean;
 #define CLOUD(p) textureLod(foam,p,2.)
@@ -63,7 +63,7 @@ ${AIR}${CLOUDS}${WAKE}
 void main(){ vec2 p=vAt.xz; float d=vIs.x, s=-d; vec3 sight=vAt-cameraPosition; float far=length(sight); vec3 ray=sight/far;
 #ifdef SHALLOW
   // Each sheet's edge on the sand, to the dot
-  float beats=beat(vAt.z), u=fract(beats), edge=s>-1.6?reachOf(floor(beats),vAt.z)*surge(u)-s:9.; if(s>0.&&edge<0.) discard;
+  float beats=beat(vAt.z), u=fract(beats), runs=s>-3.?reachOf(floor(beats),vAt.z)*surge(u):9., edge=runs-s; if(s>0.&&edge<0.) discard;
 #endif
   float pixel=length(fwidth(p)), calm=smoothstep(-1.,9.,d); vec4 wave=surf(d,p.y);
   // Ripples on the swell, from two pictures of them that drift across each other. Far away only the broad ones are left
@@ -97,11 +97,12 @@ void main(){ vec2 p=vAt.xz; float d=vIs.x, s=-d; vec3 sight=vAt-cameraPosition; 
   vec3 half_=normalize(sun-ray); float gloss=mix(620.,70.,smoothstep(.01,1.1,pixel)), glint=pow(max(dot(normalize(vec3(-lean.x*1.1,1.,-lean.y*1.1)),half_),0.),gloss)*gloss*.0105; vec3 path=daylight*glint*smoothstep(-.01,.03,sun.y)*(.25+.75*pow(1.-face,2.));
   float clear=(1.-murk)*(1.-F); vec3 col=body*murk*(1.-F)+mirror*F+path; col=mix(col,spray,white); clear*=1.-white;
   // By night the creatures in it flash where the water is torn: where waves break, along the edge on the sand, and round your finger. Up close you see them one by one
-  if(night>.004){ float spark=smoothstep(.62,.97,texture2D(foam,net*1.9+vec2(clock*.03,0.)).a)*close, torn=burst*(.35+.9*f1.g)+smoothstep(.55,1.05,left*.7+lace*.55)*.22, hand=stir.z*(.55+.9*f2.b+1.6*spark)+max(0.,stir.w)*.35; 
+  if(night>.004){ float spark=smoothstep(.62,.97,texture2D(foam,net*1.9+vec2(clock*.03,0.)).a)*close, torn=burst*(.12+1.9*lace*lace)+smoothstep(.55,1.05,left*.7+lace*.55)*.22, hand=stir.z*(.55+.9*f2.b+1.6*spark)+max(0.,stir.w)*.35; 
     col+=night*(seaGlow*(torn*(.45+1.6*spark)+hand)+vec3(.45,.85,1.)*(torn*spark*.35+stir.z*spark*.9)); }
   if(lamp.w>0.){ vec3 l=lamp.xyz-vAt; float near=length(l), size=.11*length(lamp.xz); col+=HAND*lamp.w*(.06+.5*pow(max(dot(n,normalize(l/near-ray)),0.),40.))/(1.+pow(near/size,2.))*(1.-clear); }
 #ifdef SHALLOW
-  float rim=smoothstep(0.,.035+pixel*1.5,edge); gl_FragColor=vec4(haze(col,ray,far),1.-clear)*rim;
+  // Between two waves the water thins out to nothing
+  float rim=smoothstep(0.,.035+pixel*1.5+2.2*(1.-smoothstep(.1,1.3,runs)),edge); gl_FragColor=vec4(haze(col,ray,far),1.-clear)*rim;
 #else
   gl_FragColor=vec4(haze(col,ray,far),1.);
 #endif
