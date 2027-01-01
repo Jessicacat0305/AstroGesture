@@ -82,18 +82,21 @@ const WAY = 'vec2 mapped(vec3 v){ return vec2(atan(v.x,-v.z)*.15915494+.5,asin(c
 const DRAW = `uniform sampler2D from; ${SHARP} uniform vec3 tip, tail, push, wind; uniform vec4 brush; uniform float dt, time, heal, keep, calm, comb; uniform sampler3D grains; ${WAY}
 const mat3 ASLANT=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6);   // noise has a grain along its axes, which would show as corners if you looked straight along one
 void main(){ float yaw=(at.x-.5)*6.2831853, up=(at.y-.5)*3.14159265, c=max(cos(up),.2); vec3 v=vec3(sin(yaw)*cos(up),sin(up),-cos(yaw)*cos(up)), e=vec3(cos(yaw),0.,sin(yaw)), n=cross(e,v);
+  // Most of the sky has nothing drawn in it, nor anywhere near
+  vec4 here=texture(from,at)*keep, most=abs(here); vec2 px=1./vec2(textureSize(from,0)); for(int i=0;i<4;i++) most=max(most,abs(texture(from,at+px*vec2(i%2*4-2,i/2*4-2)))*keep);
+  vec3 a=tip-tail; float k=clamp(dot(v-tail,a)/max(dot(a,a),1e-8),0.,1.), r=length(v-tail-a*k)/brush.y; if(max(max(most.r,most.a),max(most.g,most.b))<.003&&(brush.x<=0.||r>3.5)){ o=vec4(0.); return; }
   // Air runs round the hills of a slowly changing landscape, so that it curls and never piles up. It does so everywhere: if it stood still outside what you drew, the edges would be stuck and turn square
-  vec4 here=texture(from,at)*keep; float h=.032; vec3 w=v*1.1+vec3(0.,time*.006,0.);
+  float h=.032; vec3 w=v*1.1+vec3(0.,time*.006,0.);
   #define ROLL(q) (texture(grains,ASLANT*(q)).b+.5*texture(grains,(q)*ASLANT*2.3+.3).a)
   vec2 slope=vec2(ROLL(w+e*h)-ROLL(w-e*h),ROLL(w+n*h)-ROLL(w-n*h))/(2.*h);
   vec2 air=here.gb+vec2(-slope.y,slope.x)*.0105;
   vec3 blown=(wind-v*dot(wind,v))*abs(v.y); air+=vec2(dot(blown,e),dot(blown,n));   // and the wind takes it along, faster where the layer of cloud is nearer to you
-  vec2 back=at-air*dt*vec2(1./c,1.)*vec2(.15915494,.31830989), px=1./vec2(textureSize(from,0)); vec4 mild=texture(from,back), low=mild, high=mild;
-  for(int i=0;i<9;i++){ vec4 q=texture(from,back+px*1.5*vec2(i%3-1,i/3-1)); low=min(low,q); high=max(high,q); }
+  vec2 back=at-air*dt*vec2(1./c,1.)*vec2(.15915494,.31830989); vec4 mild=texture(from,back), low=mild, high=mild;
+  for(int i=0;i<4;i++){ vec4 q=texture(from,back+px*1.5*vec2(i%2*2-1,i/2*2-1)); low=min(low,q); high=max(high,q); }
   vec4 s=clamp(mix(sharp(from,back),mild,.25),low,high);   // never more than what was there, or the sharp edges would ring
   vec2 soft=vec2(0.); for(int i=0;i<4;i++) soft+=texture(from,back+px*3.*vec2(i%2*2-1,i/2*2-1)).gb*.25; s.gb=mix(s.gb,soft,.5);   // air drags along the air beside it
   s*=keep; s.r*=exp(-dt/heal); s.r-=sign(s.r)*min(abs(s.r),dt*.005); s.gb*=exp(-dt*calm); s.a*=exp(-dt/3.2);
-  if(brush.x>0.){ vec3 a=tip-tail; float k=clamp(dot(v-tail,a)/max(dot(a,a),1e-8),0.,1.), r=length(v-tail-a*k)/brush.y*(comb>0.?1.:.75+.5*texture(grains,v*2.9).b+.35*texture(grains,v*5.3+.4).a-.17), fast=length(push); vec3 past=push-blown; vec2 g=normalize(vec2(dot(past,e),dot(past,n))+1e-5), b=vec2(dot(v-tail-a*k,e),dot(v-tail-a*k,n));
+  if(brush.x>0.){ r*=(comb>0.?1.:.75+.5*texture(grains,v*2.9).b+.35*texture(grains,v*5.3+.4).a-.17); float fast=length(push); vec3 past=push-blown; vec2 g=normalize(vec2(dot(past,e),dot(past,n))+1e-5), b=vec2(dot(v-tail-a*k,e),dot(v-tail-a*k,n));
     float hole=exp(-r*r*r*r*.9)*brush.x, rim=exp(-(r-1.5)*(r-1.5)*8.)*.5*brush.x*(1.-smoothstep(-.1,.25,s.r));
     if(comb>0.){ float threads=.5+.5*cos(dot(b,vec2(-g.y,g.x))/brush.y*comb); hole*=threads*threads*threads; rim=0.; }   // each finger leaves a thread of its own
     s.r=max(s.r-rim*min(1.,dt*16.),mix(s.r,max(s.r,hole),1.-exp(-dt*70.)));
@@ -174,7 +177,7 @@ export const GLOBE = `vec4 globe(vec3 ray,vec3 m,float size){ float b=dot(ray,m)
 const OFFSETS = [[0, 0], [1, 1], [1, 0], [0, 1]], LAMPS = 5;   // the order in which each 2x2 points are done
 /* Builds the clouds of one world. shape: glsl `vec2 shape(vec3 p)`, the distance to the big forms and how billowy they are. look: the glsl described at MARCH. Without a shape, `further` gives all of them, and they can move. up: the lowest and highest place with cloud. deep: how much cloud your finger takes away, close to you and more for each kilometre further off. stride: longer steps for softer clouds. flat: they lie in level sheets, so a flat look may take longer steps. parts: whether your finger opens the clouds at all. wind: what carries off what it drew (kilometres a second, for each one of height between you and that layer), calm: how soon the air there rests, curl: how hard eddies spin off it, left and right in turn, comb: above 0 it is drawn in threads, and only while it moves.
    Gives back: lamps and hues (lights inside the cloud: where and how far they reach, 0 for none, and their colours), drawn (the finger's map), noise (round heads in r and g, soft hills in b and a), update(dt, time, camera) and warm */
-export function* makeClouds(world, { shape, look, up, uniforms = {}, air = '', reach = 330, deep = [1.2, .085], heal = 13, brush = .058, sharp = .6, steps = 92, lights = 4, dense = 3.8, stride = 1, parts = true, wind = new THREE.Vector3(), calm = 1.1, curl = 0, comb = 0, flat: even = false }) {
+export function* makeClouds(world, { shape, look, up, uniforms = {}, air = '', reach = 330, deep = [1.2, .085], heal = 13, brush = .058, sharp = .56, steps = 86, lights = 4, dense = 3.8, stride = 1, parts = true, wind = new THREE.Vector3(), calm = 1.1, curl = 0, comb = 0, flat: even = false }) {
     const { site, group } = world, noise = yield* makeGrains(), forms = shape ? yield* makeForms(shape, { ...uniforms, grains: { value: noise.texture } }, site.sun, new THREE.Vector2(...up)) : noise;
     const phone = matchMedia('(pointer: coarse)').matches, scale = phone ? .46 : sharp;
     const map = () => new THREE.WebGLRenderTarget(...DRAWN, { ...half, wrapS: THREE.RepeatWrapping }), maps = [map(), map()], now = new THREE.WebGLRenderTarget(4, 4, half), past = [0, 1].map(() => new THREE.WebGLRenderTarget(8, 8, half));
