@@ -14,7 +14,9 @@ const RINGS = [[1.637, .0006, .5], [1.652, .0006, .5], [1.666, .0006, .5], [1.75
 
 // --- The haze ---
 const SKY = GLOBE + POINTS + `
-uniform vec3 ringNormal,ringObserver,finger; uniform vec4 moons[4],hole; uniform float warm; uniform sampler2D ripples;
+uniform vec3 ringNormal,ringObserver,finger; uniform vec4 moons[4],hole,glint; uniform float warm; uniform sampler2D ripples;
+// One deck in the haze: how thick it is there, and how much its near side leans towards the Sun
+vec2 deck(vec2 q,float seed){ q=q*vec2(.34,.52)+vec2(time*.010,seed); float a=hills(q), b=hills(q+sunDir.xz*.16); return vec2(smoothstep(.34,.70,a),clamp((a-b)*3.2,-1.,1.)); }
 vec3 worldSky(vec3 ray,float angle){
   // Ripples: haze a little thicker and thinner, lit on the side that faces the Sun
   vec4 wave=texture2D(ripples,vec2(atan(ray.x,-ray.z)*.15915494+.5,asin(ray.y)*.31830989+.5)); float yaw=atan(ray.x,-ray.z); vec3 east=vec3(cos(yaw),0.,sin(yaw)), up=cross(east,ray);
@@ -32,8 +34,13 @@ vec3 worldSky(vec3 ray,float angle){
   float thick=mix(1.05+3.4*exp(-max(h,0.)*3.4)+1.4*smoothstep(.1,-.5,h),.012+2.3*exp(-abs(h+.01)*19.)+.20*exp(-abs(h)*5.),clear)*(1.+.55*side), veil=1.-exp(-max(thick,0.));
   float low=exp(-abs(h+.03)*2.6), c=max(cos(angle),0.); vec3 haze=mix(vec3(.062,.285,.365),vec3(.215,.585,.640),low)*mix(1.,.80,smoothstep(0.,-.7,h));
   haze+=vec3(.20,.36,.33)*(.42*pow(c,5.)*low+.80*pow(c,46.)); haze*=1.+(hills(vec2(ray.x*1.3+ray.z*.8+time*.004,h*15.))-.5)*.10*low; haze*=1.+side*2.2+steep*.7;
+  // Three soft decks drift by, two below you and one above, and between them it is darker the deeper you look
+  if(clear<1.){ float a=abs(h), seen=(1.-clear)*smoothstep(.02,.22,a); vec2 q=ray.xz/max(a,.02);
+    if(h<0.){ vec2 near=deck(q*1.3,3.), deep=deck(q*3.4+1.7,11.); haze=mix(haze,haze*vec3(.14,.34,.44),seen*(1.-.55*deep.x)*(1.-.75*near.x)*.85); haze*=1.+seen*(.26*deep.y+.46*near.y*near.x); haze+=vec3(.035,.060,.055)*near.x*seen; }
+    else { vec2 high=deck(q*1.1,23.); haze*=1.+seen*(.24*high.y+.20*(high.x-.5)); } }
   haze+=vec3(1.,.50,.20)*warm*(.16*exp(-acos(clamp(dot(ray,finger),-1.,1.))*13.)*(1.+2.*side));   // your hand lights the haze round it
   col=mix(col,haze,veil)+vec3(1.,.97,.90)*(.9*exp(-angle*190.)+.16*exp(-angle*34.))*mix(1.,.8,clear);
+  if(glint.w>0.){ vec3 o=ray-glint.xyz; col+=vec3(.90,1.,1.)*glint.w*exp(-dot(o,o)*380000.); }   // a diamond far off, for a moment
   return max(col,0.);
 }`;
 
@@ -134,17 +141,20 @@ export default {
     readings: ['About −195 °C', 'About 90% of your Earth weight', 'Winds up to about 900 km/h', '17 h 14 min'],
     sunNote: 'About 1/19 as wide as from Earth', sun: SUN, sunSize: rad(.014), pitch: .045, minPitch: -.62, height: 0, way: { from: 1340, glide: 1.1, eye: 60, air: { lit: [.62, 1.02, 1.06], deep: [.15, .44, .52], blaze: [1.7, 1.5, 1.9] } }, fov: 53,
     *build(world) {
-        const { finger } = world, ripples = makeRipples(world), hole = { value: new THREE.Vector4(0, 0, -1, 0) }, pointed = { value: finger.ray }, warm = { value: 0 };
-        const sky = buildSky(world, SKY, { ripples: ripples.seen, hole, finger: pointed, warm, moons: { value: MOONS.map(m => new THREE.Vector4(...m.direction, m.size)) }, ringNormal: { value: RING_NORMAL }, ringObserver: { value: RING_OBSERVER } });
+        const { finger } = world, ripples = makeRipples(world), hole = { value: new THREE.Vector4(0, 0, -1, 0) }, pointed = { value: finger.ray }, warm = { value: 0 }, glint = { value: new THREE.Vector4(0, 0, -1, 0) }, ahead = new THREE.Vector3(), rand = randomFrom(91);
+        const sky = buildSky(world, SKY, { ripples: ripples.seen, hole, finger: pointed, warm, glint, moons: { value: MOONS.map(m => new THREE.Vector4(...m.direction, m.size)) }, ringNormal: { value: RING_NORMAL }, ringObserver: { value: RING_OBSERVER } });
         world.landmarks.push({ name: 'Epsilon ring', note: 'Uranus’s brightest main ring', direction: ringDirection(2, -.045, RING_NORMAL) }, ...MOONS);
         yield; const diamonds = makeDiamonds(world); yield ripples.ready();
-        let clear = 0, wide = 0;
+        let clear = 0, wide = 0, due = 2.5, yaw = 0, from = 0;
         return {
             sky, heard: diamonds.heard, draws: ray => ray.y < .06, warm: [ripples.warm], update(dt, time, camera) {
                 // It clears from your finger outwards, and comes back everywhere at once
                 const wanted = finger.touching && (finger.still > .3 || diamonds.held); if (wanted && clear < .02) { hole.value.set(...finger.ray, 0); wide = 0; }
                 clear = damp(clear, wanted ? 1 : 0, wanted ? 2.4 : 1.1, dt); wide = wanted ? Math.min(3.8, wide + dt * (.5 + wide * 1.5)) : wide * Math.exp(-dt * .9); hole.value.w = clear < .004 ? 0 : wide;
-                warm.value = damp(warm.value, finger.touching ? 1 : 0, 6, dt); ripples.update(dt); diamonds.update(dt, clamp(wide / 1.6), wanted, camera);
+                warm.value = damp(warm.value, finger.touching ? 1 : 0, 6, dt); ripples.update(dt);
+                // Now and then, far away in the haze, one catches the Sun as it falls: a promise of what you find when you hold still
+                due -= dt; if (due < -2.6 || clear > .1) due = 4 + 4 * rand(); else if (due < 0) { if (!glint.value.w) { camera.getWorldDirection(ahead); yaw = Math.atan2(ahead.x, -ahead.z) + (rand() - .5) * .8; from = .07 + .16 * rand(); } const t = -due / 2.6; ahead.copy(direction(yaw, from - (reducedMotion ? 0 : .15 * t))); glint.value.set(ahead.x, ahead.y, ahead.z, 1e-4 + Math.sin(Math.PI * t) * (.3 + 4.5 * Math.max(0, Math.sin(t * 19)) ** 6)); } if (due > 0) glint.value.w = 0;
+                diamonds.update(dt, clamp(wide / 1.6), wanted, camera);
             },
         };
     },
