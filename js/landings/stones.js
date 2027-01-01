@@ -5,18 +5,18 @@ import { clamp, mix } from '../helpers.js';
 import { NOISE, randomFrom, STONE_NOISE, TAU, terrainNoise } from './detail.js';
 
 // A ball whose corners are each there only once, so that the faces around one share a smooth normal
-function ball(detail) {
+export function ball(detail) {
     const shape = new THREE.IcosahedronGeometry(1, detail), at = shape.attributes.position, seen = new Map(), corners = [], index = [], near = v => Math.round(v * 4000) + 8192;
     for (let i = 0; i < at.count; i++) { const x = at.getX(i), y = at.getY(i), z = at.getZ(i), key = (near(x) * 16384 + near(y)) * 16384 + near(z); let k = seen.get(key); if (k === undefined) { seen.set(key, k = corners.length / 3); corners.push(x, y, z); } index.push(k); }
     return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(corners, 3)).setIndex(index);
 }
 // A boulder: such a ball with flat sides cut off it, as if it had been knocked off a cliff, and then worn by blown sand for a very long time
-function boulder(seed, detail, sides = 17) {
+function boulder(seed, detail, sides = 26) {
     const rand = randomFrom(seed), shape = ball(detail), at = shape.attributes.position, v = new THREE.Vector3();
-    const cuts = Array.from({ length: sides }, () => { const y = rand() * 2 - 1, a = rand() * TAU, r = Math.sqrt(1 - y * y); return [new THREE.Vector3(r * Math.cos(a), y, r * Math.sin(a)), mix(.60, .95, rand())]; });
+    const cuts = Array.from({ length: sides }, () => { const y = rand() * 2 - 1, a = rand() * TAU, r = Math.sqrt(1 - y * y); return [new THREE.Vector3(r * Math.cos(a), y, r * Math.sin(a)), mix(.66, .93, rand())]; });
     for (let i = 0; i < at.count; i++) {
-        v.fromBufferAttribute(at, i).normalize(); let worn = 0; for (const [n, far] of cuts) { const k = v.dot(n); if (k > .05) worn += (k / far) ** 22; }
-        v.multiplyScalar(Math.min(1.15, worn ** (-1 / 22)) * (1 + .07 * (terrainNoise(v.x * 4 + seed, v.z * 4 + v.y * 3) - .5))); at.setXYZ(i, v.x, v.y, v.z);
+        v.fromBufferAttribute(at, i).normalize(); let worn = 0; for (const [n, far] of cuts) { const k = v.dot(n); if (k > .05) worn += (k / far) ** 30; }
+        v.multiplyScalar(Math.min(1.12, worn ** (-1 / 30)) * (1 + .13 * (terrainNoise(v.x * 3.1 + seed, v.z * 3.1 + v.y * 2.7) - .5) + .07 * (terrainNoise(v.x * 9 + v.y * 5, v.z * 9 - v.y * 7 + seed) - .5))); at.setXYZ(i, v.x, v.y, v.z);
     }
     shape.computeVertexNormals(); return shape;
 }
@@ -53,8 +53,8 @@ export function* strewStones({ group }, ground, { face, seed, big = [], many = 0
         shape.setAttribute('kept', new THREE.InstancedBufferAttribute(kept, 2)); mesh.frustumCulled = false; group.add(mesh);
     };
     const strewn = (n, from, to, [low, high], power) => { const out = []; for (let i = 0; i < n * 6 && out.length < n; i++) { const a = rand() * TAU, r = from * (to / from) ** rand(), x = Math.sin(a) * r, z = -Math.cos(a) * r; if (accept(x, z, rand)) out.push([x, z, mix(low, high, rand() ** power)]); } return out; };
-    for (let i = 0; i < big.length; i += 2) { lay(boulder(seed + i * 7, 12), big.slice(i, i + 2)); yield; }
-    for (let k = 0; k < 4 && many; k++) { lay(boulder(seed + 50 + k * 13, 6, 14), strewn(many / 4, near * 1.6, reach, sizes, 3)); yield; }
+    for (let i = 0; i < big.length; i += 2) { lay(boulder(seed + i * 7, 16), big.slice(i, i + 2)); yield; }
+    for (let k = 0; k < 4 && many; k++) { lay(boulder(seed + 50 + k * 13, 6, 20), strewn(many / 4, near * 1.6, reach, sizes, 3)); yield; }
     for (let k = 0; k < 3 && pebbles; k++) { lay(boulder(seed + 90 + k * 17, 2, 12), strewn(pebbles / 3, near * .7, reach * .5, [.012, .055], 2)); yield; }
     return casts;
 }
@@ -69,7 +69,7 @@ export function* raiseMesa({ group }, ground, { face, x, z, wide, deep, tall, tu
         const [drop, share, run, hard] = rows[j];
         for (let i = 0; i <= sides; i++) {
             const a = i % sides / sides * TAU, c = Math.cos(a), s = Math.sin(a), ring = (f, k) => terrainNoise(c * f + shift + k, s * f + k * 3.1);
-            const gully = (1 - Math.abs(2 * ring(5.2, 4) - 1)) ** 3 * .62 + (1 - Math.abs(2 * ring(13, 9) - 1)) ** 3 * .34, loose = clamp(drop / 50);
+            const cut = n => (1 - Math.hypot(2 * n - 1, .10)) ** 2, gully = cut(ring(4.3, 4)) * .74 + cut(ring(11, 9)) * .30, loose = clamp(drop / 50);
             const edge = .74 + .42 * ring(1.3, 1) + .22 * ring(3.1, 2), flute = (ring(31, drop * .07) - .5) * (hard ? 4.5 : 2) + (ring(83, drop * .21) - .5) * (hard ? 2.4 : .8);
             const r = share * edge, far = share === 1 ? (run * (1 - .25 * gully * loose) + flute - gully * 15 * (1 - loose * .5)) * scale : 0, o = (j * (sides + 1) + i) * 3, px = c * (wide * r + far), pz = s * (deep * r + far), ct = Math.cos(turn), st = Math.sin(turn);
             at[o] = x + px * ct - pz * st; at[o + 2] = z + px * st + pz * ct; at[o + 1] = foot + tall - (drop + (share < 1 ? 0 : (ring(9, 5) - .5) * 5 * clamp(drop / 8) * (1 - clamp(drop / 110))) + (share < 1 ? (ring(6, 7) - .5) * 3 : 0)) * scale;

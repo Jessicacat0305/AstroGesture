@@ -45,8 +45,9 @@ vec3 sunlight(vec3 ray, float angle) {
 }
 `;
 
-// glsl has to hold `vec3 worldSky(vec3 ray, float angle)`: what you see that way, `angle` being how far it is from the Sun. `more` are uniforms of your own, declared in glsl
-export function buildSky({ site, weather, group }, glsl, more = {}) {
+// glsl has to hold `vec3 worldSky(vec3 ray, float angle)`: what you see that way, `angle` being how far it is from the Sun. `more` are uniforms of your own, declared in glsl.
+// disc: a `vec3 sunlight(vec3 ray, float angle)` of your own, for what shines there
+export function buildSky({ site, weather, group }, glsl, more = {}, disc = SKY_SUN) {
     const { time, gust, flash } = weather;
     const sky = new THREE.Mesh(new THREE.SphereGeometry(SKY_RADIUS, 36, 22), new THREE.ShaderMaterial({
         defines: { WORLD: site.kind }, side: THREE.BackSide, depthWrite: false,
@@ -59,8 +60,8 @@ export function buildSky({ site, weather, group }, glsl, more = {}) {
             uniform vec3 sunDir;
             varying vec3 vRay;
             ${NOISE}
-            ${SKY_SUN}
             ${glsl}
+            ${disc}
             void main() {
                 vec3 ray=normalize(vRay);
                 float angle=atan(length(cross(ray,sunDir)),dot(ray,sunDir));

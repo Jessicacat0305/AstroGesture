@@ -11,6 +11,8 @@ import { clamp, damp, mix, reducedMotion } from './helpers.js';
 import { direction, smooth } from './landings/detail.js';
 import { createWeather, updateWeather } from './landings/weather.js';
 import { breathe, CHANGE, fall, glide, makeWay, melt, SECONDS } from './landings/way.js';
+import { closeLens, lean, lens } from './landings/lens.js';
+import { dab, picture } from './landings/bake.js';
 import mercury from './landings/mercury.js';
 import venus from './landings/venus.js';
 import earth from './landings/earth.js';
@@ -38,6 +40,7 @@ let preview = 0, previewSite = null;
 
 export const canLand = () => !!landingSite() && !visit && !isFlying() && !state.sheet && state.allow.land;
 export const surfaceObjects = () => surfaceMode() === 'landed' ? visit.world.landmarks : null;
+export const leansTo = () => visit?.world?.wonders?.map(w => w.direction);   // which ways there is something to hold still on in the sky (js/landings/lens.js)
 export const surfaceMode = () => visit && (visit.back ? 'lifting' : visit.progress < 1 ? 'diving' : 'landed');
 export function readSurfaceSound(out) {
     out.kind = visit?.site.kind;
@@ -46,13 +49,14 @@ export function readSurfaceSound(out) {
     out.rush = visit?.site.way.air && !reducedMotion ? smooth(.04, .40, out.progress) * (1 - smooth(.62, .97, out.progress)) : 0;   // how loudly the air goes past
     out.gust = visit?.world?.weather.gust.value ?? 0;
     out.flash = visit?.world?.weather.flash.value ?? 0;
+    out.heard = visit?.world?.heard; out.hush = lens.open;   // what your finger does to it and what it sets going (see js/sound.js), and how far you have leant in to something in the sky
 }
 
 // --- Getting a place ready ---
 // Building one takes a while, and so does the graphics card's first look at each of its shaders. So it is done bit by bit while you look at that world from
 // space, and if you dive sooner, on the way down. What `build` in the place's own file gives back is added to its world: sky (kept round your eyes),
-// update(dt, time) for every frame that you are there, and warm: a list of functions that each draw something for the first time
-const BUILD_MS = 3, HURRY_MS = 6, places = new Map();
+// update(dt, time) for every frame that you are there, and warm: a list of brushes, or of functions, that each draw something for the first time
+const BUILD_MS = 3, HURRY_MS = 6, places = new Map(), stamp = picture(1, 1);
 function* make(site, it) {
     if (!reducedMotion) yield* makeWay();
     const group = new THREE.Group(), time = { value: 0 }; group.name = site.caption;
@@ -61,7 +65,7 @@ function* make(site, it) {
     const was = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget2); const ready = renderer.compileAsync(group, surfaceCamera); renderer.setRenderTarget(was);
     yield ready;   // the browser builds them on other threads
     for (let more = true; more && !it.hurry;) { more = small(group, surfaceCamera, true, 1); yield; }
-    for (const draw of world.warm ?? []) { if (it.hurry) break; draw(); yield; }
+    for (const draw of world.warm ?? []) { if (it.hurry) break; if (draw.isMaterial) dab(stamp, draw); else draw(); yield; }
     group.traverse(o => { if (o.castShadow && o.shadow) o.shadow.needsUpdate = true; });   // shadows that are drawn once were drawn of that postage stamp
     group.visible = false; scene.add(group);
     return world;
@@ -95,7 +99,7 @@ export function beginDive() {
     if (!canLand()) return false;
     const site = landingSite();
     visit = { site, world: null, weatherTime: 0, progress: reducedMotion ? 0 : preview * DIP, pace: 0, waited: 0, stood: 0, back: false, after: null, yaw: 0, pitch: site.pitch, lookYaw: 0, lookPitch: site.pitch };
-    clearDive(); preview = 0;
+    clearDive(); closeLens(); preview = 0;
     return true;
 }
 
@@ -108,7 +112,7 @@ export function liftOff(after = null) {
 
 export function turnSurface(dx, dy) {
     if (!visit) return false;
-    if (surfaceMode() === 'landed') {
+    if (surfaceMode() === 'landed' && !pointer.draws) {
         visit.yaw -= dx * HEAD_TURN;
         visit.pitch = clamp(visit.pitch - dy * HEAD_TURN, visit.site.minPitch ?? MIN_PITCH, MAX_PITCH);
     }
@@ -128,20 +132,23 @@ export function surfaceMoved() {
 
 // --- Your finger ---
 // Where it points from your eyes. It draws while it moves, and a place does its great thing when it is held still. Looking round (pinching, or dragging) is neither.
-// touching: it is on the place and not on a button. ray: which way it points. still: for how many seconds it has pointed the same way. speed: how fast it goes, in radians a second
-export const finger = { touching: false, ray: new THREE.Vector3(0, 0, -1), still: 0, speed: 0 };
+// A finger on glass can't point without pressing. So what it begins on the ground is drawn, and what it begins in the sky turns your head.
+// free: it points at the place, and not at a button. touching: and nothing else is going on. ray: which way it points. still: for how many seconds it has pointed the same way. speed: how fast it goes, in radians a second
+export const finger = { free: false, touching: false, ray: new THREE.Vector3(0, 0, -1), still: 0, speed: 0 };
 const TREMOR = { mouse: .008, hand: .05 };   // how far a finger held still wanders, in radians: a hand in the air is never quite still
 const rested = new THREE.Vector3(), pointed = new THREE.Vector3();
+const aimed = () => pointed.set(pointer.x, pointer.y, .5).unproject(surfaceCamera).sub(surfaceCamera.position).normalize();
+export const takesFinger = () => surfaceMode() === 'landed' && !lens.held && !!visit.world.draws?.(aimed());
 function feel(dt) {
-    const on = surfaceMode() === 'landed' && pointer.visible && !pointer.dragging && !onControls() && !state.sheet;
-    pointed.set(pointer.x, pointer.y, .5).unproject(surfaceCamera).sub(surfaceCamera.position).normalize();
-    if (!on || !finger.touching) { finger.still = finger.speed = 0; rested.copy(pointed); }
+    const free = surfaceMode() === 'landed' && pointer.visible && !onControls() && !state.sheet && (pointer.touch ? pointer.draws || pointer.pressed && !pointer.dragging : !pointer.dragging);
+    aimed();
+    if (!free || !finger.free) { finger.still = finger.speed = 0; rested.copy(pointed); }
     else {
         finger.speed = damp(finger.speed, pointed.angleTo(finger.ray) / Math.max(dt, 1e-3), 14, dt);
         if (pointed.angleTo(rested) < TREMOR[pointer.source]) finger.still += dt; else { finger.still = 0; rested.copy(pointed); }
         rested.lerp(pointed, 1 - Math.exp(-1.2 * dt)).normalize();
     }
-    finger.touching = on; finger.ray.copy(pointed);
+    finger.free = free; finger.touching = free && !lens.held && lens.open < .1; finger.ray.copy(pointed);
 }
 
 export function updateSurface(dt) {
@@ -206,6 +213,7 @@ export function updateSurface(dt) {
         yaw += buffet * Math.sin(t*7.3) + bob * .011 * Math.sin(t*.81);
         pitch += buffet * .57 * Math.sin(t*9.1) + bob * .009 * Math.sin(t*.67);
     }
+    ({ yaw, pitch, fov: surfaceCamera.fov } = lean(dt, here.wonders, finger, pointer, { yaw, pitch, fov: surfaceCamera.fov }, surfaceCamera.aspect));
     surfaceCamera.lookAt(projectedSun.copy(surfaceCamera.position).add(direction(yaw, pitch, viewDirection)));
     surfaceCamera.updateProjectionMatrix(); surfaceCamera.updateMatrixWorld();
     here.sky.position.copy(surfaceCamera.position);
@@ -215,6 +223,6 @@ export function updateSurface(dt) {
     grade.bars.value = grade.warp.value = 0;
     projectedSun.copy(surfaceCamera.position).addScaledVector(site.sun, 1000).project(surfaceCamera);
     grade.sun.value.set((projectedSun.x + 1) / 2, (projectedSun.y + 1) / 2,
-        projectedSun.z < 1 && Math.abs(projectedSun.x) < 1 && Math.abs(projectedSun.y) < 1 ? SUN_FLARES[site.kind] * (1 - .42 * weather.gust.value) * smooth(.7, 1, p) : 0);
+        projectedSun.z < 1 && Math.abs(projectedSun.x) < 1 && Math.abs(projectedSun.y) < 1 ? SUN_FLARES[site.kind] * (1 - .42 * weather.gust.value) * smooth(.7, 1, p) * (1 - smooth(0, .3, lens.open)) : 0);
     return surfaceCamera;
 }
