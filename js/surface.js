@@ -39,7 +39,7 @@ export const canLand = () => !!landingSite() && !visit && !isFlying() && !state.
 export const surfaceObjects = () => surfaceMode() === 'landed' ? visit.world.landmarks : null;
 export const surfaceMode = () => visit && (visit.back ? 'lifting' : visit.progress < 1 ? 'diving' : 'landed');
 export function readSurfaceSound(out) {
-    out.kind = visit?.world.site.kind;
+    out.kind = visit?.site.kind;
     out.mode = surfaceMode();
     out.progress = visit?.progress ?? 0;
     out.gust = visit?.world?.weather.gust.value ?? 0;
@@ -214,7 +214,7 @@ export function updateSurface(dt) {
     surfaceCamera.updateProjectionMatrix(); surfaceCamera.updateMatrixWorld();
     world.sky.position.copy(surfaceCamera.position);
     feel(dt);
-    world.update?.(dt, world.time.value);
+    world.update?.(dt, world.time.value, surfaceCamera);
     grade.bars.value = grade.warp.value = 0;
     projectedSun.copy(surfaceCamera.position).addScaledVector(site.sun, 1000).project(surfaceCamera);
     grade.sun.value.set((projectedSun.x + 1) / 2, (projectedSun.y + 1) / 2,
