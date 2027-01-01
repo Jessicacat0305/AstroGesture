@@ -6,7 +6,7 @@ import { GLOBE, makeClouds, SHARP } from './clouds.js';
 import { buildSky, ringDirection, RING_OBSERVER } from './sky.js';
 import { passingGrains } from './weather.js';
 
-const IO = direction(.05, .285), EUROPA = direction(.235, .215), RING_NORMAL = new THREE.Vector3(-.24,.73,.64).normalize(), UP = [-50, 34];
+const IO = direction(.05, .235), EUROPA = direction(.235, .215), RING_NORMAL = new THREE.Vector3(-.24,.73,.64).normalize(), UP = [-50, 34];
 
 // The towers, in kilometres: where, how wide, how high above your eyes, and how far they lean with the wind
 const TOWERS = [
@@ -190,6 +190,6 @@ export default {
         passingGrains(world.group, world.weather, world.renderHeight, false); yield;
         const list = puffs(), data = new THREE.DataTexture(list, list.length / 4, 1, THREE.RGBAFormat, THREE.FloatType); data.needsUpdate = true;
         const clouds = yield* makeClouds(world, { shape: SHAPE, air: AIR, look: LOOK, up: UP, uniforms: { gloom, shade, puffs: { value: data } } }), thunder = storm(world, clouds, list, gloom);
-        return { sky, wonders: [look], heard, draws: ray => ray.y < .17, warm: clouds.warm, update(dt, time, camera) { near.value = look.near ?? 0; heard.rub = clouds.rub(.3); const way = (time + 52) % 64 - 32; shade.value.set(way * 9, -95 - way * 1.5); thunder(dt); clouds.update(dt, time, camera); } };
+        return { sky, wonders: [look], heard, draws: ray => ray.y < .11, warm: clouds.warm, update(dt, time, camera) { near.value = look.near ?? 0; heard.rub = clouds.rub(.3); const way = (time + 52) % 64 - 32; shade.value.set(way * 9, -95 - way * 1.5); thunder(dt); clouds.update(dt, time, camera); } };
     },
 };
