@@ -49,19 +49,21 @@ const SHEET = 7.5, CLEAR = 14;   // how far up the sand the mesh goes, and how f
 
 const COMMON = `${ROUND}${NOISE}${SHORE} uniform sampler2D high, chop; uniform float time;
 `;
-const VERTEX = `${COMMON} varying vec3 vAt; varying vec3 vIs; varying vec2 vLean;
+const VERTEX = `${COMMON} varying vec3 vAt; varying vec2 vIs; varying vec2 vLean;
 float heave(vec2 p,float d){ return (sin(dot(p,vec2(.47,.21))+clock*.67)*.10+sin(dot(p,vec2(1.08,-.15))+clock*.89)*.045+sin(dot(p,vec2(1.21,1.23))+clock*1.1)*.022)*smoothstep(3.,16.,d)*(1.-smoothstep(60.,140.,d)); }
 float top(vec2 p,float d,float z){ return surf(d,z).x+heave(p,d); }
 void main(){ float d=position.x, z=position.z, k=bend(z), s=-d; vec2 out_=vec2(1.,-k)*inversesqrt(1.+k*k), side=vec2(k,1.)*inversesqrt(1.+k*k), p=vec2(coastX(z)+d*sqrt(1.+k*k),z);
   float here=top(p,d,z), e=.10+.004*abs(d); vLean=vec2(0.); if(d<170.){ vec2 slope=vec2(top(p+out_*e,d+e,z)-here,top(p+side*e,d,z+e*side.y)-here)/e; vLean=out_*slope.x+side*slope.y; }
   float ground=textureLod(high,around(p),0.).r, y=SEA+here, front=-9.; if(s>-4.){ float b=beat(z), n=floor(b); front=reachOf(n,z)*surge(b-n)-s; float r=length(p), up=smoothstep(-1.,1.5,s);
-    float film=ground+.022+.0011*r+(.10*smoothstep(0.,2.2,front)+here*exp(-max(s,0.)*1.1)*smoothstep(0.,.5,front)*.6)*(1.-.5*(b-n)); y=mix(y,front>-.5?film:ground-.15,s>0.?1.:0.); if(s<=0.) y=max(y,ground+.02); vLean*=1.-up; }
-  vAt=vec3(p.x,y,p.y); vIs=vec3(d,y-ground,front); gl_Position=projectionMatrix*viewMatrix*vec4(vAt,1.); }`;
-const FRAGMENT = `${COMMON} uniform vec3 sun; uniform float night; uniform vec3 rocks[ROCKS]; uniform vec4 lamp; varying vec3 vAt; varying vec3 vIs; varying vec2 vLean;
+    float film=ground+.022+.0011*r+(.10*smoothstep(0.,2.2,front)+here*exp(-max(s,0.)*1.1)*smoothstep(0.,.5,front)*.6)*(1.-.5*(b-n)); y=mix(y,front>-.6-.02*r?film:ground-.15,s>0.?1.:0.); if(s<=0.) y=max(y,ground+.02); vLean*=1.-up; }
+  vAt=vec3(p.x,y,p.y); vIs=vec2(d,y-ground); gl_Position=projectionMatrix*viewMatrix*vec4(vAt,1.); }`;
+const FRAGMENT = `${COMMON} uniform vec3 sun; uniform float night; uniform vec3 rocks[ROCKS]; uniform vec4 lamp; varying vec3 vAt; varying vec2 vIs; varying vec2 vLean;
+#define CLOUD(p) textureLod(foam,p,2.)
 ${AIR}${CLOUDS}${WAKE}
 void main(){ vec2 p=vAt.xz; float d=vIs.x, s=-d; vec3 sight=vAt-cameraPosition; float far=length(sight); vec3 ray=sight/far;
 #ifdef SHALLOW
-  if(s>0.&&vIs.z<0.) discard;
+  // Each sheet's edge on the sand, to the dot
+  float beats=beat(vAt.z), u=fract(beats), edge=s>-1.6?reachOf(floor(beats),vAt.z)*surge(u)-s:9.; if(s>0.&&edge<0.) discard;
 #endif
   float pixel=length(fwidth(p)), calm=smoothstep(-1.,9.,d); vec4 wave=surf(d,p.y);
   // Ripples on the swell, from two pictures of them that drift across each other. Far away only the broad ones are left
@@ -86,7 +88,7 @@ void main(){ vec2 p=vAt.xz; float d=vIs.x, s=-d; vec3 sight=vAt-cameraPosition; 
   vec2 net=vec2(p.y+.3*p.x,d*1.25); float close=1.-smoothstep(.02,.35,pixel); vec4 f1=texture2D(foam,net*.145+vec2(0.,clock*.012)), f2=texture2D(foam,net*.41+.37); float lace=mix(f1.g*.9,f1.b*.62+f2.b*.38,close)+.25*(f1.r-.5);
   float x=wave.y, burst=wave.z*smoothstep(-.055,-.02,x)*(1.-smoothstep(.0,.055+.05*f1.r,x))*smoothstep(.25,.6,wave.w+f1.r*.5), left=wave.z*(1.-smoothstep(0.,.62,x))*step(-.02,x)*smoothstep(-.5,1.5,d)*.62; burst=max(burst,smoothstep(.75,1.,wave.x/.72)*.5*(1.-wave.z));
 #ifdef SHALLOW
-  if(s>-1.5){ float u=fract(beat(p.y)), edge=vIs.z; left=max(left*smoothstep(0.,-1.5,s),(1.-smoothstep(.0,2.8,edge))*(.62-.45*u)*smoothstep(-1.5,0.,s)); burst=max(burst,(1.-smoothstep(.0,.10+.16*f1.r,edge))*(1.-.6*u)*smoothstep(-.8,.1,s)); }
+  if(s>-1.5){ left=max(left*smoothstep(0.,-1.5,s),(1.-smoothstep(.0,2.8,edge))*(.62-.45*u)*smoothstep(-1.5,0.,s)); burst=max(burst,(1.-smoothstep(.0,.10+.16*f1.r,edge))*(1.-.6*u)*smoothstep(-.8,.1,s)); }
 #endif
   for(int i=0;i<ROCKS;i++){ float o=length((p-rocks[i].xy)*vec2(1.,1.1))-rocks[i].z*.92; left=max(left,(1.-smoothstep(0.,.9,o+.3*sin(clock*.8+float(i))))*.62); }
   left=max(left,stir.w*.62*(1.-.55*night)); float white=max(smoothstep(1.-left,1.45-left,lace+.18)*step(.01,left),smoothstep(.12,.75,burst*(.55+.75*f2.g+.5*lace))); white*=mix(.92,.75,close*f2.a);
@@ -99,7 +101,7 @@ void main(){ vec2 p=vAt.xz; float d=vIs.x, s=-d; vec3 sight=vAt-cameraPosition; 
     col+=night*(seaGlow*(torn*(.45+1.6*spark)+hand)+vec3(.45,.85,1.)*(torn*spark*.35+stir.z*spark*.9)); }
   if(lamp.w>0.){ vec3 l=lamp.xyz-vAt; float near=length(l), size=.11*length(lamp.xz); col+=HAND*lamp.w*(.06+.5*pow(max(dot(n,normalize(l/near-ray)),0.),40.))/(1.+pow(near/size,2.))*(1.-clear); }
 #ifdef SHALLOW
-  float edge=s>-.3?smoothstep(0.,.035+pixel*1.5,s>0.?vIs.z:9.):1.; gl_FragColor=vec4(haze(col,ray,far)*edge,1.-clear*1.)*vec4(1.,1.,1.,edge);
+  float rim=smoothstep(0.,.035+pixel*1.5,edge); gl_FragColor=vec4(haze(col,ray,far),1.-clear)*rim;
 #else
   gl_FragColor=vec4(haze(col,ray,far),1.);
 #endif

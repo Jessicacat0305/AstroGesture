@@ -29,7 +29,7 @@ float reachOf(float n,float z){ float big=hash21(vec2(n,17.)); return (2.1+4.6*b
 float surge(float u){ return sin(3.14159*pow(max(u,1e-4),.6)); }
 // For how many seconds the water has been gone from a place s metres inland: 0 while it is there
 float since(float s,float z){ if(s<=0.) return 0.; float b=beat(z), n=floor(b), u=b-n, best=90.;
-  for(int i=0;i<3;i++){ float q=s/reachOf(n-float(i),z); if(q<1.){ float a=asin(q)/3.14159, left=pow(1.-a,1.6667); if(i==0&&u<pow(a,1.6667)) continue; best=min(best,max(0.,(u+float(i)-left)*PERIOD)); } }
+  for(int i=0;i<3;i++){ float q=s/reachOf(n-float(i),z); if(q<1.){ float a=asin(q)/3.14159, left=pow(1.-a,1.6667); if(i==0&&u<pow(a,1.6667)) continue; best=min(best,max(0.,(u+float(i)-left)*PERIOD)+50.*smoothstep(.84,1.,q)); } }   // it only just got to the last of it
   return best; }
 // A wave d metres out. How high, where in the wave that is (0 at its crest, less in front of it), how far it has broken, and how big a wave it is
 vec4 surf(float d,float z){ float b=beat(z)+.3*(sqrt(.833*max(d,0.)+2.45)-1.5652), n=floor(b+.5), x=b-n, big=hash21(vec2(n,17.)), at=4.5+5.5*noise2(vec2(z*.05,n*1.7));
@@ -50,7 +50,7 @@ const FOAM = `${TILE} void main(){ vec2 x=gl_FragCoord.xy/dots, w=vec2(mist(x+.2
 const CHOP = `${TILE} float h(vec2 x){ vec2 w=vec2(mist(x,3.),mist(x+.5,3.))-.5; x+=w*.14; float s=0., a=1., n=7.; for(int i=0;i<5;i++){ float v=loose(x*vec2(1.)+float(i)*.31,n); s+=a*(1.-abs(2.*v-1.)*.8-.2*v); n=floor(n*1.9); a*=.52; } return s; }
   void main(){ vec2 x=gl_FragCoord.xy/dots, e=vec2(1./dots,0.); gl_FragColor=vec4(h(x+e)-h(x-e),h(x+e.yx)-h(x-e.yx),h(x)*.5,1.); }`;
 export function paintTiles() {
-    const fine = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, wrapT: THREE.RepeatWrapping }, foam = picture(1024, 1024, fine), chop = picture(512, 512, fine);
+    const fine = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, wrapT: THREE.RepeatWrapping }, foam = picture(1024, 1024, { ...fine, type: THREE.UnsignedByteType, anisotropy: 4 }), chop = picture(512, 512, fine);
     return { foam, chop, jobs: [[brush(FOAM, { dots: { value: 1024 } }), foam, 12], [brush(CHOP, { dots: { value: 512 } }), chop, 4]] };
 }
 
@@ -75,29 +75,34 @@ uniform vec3 daylight, skyHigh, skyLow, seaGlow;
 float airMass(float h){ return 1./(h+.105*exp(-h*10.)+.008); }
 // The air that way, without its clouds: day, the colours after the Sun has gone, and night, each as strong as the height of the Sun makes it
 vec3 air(vec3 ray){ float h=max(ray.y,0.), up=max(sun.y,.045), mu=dot(ray,sun), m=airMass(h), flat_=dot(ray.xz,sun.xz)/max(length(ray.xz)*length(sun.xz),1e-4), side=.5+.5*flat_, day=smoothstep(-.11,.12,sun.y);
-  vec3 blue=(1.-exp(-vec3(.047,.108,.246)*m))*vec3(.16,.50,1.)*.75*(1.+mu*mu), red=exp(-vec3(.047,.108,.246)*airMass(up)*.79);
+  vec3 blue=(1.-exp(-vec3(.047,.108,.246)*m))*vec3(.15,.56,.93)*.75*(1.+mu*mu), red=exp(-vec3(.047,.108,.246)*airMass(up)*.79);
   float warm=pow(max(mu,0.),12.)*exp(-h*4.2), dust=(1.-exp(-.036*m))*.33/pow(1.68-1.64*mu,1.5); dust/=1.+1.7*dust;
-  vec3 col=(blue*.62*(1.-warm*.92)+dust*red*vec3(.95,.70,.42)+vec3(.40,.185,.05)*warm*(.5+.5*exp(-h*17.))+vec3(.009,.022,.056)*(1.-warm*.6))*day*day;
+  vec3 col=(blue*.62*(1.-warm*.92)+dust*red*vec3(.95,.80,.47)+vec3(.40,.185,.05)*warm*(.5+.5*exp(-h*17.))+vec3(.009,.022,.056)*(1.-warm*.6))*day*day;
   float gone=1.-smoothstep(-.23,.02,sun.y), dusk_=(1.-smoothstep(-.02,.13,sun.y))*mix(1.,.085,gone), low=1.+1.9*gone;
   col+=dusk_*(vec3(1.10,.34,.055)*exp(-h*11.*low)*pow(side,4.)+vec3(.72,.38,.14)*exp(-h*4.6*low)*pow(side,3.)+vec3(.16,.085,.11)*exp(-pow((h-.30/low)/.20,2.))*(.25+.75*side)+vec3(.035,.135,.28)*exp(-h*1.1)+vec3(.20,.085,.13)*exp(-pow((h-.15)/.085,2.))*(1.-side));
   return col+vec3(.0020,.0062,.0140)+vec3(.0050,.0090,.0130)*exp(-h*6.); }
 vec3 heaven(vec3 n){ return mix(skyLow,skyHigh,.5+.5*n.y)+skyLow*1.3*max(0.,dot(n,normalize(vec3(sun.x,.25,sun.z)))); }
 float shaded(vec3 p){ return 1.; }
-vec3 haze(vec3 col,vec3 ray,float far){ return mix(col,air(vec3(ray.x,max(ray.y,.014),ray.z))*.86,1.-exp(-far*.00062)); }
+// Most of it hangs low over the water: 900 m up there is a third as much
+vec3 distance_(vec3 ray){ return air(vec3(ray.x,max(ray.y,.014),ray.z))*.86; }
+vec3 haze(vec3 col,vec3 ray,float far){ float k=ray.y*far/900., way=far*exp(-max(cameraPosition.y,0.)/900.)*(abs(k)<.001?1.:(1.-exp(-k))/k); return mix(col,distance_(ray),1.-exp(-way*.00062)); }
 `;
 
 // Banks of cloud far out over the sea and long feathers high up. They take the colours of the evening one after the other, and then stand black against what is left of it
 export const CLOUDS = `
 uniform sampler2D foam; uniform vec3 cloudLit, cloudDark;
+#ifndef CLOUD
+#define CLOUD(p) texture2D(foam,p)
+#endif
 vec4 clouds(vec3 ray){ if(ray.y<.012) return vec4(0.); vec2 q=ray.xz/(ray.y+.085), to=normalize(sun.xz), drift=vec2(clock*.0011,clock*.0004); float mu=max(dot(ray,sun),0.);
-  vec2 f=vec2(dot(q,vec2(.86,.51)),dot(q,vec2(-.51,.86)))*vec2(.060,.018)+drift; vec2 warp=(texture2D(foam,f*.7+.3).rg-.5)*.10;
-  float high=texture2D(foam,f+warp).r*.62+texture2D(foam,f*vec2(2.3,4.1)+warp*1.7).g*.38, feather=smoothstep(.49,.74,high)*smoothstep(.10,.30,ray.y)*(1.-smoothstep(.62,.95,ray.y)*.7);
-  vec2 b=q*.031+drift*1.6+vec2(.37,.12); float heap=texture2D(foam,b).g*.70+texture2D(foam,b*3.7).r*.30, next=texture2D(foam,b+to*.010).g*.70+texture2D(foam,b*3.7+to*.03).r*.30;
+  vec2 f=vec2(dot(q,vec2(.86,.51)),dot(q,vec2(-.51,.86)))*vec2(.060,.018)+drift; vec2 warp=(CLOUD(f*.7+.3).rg-.5)*.10;
+  float high=CLOUD(f+warp).r*.62+CLOUD(f*vec2(2.3,4.1)+warp*1.7).g*.38, feather=smoothstep(.49,.74,high)*smoothstep(.10,.30,ray.y)*(1.-smoothstep(.62,.95,ray.y)*.7);
+  vec2 b=q*.031+drift*1.6+vec2(.37,.12); float heap=CLOUD(b).g*.70+CLOUD(b*3.7).r*.30, next=CLOUD(b+to*.010).g*.70+CLOUD(b*3.7+to*.03).r*.30;
   float bank=smoothstep(.505,.66,heap)*smoothstep(.014,.05,ray.y)*(1.-smoothstep(.17,.30,ray.y)), lit=clamp(.45+(heap-next)*7.,0.,1.);
   vec3 col=mix(cloudDark,cloudLit,lit*(.55+.45*mu))+cloudLit*pow(mu,60.)*(1.-bank)*.3; float a=1.-(1.-bank*.90)*(1.-feather*.42); return vec4(mix(mix(cloudDark,cloudLit,.72),col,bank/max(bank+feather*.5,.01)),a); }
 `;
 const SKY = `uniform sampler2D milky; uniform mat3 toMap; uniform float stars; ${SKY_LOOK}
-vec3 worldSky(vec3 ray,float angle){ vec3 col=air(ray); vec4 cloud=clouds(ray);
+vec3 worldSky(vec3 ray,float angle){ vec3 col=mix(distance_(ray),air(ray),smoothstep(-.012,.0,ray.y)); vec4 cloud=clouds(ray);
   // The Milky Way, from the app's own map. Close to the horizon the air swallows it
   if(stars>.01&&ray.y>0.){ vec3 m=toMap*ray; vec2 uv=vec2(1.-atan(m.z,-m.x)/6.2831853,.5+asin(clamp(m.y,-1.,1.))/3.14159265), dx=dFdx(uv), dy=dFdy(uv); dx.x-=floor(dx.x+.5); dy.x-=floor(dy.x+.5);
     col+=skyAt(textureGrad(milky,uv,dx,dy).rgb,textureGrad(milky,uv,dx*4.6,dy*4.6).rgb,m,length(fwidth(m))*.75)*stars*.20*exp(-.06/(ray.y+.03)); }
@@ -124,7 +129,7 @@ export function makeEvening(world) {
     const far = new THREE.Mesh(points.geometry, points.material.clone()); far.frustumCulled = false; far.material.uniforms.pixel = points.material.uniforms.pixel; far.material.uniforms.stars = more.stars;
     far.material.vertexShader = far.material.vertexShader.replace('void main() {', 'varying float vHigh; void main() { vHigh = (mat3(modelMatrix) * centre).y / 13000.;');
     far.material.fragmentShader = far.material.fragmentShader.replace('void main() {', 'uniform float stars; varying float vHigh; void main() {').replace('vec4(vColor *', 'vec4(vColor * stars * 2.4 * exp(-.05 / max(vHigh, .004)) *'); sky.add(far);
-    const moon = addMoon(world, 0, 0, .257, 87, 0xe8edf6), map = new THREE.Matrix4(), light = [looks.daylight, looks.skyHigh, looks.skyLow, looks.cloudLit, looks.cloudDark].map(u => u.value);
+    const moon = addMoon(world, 0, 0, .257, 87, 0xe8edf6), pale = moon.material.uniforms.moonTint.value.clone(), map = new THREE.Matrix4(), light = [looks.daylight, looks.skyHigh, looks.skyLow, looks.cloudLit, looks.cloudDark].map(u => u.value);
     let dusk = 0, speed = 0, late = 0;
 
     function show() {
@@ -132,7 +137,7 @@ export function makeEvening(world) {
         more.toMap.value.setFromMatrix4(map.makeRotationFromQuaternion(turn.copy(toSky).multiply(milkyWay.quaternion).invert()));
         let k = 0; while (k < LIGHTS.length - 2 && sun.y < LIGHTS[k + 1][0]) k++;
         const a = LIGHTS[k], b = LIGHTS[k + 1], t = clamp((a[0] - sun.y) / (a[0] - b[0])); light.forEach((c, i) => c.set(...[0, 1, 2].map(n => mix(a[i + 1][n], b[i + 1][n], t))));
-        looks.night.value = smooth(-.05, -.20, sun.y); more.stars.value = smooth(-.06, -.215, sun.y);
+        looks.night.value = smooth(-.05, -.20, sun.y); moon.material.uniforms.moonTint.value.copy(pale).multiplyScalar(1 + 2.5 * looks.night.value); more.stars.value = smooth(-.06, -.215, sun.y);
     }
     show();
     return {

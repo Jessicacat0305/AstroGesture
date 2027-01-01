@@ -62,7 +62,7 @@ export function* growGrass(group, uniforms) {
         const mesh = new THREE.Mesh(mine, material); mesh.frustumCulled = false; group.add(mesh); slices.push([mesh, i * TAU / SLICES]); yield;
     }
     const sight = new THREE.Vector3();
-    return camera => { camera.getWorldDirection(sight); const yaw = Math.atan2(sight.x, -sight.z), wide = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) / Math.max(.25, Math.hypot(sight.x, sight.z)) + .5; for (const [mesh, at] of slices) mesh.visible = wide > 2 || Math.abs(Math.atan2(Math.sin(at - yaw), Math.cos(at - yaw))) < wide; };
+    return camera => { camera.getWorldDirection(sight); const yaw = Math.atan2(sight.x, -sight.z), wide = Math.atan(Math.tan(camera.fov * Math.PI / 360) * camera.aspect) / Math.max(.25, Math.hypot(sight.x, sight.z)) + .5; const off = Math.hypot(camera.position.x, camera.position.z) > 1; for (const [mesh, at] of slices) mesh.visible = wide > 2 || off || Math.abs(Math.atan2(Math.sin(at - yaw), Math.cos(at - yaw))) < wide; };
 }
 
 // --- Birds ---

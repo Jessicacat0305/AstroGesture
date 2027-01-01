@@ -24,26 +24,35 @@ vec4 land(vec2 p){ float r=length(p), s=inland(p), y=profile(s), here=smoothstep
   return vec4(y+rise,grass,0.,0.); }`;
 
 const SOIL = `${SHORE.replace('uniform float clock;', '')}${WAKE}${COMBED}
-uniform sampler2D foam; uniform float night;
-vec3 gN; float gWet;   // how the wet sand lies and how much it shines: haze() lays the sky in it
+uniform sampler2D foam, chop; uniform float night;
+vec3 gN; float gWet, gGone;   // how the wet sand lies, how much it shines and for how long the water has been gone: haze() lays the sky in it
 Soil soil(Soil s,vec2 g,float r,float far,vec2 kind,vec4 trace){
-  float in_=inland(g), y=vAt.y-SEA, grass=kind.x, pixel=length(fwidth(g)), near=1.-smoothstep(.02,.12,pixel), steep=length(s.lean);
-  vec4 grain=texture2D(grit,g*.74), fine=texture2D(grit,g*2.9+.37); float patchy=noise2(g*.37), broad=noise2(g*.05+2.), fbm=texture2D(foam,g*.021).g;
-  // Sand: wet where the water has just been, and dark for a while after. Dry sand lies in small ripples
-  float gone=in_<9.?since(in_,g.y):90., wet=in_<9.?exp(-gone/16.)*.95:0.; wet=max(wet,(1.-smoothstep(.3,2.6+1.5*patchy,in_))*.85); float film=in_<9.?exp(-gone/2.6):0.; gWet=max(film*.95,wet*.35);
-  float dry=1.-smoothstep(.05,.6,wet), calm=(1.-smoothstep(0.,.4,abs(trace.x)*90.)); vec4 small=rippled(g+.2*vec2(noise2(g*.8),noise2(g*.8+7.)),.13); float seen=dry*calm*near*smoothstep(5.,8.,in_)*(1.-grass)*(.4+.8*patchy);
-  s.lean+=small.yz*.06*seen+(grain.xy*.20+fine.xy*.26)*near*mix(.28,1.,dry); s.sun*=mix(1.,small.w,seen*.7);
-  vec3 sand=mix(vec3(.56,.455,.335),vec3(.41,.32,.225),clamp(.2+.6*broad+.5*(fbm-.5)+.25*(grain.z-.5)*near,0.,1.)); sand=mix(sand,vec3(.135,.098,.064),wet*.90); sand*=.86+.28*mix(.5,fine.z,near);
-  float wrack=(1.-smoothstep(.0,.30,abs(in_-6.3-.9*(noise2(vec2(g.y*.35,7.))-.5)*2.)))*smoothstep(.50,.66,noise2(g*vec2(4.,2.4)+3.))*smoothstep(.35,.6,noise2(vec2(g.y*.21,2.)))*near; sand=mix(sand,vec3(.060,.040,.022),wrack*.8);
-  // What you drew. Under the level of the wet sand, water seeps in and stands in it
-  float dug=-trace.x*r, damp_=smoothstep(.0,.03,dug)*(1.-grass); sand=mix(sand,vec3(.15,.108,.070),damp_*.75*dry); float level=.012+.05*max(in_,0.)/2., pool=smoothstep(0.,.012,dug-level)*(1.-smoothstep(3.2,4.6,in_)); s.lean=mix(s.lean,vec2(0.),pool); sand*=1.-.55*pool; gWet=max(gWet,pool);
-  // Green: short turf that closes up to a meadow with distance, and bare rock where it is too steep
-  float tone=texture2D(foam,g*.0061).g, turfy=texture2D(foam,g*.053+.3).g, fleck=texture2D(foam,g*.21).r; vec3 green=mix(vec3(.052,.074,.024),vec3(.125,.118,.042),smoothstep(.34,.66,tone*.6+turfy*.4)); green=mix(green,vec3(.20,.150,.068),smoothstep(.52,.70,turfy)*.55)*(.55+.9*fleck);
-  float under=mix(1.,.42,(1.-smoothstep(12.,45.,far))*grass); vec2 bump=vec2(texture2D(foam,g*.053+vec2(.302,.3)).g-turfy,texture2D(foam,g*.053+vec2(.3,.302)).g-turfy)*6.+vec2(texture2D(foam,g*.21+vec2(.003,0.)).r-fleck,texture2D(foam,g*.21+vec2(0.,.003)).r-fleck)*2.5; s.lean+=bump*grass*.55*smoothstep(8.,40.,far); s.color=mix(sand,green*under,grass);
-  s.color=mix(s.color,mix(vec3(.25,.195,.125),vec3(.15,.125,.075),tone),smoothstep(5.,13.,y)*(1.-grass)); float bare=smoothstep(.68,1.05,steep+(turfy-.5)*1.1)*smoothstep(4.,14.,y); if(bare>.01){ float bed=y*.55+3.*noise2(g*.03)+.10*dot(g,vec2(.6,.3)), strata=mix(.5,hash21(vec2(floor(bed),3.)),.8)*.6+.4*noise2(vec2(bed*3.1,2.)), crack=texture2D(foam,vec2(dot(g,vec2(.03,.05)),y*.02)).g;
-    vec3 rock=mix(vec3(.105,.088,.072),vec3(.33,.27,.20),strata*.6+crack*.45); s.color=mix(s.color,rock,bare); s.lean+=(crack-.5)*vec2(1.6,1.1)*bare; }
-  s.sheen=mix(.05,.5,wet)*(1.-grass)*(1.-pool); gN=normalize(vec3(-s.lean.x*mix(.5,1.,pool),1.,-s.lean.y*mix(.5,1.,pool)));
-  return s; }`;
+  vec2 gx=dFdx(vAt.xz), gy=dFdy(vAt.xz); float in_=inland(g), y=vAt.y-SEA, grass=kind.x, pixel=length(gx)+length(gy), near=1.-smoothstep(.03,.18,pixel), steep=length(s.lean), broad=noise2(g*.05+2.), patchy=noise2(g*.37);
+#define TILE(t,k,o) textureGrad(t,g*k+o,gx*k,gy*k)
+  vec4 turf=vec4(.5), turfs=vec4(.5); if(grass>.004||y>4.){ turf=TILE(foam,.053,.3); turfs=TILE(foam,.0061,0.); grass=smoothstep(.16,.84,grass+(turf.g-.5)*7.*grass*(1.-grass)); }
+  gWet=0.; gGone=90.; vec3 sand=vec3(0.);
+  if(grass<.995){
+    // Sand: wet where the water has just been, and dark for a while after. Dry sand lies in small ripples
+    vec4 grain=vec4(0.,0.,.5,0.), fine=grain; if(near>0.){ grain=TILE(grit,.74,0.); fine=TILE(grit,2.9,.37); } float wet=(1.-smoothstep(.3,2.6+1.5*patchy,in_))*.85, film=0.; if(in_<9.){ gGone=since(in_,g.y); wet=max(wet,exp(-gGone/16.)*.95); film=exp(-gGone/2.6); } gWet=max(film*.95,wet*.35);
+    float dry=1.-smoothstep(.05,.6,wet), seen=dry*(1.-smoothstep(0.,.4,abs(trace.x)*90.))*near*smoothstep(5.,8.,in_)*(1.-grass)*(.4+.8*patchy);
+    if(seen>.01){ vec4 small=rippled(g+.2*vec2(noise2(g*.8),noise2(g*.8+7.)),.13); s.lean+=small.yz*.06*seen; s.sun*=mix(1.,small.w,seen*.7); } s.lean+=(grain.xy*.20+fine.xy*.26)*near*mix(.28,1.,dry);
+    sand=mix(vec3(.56,.455,.335),vec3(.41,.32,.225),clamp(.2+.6*broad+.25*(grain.z-.5)*near,0.,1.)); sand=mix(sand,vec3(.135,.098,.064),wet*.90); sand*=.86+.28*mix(.5,fine.z,near);
+    // What you drew. Under the level of the wet sand, water seeps in and stands in it
+    float dug=-trace.x*r; if(dug>0.){ sand=mix(sand,vec3(.15,.108,.070),smoothstep(0.,.03,dug)*.75*dry); float pool=smoothstep(0.,.010,dug-.012-.025*max(in_,0.))*(1.-smoothstep(3.2,4.6,in_)); s.lean=mix(s.lean,vec2(0.),pool); sand*=1.-.55*pool; gWet=max(gWet,pool); }
+    s.sheen=mix(.05,.5,wet)*(1.-grass)*(1.-gWet*.5); gWet*=1.-grass;
+  }
+  s.color=sand;
+  if(grass>.004||y>4.){
+    // Green: short turf that closes up to a meadow with distance
+    float fleck=TILE(foam,.21,0.).r; vec3 lie=TILE(chop,.035,0.).rgb, green=mix(vec3(.052,.074,.024),vec3(.125,.118,.042),smoothstep(.34,.66,turfs.g*.6+turf.g*.4)); green=mix(green,vec3(.20,.150,.068),smoothstep(.52,.70,turf.g)*.55)*(.55+.9*fleck);
+    s.lean+=lie.xy*.9*grass*smoothstep(8.,40.,far); s.color=mix(mix(sand,mix(vec3(.25,.195,.125),vec3(.15,.125,.075),turfs.g)*(.6+.8*fleck),smoothstep(4.,11.,y)),green*mix(.42,1.,smoothstep(12.,45.,far)),grass);
+    // Bare rock where it is too steep: beds of it, one on the other, cracked from top to bottom. Seen from the side, so that it isn't drawn out down the cliff
+    float bare=steep+(turf.g-.5)*1.3+(fleck-.5)*.5; if(y>4.&&bare>.55){ vec2 a=abs(s.lean)/max(steep,.01); float hx=dFdx(vAt.y), hy=dFdy(vAt.y), bed=y+5.*noise2(g*.021)+.16*dot(g,vec2(.6,.3));
+      vec4 one=mix(textureGrad(foam,vec2(g.x*.5,bed)*.050,vec2(gx.x*.5,hx)*.050,vec2(gy.x*.5,hy)*.050),textureGrad(foam,vec2(g.y*.5,bed)*.050,vec2(gx.y*.5,hx)*.050,vec2(gy.y*.5,hy)*.050),smoothstep(.35,.65,a.x)), two=mix(textureGrad(foam,vec2(g.x,bed*.3)*.19,vec2(gx.x,hx*.3)*.19,vec2(gy.x,hy*.3)*.19),textureGrad(foam,vec2(g.y,bed*.3)*.19,vec2(gx.y,hx*.3)*.19,vec2(gy.y,hy*.3)*.19),smoothstep(.35,.65,a.x));
+      float layer=noise2(vec2(bed*.42,1.))*.6+noise2(vec2(bed*1.9,5.))*.4, dark=smoothstep(.56,.40,one.g)*.7+smoothstep(.52,.36,two.g)*.5; vec3 rock=mix(vec3(.19,.155,.120),vec3(.37,.305,.225),layer)*(.55+.9*two.r)*(1.-.62*dark);
+      bare=smoothstep(.72,.92,bare)*smoothstep(4.,12.,y); s.color=mix(s.color,rock,bare); s.lean+=vec2(one.r-.5,two.r-.5)*vec2(1.5,1.9)*bare*(1.-smoothstep(.8,4.,pixel)*.6); s.open*=1.-.45*dark*bare; }
+  }
+  gN=normalize(vec3(-s.lean.x,1.,-s.lean.y)); return s; }`;
 // The sky in the wet sand, and by night the sparks that your finger and the last wave leave there
 const LOOK = `uniform float clock;
 ${AIR.replace('vec3 haze(', 'vec3 through(')}
@@ -51,18 +60,18 @@ vec3 gleam(vec3 ray);
 vec3 haze(vec3 col,vec3 ray,float far){ return through(col+gleam(ray),ray,far); }`;
 const GLEAM = `
 vec3 gleam(vec3 ray){ if(gWet<.01) return vec3(0.); vec3 back=reflect(ray,gN); back.y=abs(back.y)+.02; float F=.03+.97*pow(1.-clamp(dot(-ray,gN),0.,1.),4.); vec3 col=air(normalize(back))*F*gWet+daylight*.5*gWet*pow(max(dot(normalize(back),sun),0.),90.)*smoothstep(-.01,.03,sun.y);
-  if(night>.01){ vec2 w=wakeAt(vAt.xz); float stir=w.y>0.&&w.y<1.?texture2D(wake,w).z:0., spark=smoothstep(.55,.95,texture2D(foam,vAt.zx*.8).a), s=inland(vAt.xz), left=exp(-since(s,vAt.z)/1.1)*step(0.,s)*.10; col+=night*(seaGlow*(stir*(.35+1.2*spark)+left*(.04+2.2*spark))+vec3(.45,.85,1.)*stir*spark*.5)*min(1.,gWet*2.); }
+  if(night>.01){ vec2 w=wakeAt(vAt.xz); float stir=w.y>0.&&w.y<1.?texture2D(wake,w).z:0., spark=smoothstep(.55,.95,texture2D(foam,vAt.zx*.8).a), s=inland(vAt.xz), left=exp(-gGone/1.1)*smoothstep(0.,.5,gGone)*smoothstep(.0,.4,s)*.22*spark*(1.-smoothstep(12.,45.,length(vAt.xz))); col+=night*(seaGlow*(stir*(.35+1.2*spark)+left)+vec3(.45,.85,1.)*stir*spark*.5)*min(1.,gWet*2.); }
   return col; }`;
 
 // Dark, wave-worn stone with barnacles along the waterline
 const ROCK = `${SHORE.replace('uniform float clock;', '')}
 void rock(inout vec3 n,inout vec3 color,inout float open,float far){ vec3 p=vLocal*3.+vSeed; float lump=stoneNoise(p*1.7), pit=stoneNoise(p*7.3), fine=stoneNoise(p*19.), y=vAt.y-SEA, near=1.-smoothstep(8.,40.,far), wet=(1.-smoothstep(.05,.55+.25*lump,y))*step(inland(vAt.xz),5.);
-  color=mix(vec3(.085,.074,.064),vec3(.215,.185,.15),lump*.65+fine*.35)*(1.-.5*smoothstep(.6,.8,pit)*near); color=mix(color,vec3(.30,.285,.24),smoothstep(.62,.8,pit+.25*fine)*smoothstep(.2,.5,y)*(1.-smoothstep(.6,1.1,y))*near*.6); color*=1.-.62*wet;
+  color=mix(vec3(.085,.074,.064),vec3(.215,.185,.15),lump*.65+fine*.35)*(1.-.5*smoothstep(.6,.8,pit)*near); color=mix(color,vec3(.27,.25,.21),smoothstep(.66,.86,stoneNoise(p*31.)*.7+pit*.4)*smoothstep(.1,.35,y)*(1.-smoothstep(.45,.8,y))*near*.45); color*=1.-.62*wet;
   n=normalize(n+near*(vec3(pit,lump,fine)-.5)*.55); open=.45+.55*smoothstep(-.6,.6,n.y); }`;
 
 // What a stroke does here: a furrow in the sand, with what came out of it along its edges; and the grass goes down the same way, over a wider stretch
 const DIG = `uniform float clock;
-vec4 dig(vec4 m,float q,float t,float deep,vec2 at){ float lump=noise2(at*44.+3.), crumb=noise2(at*97.), edge=q*(.92+.12*lump+.04*crumb), hole=-DUG*.8*deep*(1.-smoothstep(.10,1.06,edge)), heap=HEAPED*.55*deep*smoothstep(.82,1.15,edge)*(1.-smoothstep(1.18,2.,edge))*(.55+.7*lump);
+vec4 dig(vec4 m,float q,float t,float deep,vec2 at){ float lump=noise2(at*31.+3.), edge=q*(.96+.07*lump), hole=-DUG*.8*deep*(1.-smoothstep(.10,1.06,edge)), heap=HEAPED*.55*deep*smoothstep(.82,1.15,edge)*(1.-smoothstep(1.18,2.,edge))*(.72+.45*lump);
   m.x=mix(min(m.x,hole),m.x+max(0.,heap-max(m.x,0.))*smoothstep(-.003,0.,m.x)*step(1e-4,t),smoothstep(.84,1.02,edge));
   float down=1.-smoothstep(1.,2.95,q); if(down>.01){ vec2 way=c-a; float old=m.w>0.?mod(clock+1.-m.w,64.):9.; m.y=max(m.y*exp(-old*.85),down); m.z=fract(atan(way.y,way.x)/6.28318531); m.w=mod(clock,64.)+1.; }
   return m; }`;
