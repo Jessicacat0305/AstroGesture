@@ -67,7 +67,7 @@ const sound = over => { const it = under(over); if (it) chime(...it); };
 on('over', over => { if (!state.film && over.type !== 'figure' && performance.now() - pointer.lastInput < LYING_MS) sound(over); });
 dock.addEventListener('pointerover', e => { const el = e.target.closest('.world'); if (el && !el.contains(e.relatedTarget) && e.pointerType === 'mouse') sound({ el }); });
 
-const TOUCHES_AT = .86;   // how far along a dive is when you feel the ground coming
+const TOUCHES_AT = .93;   // how far along a dive is when you feel the ground coming
 let visiting = -1, flying = false, down = false, stroke = 0, sung = 0; const was = touching.finger.value.clone(), ground = {};
 export const singingFor = () => (room ? Math.max(0, sung - room.ctx.currentTime) : 0);   // how much longer the three notes of the world you have just chosen take, in seconds
 export function updateMusic(dt) {

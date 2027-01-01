@@ -17,6 +17,7 @@ const SUN_LEVEL = .78, SUN_ROAR = .35, SUN_CRACKLE = .035;
 const WAVE_MIN = 7, WAVE_MAX = 12;
 const THUNDER_DELAY_MIN = .5, THUNDER_DELAY_MAX = 2, THUNDER_LEVEL = 1.32;
 const FLASH_EDGE = .08, FLASH_REARM = .015;
+const RUB_LEVEL = .22, WHIRL_LEVEL = .36, SPARK_LEVEL = .5, THUMP_LEVEL = .42;   // what your finger and your feet do to the ground
 
 // World kinds match the landing sites. Relative wind strength follows the weather there.
 const MARS = 0, MERCURY = 1, SATURN = 2, VENUS = 3, EARTH = 4, JUPITER = 5, URANUS = 6, NEPTUNE = 7, SUN = 8;
@@ -26,7 +27,7 @@ const button = document.getElementById('sound_btn');
 const tip = document.getElementById('sound_tip');
 const surface = {};
 let muted = false, audio, muteTimer;
-let flashHigh = false;
+let flashHigh = false, sparks = 0, thumps = 0;
 let waveAge = 2, waveLength = 9, waveSize = .9;
 let fadeFrom = 0, fadeTo = 0, fadeStart = 0;
 let roomUntil = 0, room = 1;
@@ -117,9 +118,10 @@ function createSound(ctx) {
     const air = filter(ctx, noise, 'bandpass', 670, .7);
     const grain = filter(ctx, noise, 'bandpass', 1850, .8);
     const whistle = filter(ctx, noise, 'bandpass', 590, 3.1);
-    const travel = filter(ctx, noise, 'bandpass', 820, .65);
+    const travel = filter(ctx, noise, 'bandpass', 820, .65), rub = filter(ctx, noise, 'bandpass', 3400, .45), whirl = filter(ctx, noise, 'bandpass', 300, 1.9);
     const thunderBus = ctx.createGain(), thunder = voice(ctx, thunderBus, bus);
-    return { ctx, master: master.gain, output: master, buffer, drone, thunderBus, thunder,
+    return { ctx, bus, master: master.gain, output: master, buffer, drone, thunderBus, thunder,
+        rub: voice(ctx, rub, bus), whirl: voice(ctx, whirl, bus), whirlHz: { param: whirl.frequency, last: 300 },
         low: voice(ctx, low, bus), lowHz: { param: low.frequency, last: 110 },
         air: voice(ctx, air, bus), grain: voice(ctx, grain, bus),
         whistle: voice(ctx, whistle, bus), whistleHz: { param: whistle.frequency, last: 590 },
@@ -209,10 +211,24 @@ function thunderRoll(now) {
     source.stop(start + 4.5);
 }
 
+// A moment of noise: a crackle, or a puff of dust
+function burst(start, type, hz, q, level, rise, fall) {
+    const { ctx, buffer, bus } = audio, source = ctx.createBufferSource(), envelope = ctx.createGain(), gain = envelope.gain;
+    source.buffer = buffer; filter(ctx, source, type, hz, q).connect(envelope).connect(bus);
+    gain.setValueAtTime(0, start); gain.linearRampToValueAtTime(level, start + rise); gain.exponentialRampToValueAtTime(level * .003, start + rise + fall);
+    source.start(start, between(0, NOISE_SECONDS - 5)); source.stop(start + rise + fall);
+}
+function thump(now, force) {
+    const { ctx, bus } = audio, tone = ctx.createOscillator(), envelope = ctx.createGain(), gain = envelope.gain, level = THUMP_LEVEL * force;
+    tone.connect(envelope).connect(bus); tone.frequency.setValueAtTime(74, now); tone.frequency.exponentialRampToValueAtTime(36, now + .22);
+    gain.setValueAtTime(0, now); gain.linearRampToValueAtTime(level, now + .012); gain.exponentialRampToValueAtTime(level * .003, now + .42); tone.start(now); tone.stop(now + .45);
+    burst(now, 'bandpass', 520, .5, level * .8, .03, 1.3);
+}
+
 export function updateSound(dt) {
     if (!audio) return;
     readSurfaceSound(surface);
-    const { kind, mode, progress, rush, gust, flash } = surface;
+    const { kind, mode, progress, rush, gust, flash, heard, hush } = surface;
     const { ctx } = audio, now = ctx.currentTime;
     const storm = mode === 'landed' && (kind === JUPITER || kind === SATURN);
     // Lightning has a second pulse, so latch one roll for the whole flash.
@@ -222,7 +238,7 @@ export function updateSound(dt) {
     if (ctx.state !== 'running' || muted || document.hidden) return;
     if (lightning) thunderRoll(now);
 
-    const settled = smooth(.51, 1, progress);
+    const settled = smooth(.51, 1, progress) * (1 - .8 * hush);   // it grows quiet as you look through the telescope
     const warp = mode ? 0 : Math.max(grade.warp.value, flight.rush);
     const slow = Math.sin(now * .61) * .65 + Math.sin(now * 1.37) * .35;
     const space = 1 - smooth(0, .68, progress);
@@ -233,6 +249,14 @@ export function updateSound(dt) {
     aim(audio.travel, quiet * room * (FLIGHT_LEVEL * warp + PASSAGE_LEVEL * rush), now, FOLLOW_CUE);
     aim(audio.travelHz, 700 + 850 * warp + 370 * rush, now, FOLLOW_CUE);
     aim(audio.thunder, storm ? 1 : 0, now);
+    // A place says in `heard` what your finger does there: how fast it goes through something loose and how strong a whirlwind is, both 0 to 1. sparks and thumps count up, one for each
+    const { rub = 0, whirl = 0 } = heard ?? {};
+    aim(audio.rub, RUB_LEVEL * rub * settled, now, FOLLOW_CUE);
+    aim(audio.whirl, WHIRL_LEVEL * whirl * settled * (1 + .30 * Math.sin(now * 4.6) + .16 * Math.sin(now * 7.1)), now, FOLLOW_CUE);
+    aim(audio.whirlHz, 210 + 260 * whirl + 46 * Math.sin(now * 4.6) * whirl, now, FOLLOW_CUE);
+    if (heard && heard.sparks > sparks) for (let i = 0, t = now; i < 3; i++, t += between(.008, .05)) burst(t, 'highpass', between(2600, 5200), .7, SPARK_LEVEL * between(.4, 1) * settled, .0006, between(.008, .03));
+    if (heard && heard.thumps > thumps) thump(now, heard.force);
+    sparks = heard?.sparks ?? 0; thumps = heard?.thumps ?? 0;
 
     let low = 0, air = 0, grain = 0, whistle = 0, lowHz = 110, whistleHz = 590;
     if (kind === MARS) {
