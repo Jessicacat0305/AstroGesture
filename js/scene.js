@@ -140,6 +140,28 @@ export function buildFlat() {
     const ready = [build(early.flat, holdPass.target), build([gradePass.material], null)]; renderer.setRenderTarget(was); return Promise.all(ready);
 }
 
+// A frame the size of a postage stamp, so the graphics card has met everything before it matters, whichever way the camera happens to look. It takes its
+// time over each shader it hasn't met, and nothing else gets done meanwhile, so there are only a FEW of those in one go. Gives back whether there are more.
+// `all`: only what it hasn't met, but also what is hidden, because that comes out when you touch something.
+// SOME of each thing will do: half a million grains on a postage stamp are drawn on top of each other thousands of times over, and that takes the card longer than a whole frame
+const FEW = 3, SOME = 96, met = new WeakSet(), tiny = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 });
+export function small(scene, camera, all = false, few = FEW) {
+    const was = renderer.getRenderTarget(), before = [], whole = new Map(); let more = false;
+    scene.traverse(o => { before.push([o, o.visible, o.frustumCulled, o.layers.mask]); o.frustumCulled = false; if (all) o.visible = true; });
+    scene.traverseVisible(o => {
+        const program = o.material && renderer.properties.get(o.material).currentProgram; if (!program) return;
+        if (!o.geometry.attributes.position) { o.layers.mask = 0; return; }   // the title's hand, still on its way
+        const known = met.has(program), now = !known && few > 0 && program.isReady(); if (now) { few--; met.add(program); }
+        if (!known && !now) more = true; if (known ? all : !now) { o.layers.mask = 0; return; }
+        const g = o.geometry; if (whole.has(g)) return;
+        whole.set(g, [g.drawRange.count, g.instanceCount]); g.drawRange.count = Math.min(g.drawRange.count, SOME); if (g.isInstancedBufferGeometry) g.instanceCount = Math.min(g.instanceCount, SOME);
+    });
+    renderer.setRenderTarget(tiny); renderer.render(scene, camera); renderer.setRenderTarget(was);
+    for (const [o, visible, choosy, mask] of before) { o.visible = visible; o.frustumCulled = choosy; o.layers.mask = mask; }
+    for (const [g, [count, copies]] of whole) { g.drawRange.count = count; if (g.isInstancedBufferGeometry) g.instanceCount = copies; }
+    return more;
+}
+
 // Resolves when the graphics card has done all it was given so far. To ask it something before that holds up the page
 export async function caughtUp() {
     const gl = renderer.getContext(), done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();

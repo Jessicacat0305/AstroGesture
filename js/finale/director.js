@@ -7,7 +7,7 @@
 // your hand (ctx.hand), the story (words.js), skipping, and getting back to the app at the end.
 
 import * as THREE from 'three';
-import { BASE_FOV, BLOOM, bloom, buildFlat, camera, composer, early, grade, holdPass, renderer, renderPass, scene } from '../scene.js';
+import { BASE_FOV, BLOOM, bloom, buildFlat, camera, composer, early, grade, holdPass, renderer, renderPass, scene, small } from '../scene.js';
 import { atlas, state, HOME } from '../state.js';
 import { planets, shared, sky, updateBodies } from '../bodies.js';
 import { cast, emptyRow, sit, warmUp } from '../studio.js';
@@ -311,7 +311,7 @@ function listen() { const to = score ? null : soundOutput(); if (to) score = cre
 // --- Getting ready ----------------------------------------------------------------------
 // Building the acts and preparing their shaders takes a moment, so it is done a piece at a time behind the
 // title, and after that while nothing is moving. If you're quicker than that, it carries on while the film plays.
-const tiny = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, samples: 4 }), waiting = reducedMotion ? QUIET.map(shot => shot.act) : [...ORDER];
+const waiting = reducedMotion ? QUIET.map(shot => shot.act) : [...ORDER];
 const TITLE_SECONDS = 2.2;   // how long the title has to itself first
 const PHONE = matchMedia('(pointer: coarse)').matches;   // short of memory, so nothing is built until you squeeze the Sun
 const breath = (ms = 90) => new Promise(done => setTimeout(done, ms));
@@ -352,33 +352,11 @@ async function prepare(name) {
     for (const [stage, eye, target] of flat) if (target) { if (!await calm()) return; const was = renderer.getRenderTarget(); renderer.setRenderTarget(target); renderer.render(stage, eye); renderer.setRenderTarget(was); }
     for (const at of [.06, .2, .35, .5, .65, .8, .95]) for (let more = true; more;) { if (!await calm()) return; more = stamp(a, at * long, false, 1); }
 }
-const stamp = (a, t, asOpening = false, few = FEW) => aside(a, asOpening, () => {
+const stamp = (a, t, asOpening = false, few) => aside(a, asOpening, () => {
     a.camera.aspect = innerWidth / innerHeight; a.update(t, 1 / 60, ctx);
     a.camera.updateProjectionMatrix(); a.camera.updateMatrixWorld();
     return small(a.scene, a.camera, false, few);
 });
-// A frame the size of a postage stamp, so the graphics card has met everything before it matters, whichever way the camera happens to look. It takes its
-// time over each shader it hasn't met, and nothing else gets done meanwhile, so there are only a FEW of those in one go. Gives back whether there are more.
-// `all`: only what it hasn't met, but also what is hidden, because that comes out when you touch something.
-// SOME of each thing will do: half a million grains on a postage stamp are drawn on top of each other thousands of times over, and that takes the card longer than a whole frame
-const FEW = 3, SOME = 96, met = new WeakSet();
-function small(scene, camera, all = false, few = FEW) {
-    const was = renderer.getRenderTarget(), before = [], whole = new Map(); let more = false;
-    scene.traverse(o => { before.push([o, o.visible, o.frustumCulled, o.layers.mask]); o.frustumCulled = false; if (all) o.visible = true; });
-    scene.traverseVisible(o => {
-        const program = o.material && renderer.properties.get(o.material).currentProgram; if (!program) return;
-        if (!o.geometry.attributes.position) { o.layers.mask = 0; return; }   // the title's hand, still on its way
-        const known = met.has(program), now = !known && few > 0 && program.isReady(); if (now) { few--; met.add(program); }
-        if (!known && !now) more = true; if (known ? all : !now) { o.layers.mask = 0; return; }
-        const g = o.geometry; if (whole.has(g)) return;
-        whole.set(g, [g.drawRange.count, g.instanceCount]); g.drawRange.count = Math.min(g.drawRange.count, SOME); if (g.isInstancedBufferGeometry) g.instanceCount = Math.min(g.instanceCount, SOME);
-    });
-    renderer.setRenderTarget(tiny); renderer.render(scene, camera); renderer.setRenderTarget(was);
-    for (const [o, visible, choosy, mask] of before) { o.visible = visible; o.frustumCulled = choosy; o.layers.mask = mask; }
-    for (const [g, [count, copies]] of whole) { g.drawRange.count = count; if (g.isInstancedBufferGeometry) g.instanceCount = copies; }
-    return more;
-}
-
 // Jump to a moment in the film. Used for testing
 export function seek(name, t = 0) {
     if (!film) { squeeze = 0; setCrush(1); neutral(); begin(); }

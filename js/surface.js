@@ -2,7 +2,7 @@
 // The nine places themselves are in js/landings/, one file each. Each is built when it is first needed.
 
 import * as THREE from 'three';
-import { camera, grade, renderPass, renderer, scene } from './scene.js';
+import { camera, composer, grade, renderPass, renderer, scene, small } from './scene.js';
 import { solarSystem } from './bodies.js';
 import { isFlying } from './camera.js';
 import { state } from './state.js';
@@ -28,7 +28,6 @@ const SUN_FLARES = [.19, .40, .13, 0, 0, .055, .025, .02, 0];
 const sites = { Mercury: mercury, Venus: venus, Earth: earth, Mars: mars, Jupiter: jupiter, Saturn: saturn, Uranus: uranus, Neptune: neptune, Sun: sun };
 
 export const landingSite = () => sites[state.targetPlanet?.mesh.name];
-const built = new Map();
 const surfaceCamera = new THREE.PerspectiveCamera(51, 1, 0.12, 22000);
 const projectedSun = new THREE.Vector3(), viewDirection = new THREE.Vector3();
 const renderHeight = { value: 1 };
@@ -43,19 +42,40 @@ export function readSurfaceSound(out) {
     out.kind = visit?.world.site.kind;
     out.mode = surfaceMode();
     out.progress = visit?.progress ?? 0;
-    out.gust = visit?.world.weather.gust.value ?? 0;
-    out.flash = visit?.world.weather.flash.value ?? 0;
+    out.gust = visit?.world?.weather.gust.value ?? 0;
+    out.flash = visit?.world?.weather.flash.value ?? 0;
 }
 
-// A place: what every one of them is made of. What `build` in its own file gives back is added to it: sky (kept round your eyes), and if it likes update(dt, time), every frame that you are there
-function buildWorld(site) {
-    const group = new THREE.Group(), time = { value: 0 };
-    group.visible = false; group.name = site.caption;
+// --- Getting a place ready ---
+// Building one takes a while, and so does the graphics card's first look at each of its shaders. So it is done bit by bit while you look at that world from
+// space, and if you dive sooner, on the way down. What `build` in the place's own file gives back is added to its world: sky (kept round your eyes),
+// update(dt, time) for every frame that you are there, and warm: a list of functions that each draw something for the first time
+const BUILD_MS = 3, HURRY_MS = 6, places = new Map();
+function* make(site, it) {
+    const group = new THREE.Group(), time = { value: 0 }; group.name = site.caption;
     const world = { site, group, time, renderHeight, finger, weather: createWeather(site, time), landmarks: [{ name: 'The Sun', note: site.sunNote, direction: site.sun }] };
-    Object.assign(world, site.build(world));
-    scene.add(group);
+    const made = site.build(world); Object.assign(world, made?.next ? yield* made : made); yield;
+    const was = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget2); const ready = renderer.compileAsync(group, surfaceCamera); renderer.setRenderTarget(was);
+    yield ready;   // the browser builds them on other threads
+    for (let more = true; more && !it.hurry;) { more = small(group, surfaceCamera, true, 1); yield; }
+    for (const draw of world.warm ?? []) { if (it.hurry) break; draw(); yield; }
+    group.traverse(o => { if (o.castShadow && o.shadow) o.shadow.needsUpdate = true; });   // shadows that are drawn once were drawn of that postage stamp
+    group.visible = false; scene.add(group);
     return world;
 }
+function place(site) {
+    let it = places.get(site);
+    if (!it) { it = { site, world: null, waits: false, hurry: false }; it.steps = make(site, it); places.set(site, it); }
+    return it;
+}
+// Carries on for about so many milliseconds, or as far as it gets without waiting
+function work(it, ms) {
+    for (const from = performance.now(); !it.world && !it.waits && performance.now() - from < ms;) {
+        const { value, done } = it.steps.next();
+        if (done) it.world = value; else if (value?.then) { it.waits = true; value.finally(() => { it.waits = false; }); }
+    }
+}
+function finish(it) { it.hurry = true; while (!it.world) { const { value, done } = it.steps.next(); if (done) it.world = value; } return it.world; }
 
 export function clearDive() { charge = 0; chargePlanet = null; }
 
@@ -71,10 +91,7 @@ export function pushDive(amount) {
 export function beginDive() {
     if (!canLand()) return false;
     const site = landingSite();
-    let world = built.get(site);
-    if (!world) { world = buildWorld(site); built.set(site, world); }
-    world.weather.reset();
-    visit = { world, weatherTime: 0, progress: 0, back: false, after: null, entryCover: passage.x, yaw: 0, pitch: site.pitch, lookYaw: 0, lookPitch: site.pitch };
+    visit = { site, world: null, weatherTime: 0, progress: 0, back: false, after: null, entryCover: passage.x, yaw: 0, pitch: site.pitch, lookYaw: 0, lookPitch: site.pitch };
     clearDive(); preview = 0;
     return true;
 }
@@ -89,7 +106,7 @@ export function turnSurface(dx, dy) {
     if (!visit) return false;
     if (surfaceMode() === 'landed') {
         visit.yaw -= dx * HEAD_TURN;
-        visit.pitch = clamp(visit.pitch - dy * HEAD_TURN, visit.world.site.minPitch ?? MIN_PITCH, MAX_PITCH);
+        visit.pitch = clamp(visit.pitch - dy * HEAD_TURN, visit.site.minPitch ?? MIN_PITCH, MAX_PITCH);
     }
     return true;
 }
@@ -97,12 +114,12 @@ export function turnSurface(dx, dy) {
 export function recentreSurface() {
     if (!visit) return false;
     visit.yaw += Math.atan2(-Math.sin(visit.yaw), Math.cos(visit.yaw));
-    visit.pitch = visit.world.site.pitch;
+    visit.pitch = visit.site.pitch;
     return true;
 }
 
 export function surfaceMoved() {
-    return surfaceMode() === 'landed' && (Math.abs(Math.sin(visit.yaw / 2)) + Math.abs(visit.pitch - visit.world.site.pitch) > 0.05);
+    return surfaceMode() === 'landed' && (Math.abs(Math.sin(visit.yaw / 2)) + Math.abs(visit.pitch - visit.site.pitch) > 0.05);
 }
 
 // --- Your finger ---
@@ -134,13 +151,16 @@ export function updateSurface(dt) {
         if (preview < .001) preview = 0;
         if (preview > 0 && site) grade.passageTint.value.setHex(site.tint);
         passage.set(preview * (reducedMotion ? 0.15 : 0.61), 0, 0);
+        if (site && !isFlying()) work(place(site), BUILD_MS);
         return camera;
     }
 
-    const { world, back } = visit, { site } = world;
+    const { site, back } = visit;
     visit.progress = clamp(visit.progress + dt / DIVE_SECONDS * (back ? -1 : 1));
     const p = visit.progress;
     const inside = p >= 0.5;
+    if (!visit.world) { const it = place(site); if (inside) finish(it); else work(it, HURRY_MS); if (it.world) { visit.world = it.world; visit.world.weather.reset(); } }
+    const { world } = visit;
     if (inside && site.kind === 4) grade.earthLook.value = smooth(.53,.89,p);
     if (inside !== !!showing) {
         if (inside) { solarSystem.visible = false; world.group.visible = true; showing = world; }
