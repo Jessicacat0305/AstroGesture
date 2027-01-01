@@ -8,7 +8,7 @@ import { NOISE, TAU } from './detail.js';
 // Each is given a place, a push and a time to live when it is born. Where it is after that the card works out for itself
 const PUFF = {
     vertexShader: `attribute vec4 born, going, how; uniform float clock; uniform vec2 breeze; uniform vec3 sun; varying vec2 vUv, vSide; varying vec3 vAt; varying vec4 vHow; varying float vFoot;
-        void main(){ float age=clock-born.w, old=age/abs(going.w); vUv=position.xy; vHow=vec4(old,how.y,how.z,0.); vFoot=how.w; gl_Position=vec4(0.,0.,2.,1.); if(old<0.||old>=1.) return;
+        void main(){ float age=clock-born.w, old=age/going.w; vUv=position.xy; vHow=vec4(old,how.y,how.z,0.); vFoot=how.w; gl_Position=vec4(0.,0.,2.,1.); if(old<0.||old>=1.) return;
         float size=how.x*(.45+1.9*pow(old,.55)); vec3 p=born.xyz+going.xyz*(1.-exp(-2.6*age))/2.6; p.xz+=breeze*age*(.35+.65*min(1.,old*1.6)); p.y+=size*.30+.12*age;
         vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]); vSide=vec2(dot(sun,right),dot(sun,up)); vHow.w=size;
         vAt=p+(right*position.x*1.25+up*position.y)*size; gl_Position=projectionMatrix*viewMatrix*vec4(vAt,1.); }`,

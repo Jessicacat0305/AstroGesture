@@ -63,7 +63,7 @@ export function makeStrike({ group }, ground, { look, kept }) {
     add(new THREE.Mesh(grains, new THREE.ShaderMaterial({ uniforms: given, ...GRAINS, ...add_ })), 4);
     const two = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 1].flatMap(k => [-1, -1, k, 1, -1, k, 1, 1, k, -1, 1, k]), 3)).setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]); add(new THREE.Mesh(two, new THREE.ShaderMaterial({ uniforms: given, ...SPARK, ...add_, depthTest: true })), 5);
 
-    const list = hits.value; let next = list.filter(h => h.z > 0).length % HITS, newest = -1, slice = SLICES, yaw = 0;
+    const list = hits.value; let next = list.filter(h => h.z > 0).length % HITS, newest = -1, slice = SLICES, yaw = 0, turn = 0;
     const bounds = Array.from({ length: SLICES + 1 }, (_, i) => 1.2 * (38000 / 1.2) ** (i / SLICES)), all = () => { ground.again(0, 0, Math.PI, bounds[slice], bounds[slice + 1]); slice++; };
     const dig = which => { const far = how.value.z, wide = 3.2 * how.value.x / far; ground.again(which, yaw, Math.atan(wide), far * Math.max(.3, 1 - wide), far * (1 + wide * (which ? 1.5 : 1))); };
     const it = {
@@ -82,7 +82,7 @@ export function makeStrike({ group }, ground, { look, kept }) {
             if (slice < SLICES) { do all(); while (t > -.1 && slice < SLICES); }
             if (t > 0) {
                 front.value = far * .10 + far * 1.5 * (1 - Math.exp(-Math.max(0, t - .5) * .42)); const grown = 1 - Math.exp(-t * 4.2);
-                if (fresh.value.y < 1) { fresh.value.y = t > 1.15 ? 1 : grown; dig(0); dig(1); }
+                if (fresh.value.y < 1) { fresh.value.y = t > 1.15 ? 1 : grown; if (fresh.value.y < 1) dig(turn = 1 - turn); else { dig(0); dig(1); } }   // its shape and its light take turns, which nobody can tell
                 blast.value.set(strike.value.x, strike.value.y + far * (.012 + .30 * (1 - Math.exp(-t * 2.1))), strike.value.z, (reducedMotion ? .25 : 1) * (Math.exp(-t * 2.5) + .25 * Math.exp(-t * .9)) * smooth(0, .03, t));
             }
             if (t >= OVER) { it.busy = false; front.value = 1e6; blast.value.w = 0; fresh.value.set(-1, 1); slice = 0; for (const p of parts) p.visible = false; }   // and now its rays belong to the land like all others

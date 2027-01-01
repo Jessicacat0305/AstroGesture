@@ -44,7 +44,7 @@ vec3 sunlight(vec3 ray,float angle){ float dot_=max(fwidth(angle)*.8,1e-6), r=an
     col+=face*disc; }
   float g=dot(ray-home,ray-home), pixel=max(dd.x,max(dd.y,dd.z))*.75;
   if(g<.0009){ vec3 d=ray-home; col+=star(ray,home,4.1e-5,pixel,vec3(1.8,2.5,3.9),mix(mix(vec3(.10,.28,.85),vec3(.30,.38,.20),smoothstep(.56,.64,hills(d.xy*3.4e4+3.))*.7),vec3(1.5),smoothstep(.44,.70,hills(d.xy*vec2(3.,6.)*1e4+9.)))*1.7,near.y);
-    vec3 moon=normalize(home+vec3(-1.25e-3,5.2e-4,0.)); col+=star(ray,moon,1.12e-5,pixel,vec3(.20,.19,.17)*(1.+3.*near.y),vec3(.95,.90,.84),near.y); }
+    vec3 moon=normalize(home+vec3(-3.4e-4,1.5e-4,0.)); col+=star(ray,moon,1.12e-5,pixel,vec3(.20,.19,.17)*(1.+3.*near.y),vec3(.95,.90,.84),near.y); }
   g=dot(ray-venus,ray-venus); if(g<.0016) col+=star(ray,venus,4.3e-5,pixel*1.35,vec3(6.5,6.2,5.5),vec3(3.),0.);
   return col; }`;
 
@@ -58,7 +58,7 @@ export function* mercurySky(world) {
     const sky = buildSky(world, SKY, { milky: { value: night.children[0].material.map }, celestial: { value: new THREE.Matrix3().set(...axes.flatMap(a => a.toArray())) }, near, corona: { value: corona.texture }, home: { value: home }, venus: { value: venus } }, LIGHTS);
     const far = night.children[1], stars = new THREE.Mesh(far.geometry, far.material.clone()); stars.material.uniforms = { ...far.material.uniforms, near };
     stars.material.fragmentShader = far.material.fragmentShader.replace('void main', 'uniform vec3 near; void main').replace('(core + halo)', '(core + halo) * .6 * (1. - .97 * near.x)'); stars.quaternion.copy(turned); stars.frustumCulled = false; stars.renderOrder = -9; group.add(stars);
-    const sun = { direction: site.sun, wide: 4.6 }, earth = { direction: home, wide: .19 }; landmarks[0].size = site.sunSize;
+    const sun = { direction: site.sun, wide: 4.6 }, earth = { direction: home, wide: .06 }; landmarks[0].size = site.sunSize;
     landmarks.push({ name: 'Discovery Rupes', note: 'A scarp formed as Mercury contracted', direction: direction(-.30, .06) }, { name: 'Venus', direction: venus, size: 3e-4 }, { name: 'Earth', direction: home, size: 3e-4 });
     return { sky, wonders: [sun, earth], update() { near.value.set(sun.near ?? 0, earth.near ?? 0, 0); stars.position.copy(sky.position); } };
 }

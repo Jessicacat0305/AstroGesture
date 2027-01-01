@@ -35,7 +35,7 @@ const vec4 CHAINS[2]=vec4[2](vec4(20.,-84.,-.80,6.5),vec4(-150.,-250.,-2.05,15.)
 const float SCARP=.40;   // which way it runs off
 vec4 land(vec2 p){ float r=length(p), y=42.*exp(-r*r/17000.)-r*r/4879400., bright=0., late=0., old=1.;
   for(int i=0;i<${HITS};i++){ vec4 c=hits[i]; if(c.z<=0.) continue; vec2 d=p-c.xy; float u=length(d)/c.z; old=min(old,smoothstep(.8,2.2,u)); }
-  float cell=.42; for(int i=0;i<14;i++){ float big=cell/max(r,2.), seen=smoothstep(.010,.030,big)*(1.-.92*smoothstep(1.2,5.,big)); if(seen>0.){ vec3 f=field(p,cell,float(i)+1.,.10+.75*smoothstep(.30,.72,noise2(p/(cell*5.)+float(i)*7.3))); y+=f.x*seen*mix(1.,old,step(cell,300.)); bright+=f.y*seen*old; } cell*=2.25; }
+  float cell=.42; for(int i=0;i<14;i++){ float big=cell/max(r,2.), seen=smoothstep(.010,.030,big)*(1.-.92*smoothstep(1.2,5.,big)); if(seen>0.){ vec3 f=field(p,cell,float(i)+1.,.10+.75*smoothstep(.30,.72,noise2(p/(cell*5.)+float(i)*7.3))); y+=f.x*seen*mix(1.-.9*smoothstep(9000.,15000.,r),old,step(cell,300.)); bright+=f.y*seen*old; } cell*=2.25; }
   for(int i=0;i<OWN;i++){ vec4 c=CRATERS[i]; vec2 d=p-c.xy; float u=length(d)/c.z; if(u<16.){ float a=atan(d.y,d.x); u*=1.+.035*sin(a*3.+c.x)+.025*sin(a*8.+c.y)+.02*sin(a*13.+c.z); vec2 k=crater(u,c.w); y+=k.x*c.z; if(c.w==1.) bright+=strewn(d,u,c.z)*.45; } }
   // What a great impact throws out comes down again in rows
   for(int i=0;i<2;i++){ vec4 c=CHAINS[i]; vec2 d=p-c.xy, w=vec2(cos(c.z),sin(c.z)); float s=dot(d,w)/c.w, n=dot(d,vec2(-w.y,w.x)); if(s<-1.||s>13.||abs(n)>c.w*4.) continue; for(int k=-1;k<2;k++){ float j=floor(s)+.5+float(k); if(j<0.||j>12.) continue; vec4 h=hash4(vec2(j,c.w)); float R=c.w*(.42+.38*h.x); y+=crater(length(vec2((s-j)*c.w+(h.y-.5)*c.w*.3,n+(h.z-.5)*c.w*.5))/R,.7).x*R; } }
@@ -57,13 +57,13 @@ const SOIL = `uniform vec4 strike; uniform vec3 how; uniform float front; unifor
 Soil soil(Soil s,vec2 g,float r,float far,vec2 kind,vec4 trace){
   float broad=noise2(g*.0021+5.)*.40+noise2(g*.017)*.35+noise2(g*.11)*.25, fresh=trace.y;
   // Pocked and rough all over, as finely as you can just make out from here
-  float size=log2(far*.42), k=floor(size), f=size-k, n_=exp2(-k), calm=1.-smoothstep(0.,.4,fresh); plain=1.-.85*fresh*abs(dot(normalize(gx),normalize(gy))); vec2 hx=gx*n_, hy=gy*n_, h=g*n_+k*.37; vec4 grain=mix(textureGrad(pocks,h,hx,hy),textureGrad(pocks,h*.5+.13,hx*.5,hy*.5),f);
+  float size=log2(far*.42), k=floor(size), f=size-k, n_=exp2(-k), calm=1.-smoothstep(0.,.4,fresh); float plain=1.-.85*fresh*abs(dot(normalize(gx),normalize(gy))); vec2 hx=gx*n_, hy=gy*n_, h=g*n_+k*.37; vec4 grain=mix(textureGrad(pocks,h,hx,hy),textureGrad(pocks,h*.5+.13,hx*.5,hy*.5),f);
   s.lean+=grain.xy*mix(.35,1.,calm)*plain;
   s.color=mix(vec3(.060,.050,.042),vec3(.122,.104,.088),smoothstep(.28,.72,broad)); s.color=mix(s.color,vec3(.50,.47,.435),clamp(1.25*kind.x,0.,1.)*.92); s.color=mix(s.color,vec3(.245,.268,.300),clamp(-kind.x,0.,1.)*.9); s.color=mix(s.color,vec3(.50,.47,.435),clamp(1.25*kind.y*(1.-smoothstep(front*.8,front,length(g-strike.xz))),0.,1.)*.92); s.color*=.60+.80*grain.z;
   s.color*=1.-.30*fresh;
   // The flash of an impact lights every slope, and everything throws a new shadow, which moves as the glowing cloud goes up
-  if(blast.w>.004){ vec3 d=blast.xyz-vAt; float L=length(d), lit=1.; vec3 n=normalize(vec3(-s.lean.x,1.,-s.lean.y)); d/=L;
-    for(int i=0;i<15;i++){ float t=far*.012*exp2(float(i)*.5); if(t>L*.92) break; vec2 q=g+d.xz*t; lit=min(lit,.6+(vAt.y+d.y*t+far*.001-textureLod(high,around(q),0.).g)/(far*.0016+t*.010)); if(lit<0.) break; }
+  if(blast.w>.004){ vec3 d=blast.xyz-vAt; float L=length(d), lit=1.; vec3 n=normalize(vec3(-s.lean.x,1.,-s.lean.y)); d/=L; if(dot(n,d)<=0.) lit=0.;
+    else for(int i=0;i<10;i++){ float t=far*.012*exp2(float(i)*.75); if(t>L*.92) break; vec2 q=g+d.xz*t; lit=min(lit,.6+(vAt.y+d.y*t+far*.001-textureLod(high,around(q),0.).g)/(far*.0016+t*.010)); if(lit<0.) break; }
     s.glow+=s.color*vec3(30.,27.5,24.)*blast.w*clamp(lit,0.,1.)*max(0.,dot(n,d))/(1.+L*L/(how.z*how.z*1.1)); }
   // The rock that melted glows on for a while
   float u=length(g-strike.xz)/how.x; if(u<1.15&&strike.w>0.&&strike.w<30.){ float crust=noise2(g*(9./how.x))*.6+noise2(g*(27./how.x))*.4, hot=clamp(exp(-strike.w*.16)*1.35-crust*(1.-exp(-strike.w*.5))*1.1,0.,1.)*(1.-smoothstep(.55,1.05,u)); s.color*=1.-.7*hot; s.glow+=vec3(2.4,.60,.10)*hot*hot+vec3(1.2,.8,.4)*pow(hot,6.); }
@@ -78,7 +78,7 @@ float crumbs(vec2 x){ return soft(x,90.)*.45+soft(x+.37,190.)*.33+soft(x+.11,42.
 void main(){ vec2 x=gl_FragCoord.xy/dots, e=vec2(1./dots,0.); float some=smoothstep(.35,.75,soft(x,5.)), other=smoothstep(.35,.75,soft(x+.4,7.)); vec3 s=dents(x,9.,.20)+dents(x+.3,23.,.10+.35*some)+dents(x+.7,57.,.06+.5*other)+dents(x+.1,131.,.05+.4*some)*.7;
   float rough=mix(.35,1.25,soft(x+.2,6.)); gl_FragColor=vec4(s.xy+vec2(crumbs(x+e)-crumbs(x-e),crumbs(x+e.yx)-crumbs(x-e.yx))*1.5*rough,.5+s.z+.5*(soft(x,251.)*.4+soft(x+.2,33.)*.6-.5),1.); }`;
 // Fine dust that holds together: cut as if with a knife, pressed smooth at the bottom, and a few crumbs along the edges
-const CUT = `vec4 dig(vec4 m,float q,float t,float deep,vec2 at){ float lump=noise2(at*60.+3.), crumb=noise2(at*150.), edge=q*(.95+.09*lump+.03*crumb);
+const CUT = `vec4 dig(vec4 m,float q,float t,float deep,vec2 at){ float lump=noise2(at*60.+3.), crumb=noise2(at*150.), edge=q*(.965+.09*lump);
   float hole=-DUG*(.35+.65*deep)*(1.-smoothstep(.74,1.0,edge))*(.95+.07*lump), heap=HEAPED*(.3+.7*deep)*(smoothstep(.96,1.10,edge)*(1.-smoothstep(1.10,1.55,edge))*(.20+.34*lump)+.26*smoothstep(.66,.86,crumb)*smoothstep(1.,1.2,edge)*(1.-smoothstep(1.3,2.1,edge)));
   m.x=mix(min(m.x,hole),m.x+max(0.,heap-max(m.x,0.))*smoothstep(-.003,0.,m.x)*step(1e-4,t),smoothstep(.92,1.02,edge)); m.y=max(m.y,1.-smoothstep(1.02,1.45+.5*crumb,edge)); return m; }`;
 
