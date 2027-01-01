@@ -214,7 +214,7 @@ export function updateSurface(dt) {
     surfaceCamera.updateProjectionMatrix(); surfaceCamera.updateMatrixWorld();
     world.sky.position.copy(surfaceCamera.position);
     feel(dt);
-    world.update?.(dt, world.time.value);
+    world.update?.(dt, world.time.value, surfaceCamera);
     grade.bars.value = grade.warp.value = 0;
     projectedSun.copy(surfaceCamera.position).addScaledVector(site.sun, 1000).project(surfaceCamera);
     grade.sun.value.set((projectedSun.x + 1) / 2, (projectedSun.y + 1) / 2,
