@@ -51,7 +51,7 @@ vec3 gleam(vec3 ray);
 vec3 haze(vec3 col,vec3 ray,float far){ return through(col+gleam(ray),ray,far); }`;
 const GLEAM = `
 vec3 gleam(vec3 ray){ if(gWet<.01) return vec3(0.); vec3 back=reflect(ray,gN); back.y=abs(back.y)+.02; float F=.03+.97*pow(1.-clamp(dot(-ray,gN),0.,1.),4.); vec3 col=air(normalize(back))*F*gWet+daylight*.5*gWet*pow(max(dot(normalize(back),sun),0.),90.)*smoothstep(-.01,.03,sun.y);
-  if(night>.01){ vec2 w=wakeAt(vAt.xz); float stir=w.y>0.&&w.y<1.?texture2D(wake,w).z:0., spark=smoothstep(.55,.95,texture2D(foam,vAt.zx*.8).a), s=inland(vAt.xz), left=exp(-since(s,vAt.z)/1.1)*step(0.,s)*.10; col+=night*(seaGlow*(stir*(.35+1.2*spark)+left*(.3+2.5*spark))+vec3(.45,.85,1.)*stir*spark*.5)*min(1.,gWet*2.); }
+  if(night>.01){ vec2 w=wakeAt(vAt.xz); float stir=w.y>0.&&w.y<1.?texture2D(wake,w).z:0., spark=smoothstep(.55,.95,texture2D(foam,vAt.zx*.8).a), s=inland(vAt.xz), left=exp(-since(s,vAt.z)/1.1)*step(0.,s)*.10; col+=night*(seaGlow*(stir*(.35+1.2*spark)+left*(.04+2.2*spark))+vec3(.45,.85,1.)*stir*spark*.5)*min(1.,gWet*2.); }
   return col; }`;
 
 // Dark, wave-worn stone with barnacles along the waterline

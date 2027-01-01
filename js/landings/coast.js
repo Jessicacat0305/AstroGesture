@@ -77,10 +77,10 @@ float airMass(float h){ return 1./(h+.105*exp(-h*10.)+.008); }
 vec3 air(vec3 ray){ float h=max(ray.y,0.), up=max(sun.y,.045), mu=dot(ray,sun), m=airMass(h), flat_=dot(ray.xz,sun.xz)/max(length(ray.xz)*length(sun.xz),1e-4), side=.5+.5*flat_, day=smoothstep(-.11,.12,sun.y);
   vec3 blue=(1.-exp(-vec3(.047,.108,.246)*m))*vec3(.16,.50,1.)*.75*(1.+mu*mu), red=exp(-vec3(.047,.108,.246)*airMass(up)*.79);
   float warm=pow(max(mu,0.),12.)*exp(-h*4.2), dust=(1.-exp(-.036*m))*.33/pow(1.68-1.64*mu,1.5); dust/=1.+1.7*dust;
-  vec3 col=(blue*.62*(1.-warm*.75)+dust*red*vec3(.95,.70,.42)+vec3(.36,.15,.035)*warm*(.5+.5*exp(-h*17.))+vec3(.009,.022,.056)*(1.-warm*.6))*day*day;
+  vec3 col=(blue*.62*(1.-warm*.92)+dust*red*vec3(.95,.70,.42)+vec3(.40,.185,.05)*warm*(.5+.5*exp(-h*17.))+vec3(.009,.022,.056)*(1.-warm*.6))*day*day;
   float gone=1.-smoothstep(-.23,.02,sun.y), dusk_=(1.-smoothstep(-.02,.13,sun.y))*mix(1.,.085,gone), low=1.+1.9*gone;
-  col+=dusk_*(vec3(1.10,.34,.055)*exp(-h*11.*low)*pow(side,4.)+vec3(.72,.38,.14)*exp(-h*4.6*low)*pow(side,3.)+vec3(.20,.085,.13)*exp(-pow((h-.30/low)/.20,2.))*(.25+.75*side)+vec3(.045,.125,.27)*exp(-h*1.1)+vec3(.20,.085,.13)*exp(-pow((h-.15)/.085,2.))*(1.-side));
-  return col+vec3(.0026,.0052,.0120)+vec3(.0050,.0090,.0130)*exp(-h*6.); }
+  col+=dusk_*(vec3(1.10,.34,.055)*exp(-h*11.*low)*pow(side,4.)+vec3(.72,.38,.14)*exp(-h*4.6*low)*pow(side,3.)+vec3(.16,.085,.11)*exp(-pow((h-.30/low)/.20,2.))*(.25+.75*side)+vec3(.035,.135,.28)*exp(-h*1.1)+vec3(.20,.085,.13)*exp(-pow((h-.15)/.085,2.))*(1.-side));
+  return col+vec3(.0020,.0062,.0140)+vec3(.0050,.0090,.0130)*exp(-h*6.); }
 vec3 heaven(vec3 n){ return mix(skyLow,skyHigh,.5+.5*n.y)+skyLow*1.3*max(0.,dot(n,normalize(vec3(sun.x,.25,sun.z)))); }
 float shaded(vec3 p){ return 1.; }
 vec3 haze(vec3 col,vec3 ray,float far){ return mix(col,air(vec3(ray.x,max(ray.y,.014),ray.z))*.86,1.-exp(-far*.00062)); }
@@ -109,9 +109,9 @@ const LIGHTS = [
     [.16, [4.5, 3.25, 1.95], [.40, .50, .74], [.27, .22, .17], [1.15, .88, .62], [.30, .33, .44]],
     [.075, [3.7, 1.75, .56], [.33, .36, .56], [.28, .17, .12], [1.35, .68, .32], [.27, .24, .34]],
     [.012, [1.15, .28, .045], [.22, .20, .34], [.24, .12, .09], [1.50, .42, .15], [.20, .14, .22]],
-    [-.045, [0, 0, 0], [.115, .115, .22], [.12, .058, .058], [.72, .15, .11], [.085, .062, .115]],
-    [-.13, [0, 0, 0], [.040, .050, .105], [.030, .023, .032], [.10, .035, .045], [.020, .021, .042]],
-    [-.225, [0, 0, 0], [.021, .031, .060], [.010, .012, .020], [.020, .018, .026], [.0045, .0065, .0135]],
+    [-.045, [0, 0, 0], [.115, .115, .22], [.12, .058, .058], [.62, .17, .10], [.070, .066, .115]],
+    [-.13, [0, 0, 0], [.034, .052, .105], [.024, .024, .034], [.085, .040, .040], [.016, .022, .042]],
+    [-.225, [0, 0, 0], [.018, .033, .062], [.009, .013, .021], [.020, .018, .026], [.0045, .0065, .0135]],
 ];
 const FALLS = 3.1, LINGERS = 2.6, DAWNS = 6;   // seconds: how long the Sun takes to set, how long the night stays when you let go, and how long the day takes to come back
 
@@ -123,7 +123,7 @@ export function makeEvening(world) {
     // The stars of the catalog are the same ones as in space: only the evening and the air near the horizon dim them
     const far = new THREE.Mesh(points.geometry, points.material.clone()); far.frustumCulled = false; far.material.uniforms.pixel = points.material.uniforms.pixel; far.material.uniforms.stars = more.stars;
     far.material.vertexShader = far.material.vertexShader.replace('void main() {', 'varying float vHigh; void main() { vHigh = (mat3(modelMatrix) * centre).y / 13000.;');
-    far.material.fragmentShader = far.material.fragmentShader.replace('void main() {', 'uniform float stars; varying float vHigh; void main() {').replace('vec4(vColor *', 'vec4(vColor * stars * 1.5 * exp(-.05 / max(vHigh, .004)) *'); sky.add(far);
+    far.material.fragmentShader = far.material.fragmentShader.replace('void main() {', 'uniform float stars; varying float vHigh; void main() {').replace('vec4(vColor *', 'vec4(vColor * stars * 2.4 * exp(-.05 / max(vHigh, .004)) *'); sky.add(far);
     const moon = addMoon(world, 0, 0, .257, 87, 0xe8edf6), map = new THREE.Matrix4(), light = [looks.daylight, looks.skyHigh, looks.skyLow, looks.cloudLit, looks.cloudDark].map(u => u.value);
     let dusk = 0, speed = 0, late = 0;
 

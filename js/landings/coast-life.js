@@ -8,11 +8,11 @@ import { ROUND } from './ground.js';
 import { MARKS } from './marks.js';
 
 // Where the grass grows, 0 to 1: the same in the shader of the ground as here, or the blades would stand on bare sand
-export const MEADOW = `float meadow(vec2 p,float s){ float edge=mix(6.,10.5,noise2(p*.12+8.))+(noise2(p*.27+11.)-.5)*5.; return smoothstep(edge,edge+3.5,s)*smoothstep(.10,.38,noise2(p*.38+9.)+.35*smoothstep(14.,24.,s)); }`;
+export const MEADOW = `float meadow(vec2 p,float s){ float edge=mix(6.,10.5,noise2(p*.12+8.))+(noise2(p*.27+11.)-.5)*5.-4.5*exp(-dot(p+vec2(8.,7.),p+vec2(8.,7.))*.022); return smoothstep(edge,edge+3.5,s)*smoothstep(.10,.38,noise2(p*.38+9.)+.35*smoothstep(14.,24.,s)); }`;
 const fract = x => x - Math.floor(x);
 const hash = (x, y) => { let a = fract(x * .1031), b = fract(y * .1031), c = a; const k = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += k; b += k; c += k; return fract((a + b) * c); };
 const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = smooth(0, 1, x - i), v = smooth(0, 1, y - j); return mix(mix(hash(i, j), hash(i + 1, j), u), mix(hash(i, j + 1), hash(i + 1, j + 1), u), v); };
-const meadow = (x, z) => { const s = inland(x, z), edge = mix(6, 10.5, noise(x * .12 + 8, z * .12 + 8)) + (noise(x * .27 + 11, z * .27 + 11) - .5) * 5; return smooth(edge, edge + 3.5, s) * smooth(.10, .38, noise(x * .38 + 9, z * .38 + 9) + .35 * smooth(14, 24, s)); };
+const meadow = (x, z) => { const s = inland(x, z), edge = mix(6, 10.5, noise(x * .12 + 8, z * .12 + 8)) + (noise(x * .27 + 11, z * .27 + 11) - .5) * 5 - 4.5 * Math.exp(-((x + 8) ** 2 + (z + 7) ** 2) * .022); return smooth(edge, edge + 3.5, s) * smooth(.10, .38, noise(x * .38 + 9, z * .38 + 9) + .35 * smooth(14, 24, s)); };
 
 // What your finger does to the grass stays in the picture of the ground (js/landings/marks.js): which way it went in z, and when in w
 export const COMBED = 'const float ROUNDS=64.; float age(float w,float clock){ return mod(clock+1.-w,ROUNDS); }';   // w is the clock, which starts again every 64 seconds. 0: never touched

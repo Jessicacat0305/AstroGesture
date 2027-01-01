@@ -75,7 +75,7 @@ void main(){ vec2 p=vAt.xz; float d=vIs.x, s=-d; vec3 sight=vAt-cameraPosition; 
   vec3 back=reflect(ray,n); back.y=sqrt(back.y*back.y*.86+.0009+.02*smoothstep(.05,1.5,pixel)); back=normalize(back); vec3 mirror=air(back); vec4 cloud=clouds(back); mirror=mix(mirror,cloud.rgb,cloud.a*.75);
   // Light that has been in the water. Where a wave stands up against the Sun, it shines through
   vec3 down=heaven(vec3(0.,1.,0.))+daylight*max(sun.y,0.)*.55; float shore=exp(-max(d,0.)*.055);
-  vec3 body=mix(vec3(.012,.082,.125),vec3(.045,.30,.29),shore)*down*(.45+.7*r1.b+.4*r0.b); float through=pow(max(dot(ray,sun),0.),3.)*.55+.12, crest=clamp(wave.x*1.7,0.,1.); body+=daylight*vec3(.030,.25,.155)*through*crest*crest*(.5+r2.b);
+  vec3 body=mix(vec3(.012,.082,.125),vec3(.045,.30,.29),shore)*down*(.45+.7*r1.b+.4*r0.b); float through=pow(max(dot(ray,sun),0.),3.)*.55+.12, crest=clamp(wave.x*1.7,0.,1.); body+=daylight*vec3(.038,.185,.125)*through*crest*crest*(.5+r2.b);
   float depth=max(vIs.y,0.), murk=1.-exp(-depth*(.55+.9*calm)/max(-ray.y,.16)*.55); 
 #ifndef SHALLOW
   murk=1.;
