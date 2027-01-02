@@ -59,7 +59,7 @@ const UNPLUGGED_MS = 1000;             // no new picture for this long, and the 
 export async function startHand() {
     if (state.hand.camera === 'on' || state.hand.camera === 'loading') return;
     setCamera('loading');
-    try { await openCamera(see); setCamera('on'); }
+    try { await openCamera(see, lose); setCamera('on'); }
     catch (err) { console.warn('Hand control unavailable:', err); stopHand(); setCamera('blocked'); }
 }
 export function stopHand() { closeCamera(); lose(); setCamera('off'); }

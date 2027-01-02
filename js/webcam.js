@@ -3,6 +3,8 @@
 // MediaPipe runs in the browser, on a thread of its own (hand-worker.js), and returns 21 points for the hand in each
 // picture. Nothing is uploaded. What the points mean is worked out in gestures.js.
 
+import { state } from './state.js';
+
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const video = document.getElementById('webcam');
@@ -29,12 +31,12 @@ async function inWorker() {
         worker.postMessage({ picture, now, ...more }, [picture]);
     }).catch(err => { worker.terminate(); throw err; });
     await ask(document.getElementById('hand_canvas'), { CDN, options });   // the first look takes longest, so it's over with early. It also shows whether this browser can do it at all
-    return () => ask(video);
+    return ask;
 }
 async function onPage() {
     const { HandLandmarker, FilesetResolver } = await import(CDN);
     const model = await HandLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(CDN + '/wasm'), options);
-    return async () => model.detectForVideo(video, performance.now()).landmarks?.[0];
+    return async picture => model.detectForVideo(picture, performance.now()).landmarks?.[0];
 }
 
 // Downloads a file for as long as it keeps coming. MediaPipe would wait for ever for a site that has gone silent, and you with it
@@ -77,26 +79,67 @@ async function getStream() {
     track.stop(); return ask(better);
 }
 
-// Opens the camera and calls seen(points, taken) for every picture it looks at: the 21 points of the hand in it, or nothing, and when it was taken
-export async function openCamera(seen) {
+// Opens the camera and calls seen(points, taken) for every picture it looks at: the 21 points of the hand in it, or nothing, and when it was taken. And before that changed(), when they are of your other hand
+export async function openCamera(seen, changed) {
     stream = await getStream();   // first of all: the browser only shows its question promptly after a click
     await loadModel();
     video.srcObject = stream; await video.play();
     document.body.style.setProperty('--camera', video.videoWidth / video.videoHeight);
-    watch(stream, seen);
+    watch(stream, seen, changed);
 }
 export function closeCamera() { stream?.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; }
 
+// The model follows one hand until it loses it, even when that one rests on the table or under your chin, and it is the other that you hold up: in 148 photographs of people with
+// both in view it followed the wrong one in 63. Looking for two hands all the time would make every picture wait 10 ms longer. So when your hand seems to rest, it is covered in two or
+// three pictures, and the model finds the other one if there is one. A hand that stands is held up: of those that made a sign 95 in 100 did, of idle ones 4.
+// A hand that hangs still may be pointing. So the other is only yours if it is the higher one, as in all 148 photographs, or if it was there the last time and has moved since. (Hair can look like a hand as well.)
+// And when a quick move hides your hand, the model goes to the one that rests. By then it is known where that is, and it is covered until yours is back
+const STANDS = 0.5, LIES_MS = 600, STILL = 0.25, STILL_MS = 1000, AGAIN_MS = 1500, MOVED = 0.5, GONE_MS = 1000, WAIT = 10;   // how many palm lengths the knuckles are above the wrist; how long a hand must lie, or hang still within so many palm lengths; how long until the next look; how far the other must have moved; and how long ago yours was seen, and how many pictures it gets to come back
+export function chooser() {
+    let mine = null, seenAt = 0, since = 0, anchor = null, stillAt = 0, liesAt = null, lookedAt = -1e9, rests = null, met = null, tries = 0, back = false, leapt = false;   // rests: where the other hand was the last time, or null when there was none
+    const read = (l, aspect) => {
+        const dist = (a, b) => Math.hypot((l[a].x - l[b].x) * aspect, l[a].y - l[b].y), size = Math.max(dist(0, 9), dist(5, 17) * 1.35), x = l.map(p => p.x), y = l.map(p => p.y), edge = size / 2;
+        return { x: (l[0].x + l[9].x) / 2 * aspect, y: (l[0].y + l[9].y) / 2, size, top: l[9].y, stands: l[0].y - l[9].y > size * STANDS, box: [Math.min(...x) - edge / aspect, Math.min(...y) - edge, Math.max(...x) + edge / aspect, Math.max(...y) + edge] };
+    };
+    const apart = (a, b, { size } = a) => Math.hypot(a.x - b.x, a.y - b.y) / size;
+    const follow = (hand, now) => { mine = hand; seenAt = now; which.cover = null; if (!anchor || apart(hand, anchor) > STILL) { anchor = hand; stillAt = now; } if (hand.stands) liesAt = null; else liesAt ??= now; };
+    const cover = hand => { which.cover = hand.box; met = null; tries = 0; };
+    const which = { cover: null, take(points, now, holding, aspect) {   // whether to show these points: yes, no, or they are of your 'other' hand
+        const hand = points && read(points, aspect);
+        if (!which.cover) {
+            if (!hand) { anchor = liesAt = null; return true; }
+            leapt = !!rests && !!mine && seenAt - since > LIES_MS && now - seenAt < GONE_MS && apart(hand, rests) < MOVED && apart(mine, rests) > MOVED * 2;
+            if (leapt) { cover(hand); return false; }
+            follow(hand, now);
+            if (!holding && now - lookedAt > AGAIN_MS && (now - stillAt > STILL_MS || liesAt !== null && now - liesAt > LIES_MS)) { cover(hand); lookedAt = now; }
+            return true;
+        }
+        if (back) { if (hand) follow(hand, now); if (hand || ++tries > 2) { which.cover = null; back = false; } return !!hand; }
+        // A face or a sleeve can look like a hand in one picture, but not in two
+        if (!hand || !met || apart(hand, met) > MOVED) { met = hand; if (++tries > (leapt ? WAIT : hand ? 3 : 1)) { which.cover = null; rests = null; if (leapt) mine = null; } return false; }
+        if (leapt) { follow(hand, now); return true; }
+        if (hand.stands && (rests ? apart(hand, rests, mine) > MOVED : !mine.stands || hand.top < mine.top)) { rests = mine; since = now; anchor = liesAt = null; follow(hand, now); return 'other'; }
+        rests = hand; cover(hand); back = true; return false;   // it rests as well: back to yours
+    } };
+    return which;
+}
+const sheet = document.createElement('canvas'), paper = sheet.getContext('2d');
+function covered([left, top, right, bottom]) {
+    const w = sheet.width = video.videoWidth, h = sheet.height = video.videoHeight;
+    paper.drawImage(video, 0, 0); paper.fillStyle = '#777'; paper.fillRect(left * w, top * h, (right - left) * w, (bottom - top) * h); return sheet;
+}
+
 // Looks at each picture as soon as it comes, one at a time. The page goes on drawing until the answer is there
 export const pictures = { last: 0, each: 33 };   // when the newest one came, and how long they are apart, in ms. In the dark that doubles
-function watch(from, seen) {
-    let fresh = null, busy = false;
+function watch(from, seen, changed) {
+    const which = chooser(); let fresh = null, busy = false;
     const look = async () => {
         if (busy || fresh === null || stream !== from) return;
         const taken = fresh; let points; fresh = null; busy = true;
-        try { points = await find().catch(async err => { console.warn('Finding the hand on the page instead:', err); find = await onPage(); }); } finally { busy = false; }
+        try { points = await find(which.cover ? covered(which.cover) : video).catch(async err => { console.warn('Finding the hand on the page instead:', err); find = await onPage(); }); } finally { busy = false; }
         if (stream !== from) return;   // the camera has been switched off since
-        seen(points, taken); look();
+        const next = which.take(points, taken, state.hand.grip, video.videoWidth / video.videoHeight);
+        if (next === 'other') changed?.(); if (next) seen(points, taken); look();
     };
     let count = 0;   // how many the camera has sent. A page that draws slowly doesn't get to see all of them
     const came = (now, about) => { if (stream !== from) return; const at = performance.now(), sent = Math.max(1, (about?.presentedFrames ?? 0) - count); count = about?.presentedFrames ?? 0; pictures.each += (Math.min((at - pictures.last) / sent, 200) - pictures.each) * 0.04; pictures.last = at; fresh = dated(now, about); look(); };
