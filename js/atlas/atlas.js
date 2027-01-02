@@ -33,7 +33,7 @@ const DRAG_X = 2.1, DRAG_Y = 1.25, PEEK = [.95, .3];       // radians for each h
 const LET_GO_AT = .12, HAND_OVER_S = .4, GONE_S = .85;     // from one to the next: how far along the old one lets go, so that you see it burst and its dust flies with you; how long it waits for dust that has still to come; and how long it takes to be gone
 const REST_MS = 140;                                       // how long you rest on one in the row before it is fetched
 const IN_LINE = .035;                                      // so little out of line that it looks right again, in radians
-const OUT_OF_SIGHT = 1.75, TOWARDS = Math.cos(.55), KEEPS = .02;   // in the open sky: the Sun is so far from where you look, in radians, that nothing of its worlds can be in the picture; and how near to the middle one of the 22 has to be for you to be looking towards it, and how much nearer the next, as cosines
+const TOWARDS = Math.cos(.55), KEEPS = .02;                // in the open sky: how near to the middle one of the 22 has to be for you to be looking towards it, and how much nearer the next, as cosines
 const { smoothstep } = THREE.MathUtils;
 
 scene.add(figures.stage);
@@ -79,7 +79,7 @@ on('over', over => { if (over.type === 'figure' && over.id !== state.figure?.id)
 // Rest on one in the row, and it is fetched before you choose it. Not while you only pass over it on your way to another
 let resting = null; onPoint(id => { resting = id; setTimeout(() => { if (resting === id) load(id, queue); }, REST_MS); });
 
-// --- Everything out there that is behind you needn't be drawn ---
+// --- At a constellation everything out there is behind you, and needn't be drawn ---
 const behind = [sun.mesh, corona, belt, cometOrbit, ...planets.flatMap(p => [p.tilt, p.path])]; let put = null;
 function away(gone) {
     if (gone === !!put) return;
@@ -97,7 +97,7 @@ atlas.update = (dt, time) => {
     if (!any && !figures.stage.visible && !put && !body.contains('going-round') && !singing()) return;   // its stars may still be on their way back, or its last note
     if (!shot) { if (showing) letGo(); onward = false; }
     if (shot && (shot.free || showing === id && !isFlying() && !standsIn(id))) shot.free = damp(shot.free, 1, 1.4, dt);
-    if (any && !id) away(flight.t === 1 && any.sun > OUT_OF_SIGHT); else if (!shot || flight.t < 1) away(false); else if (!there) { there = true; away(true); arrived(id); beside(id); }
+    if (!shot || flight.t < 1) away(false); else if (!there) { there = true; away(true); arrived(id); beside(id); }
 
     // The figure looks right from one place only. On the way there that place comes along with you, so that every star lights exactly where it shines in
     // the sky, and by the time you arrive it is where it belongs
@@ -156,7 +156,7 @@ const FIRST_S = 4.5, EACH_S = 8, BREAK_S = 1.6, HINTS = {
 }, OPEN_SKY = {   // the same, in the open sky
     look: how => how === 'hand' ? 'Hold your hand at any edge to look that way' : 'Drag to look around',
     pick: how => `${{ hand: 'Point at the stars, and pinch', mouse: 'Move over the stars, and click', touch: 'Tap' }[how]} a constellation to go there`,
-    down: () => 'Look all the way down to come back to the planets',
+    down: how => `${how === 'hand' ? 'Hold your hand at the bottom' : 'Look all the way down'} to come back to the planets`,
 }; let hinting = null, kept = ''; const told = new Set();   // told: since you last did something
 atlas.hint = (dt, source) => {
     const all = Object.keys(done).length; if (all !== kept) { kept = all; try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* the same */ } }

@@ -10,11 +10,13 @@ import { isFlying } from './camera.js';
 import { onControls, pointer, REACH, steer, wake } from './interaction.js';
 import { raised, surfaceMode } from './surface.js';
 import { lit } from './constellations.js';
+import { lens } from './landings/lens.js';
 import { clamp, damp, reducedMotion } from './helpers.js';
 
 const BEGINS = .87, FULL = .985;                    // how far out your hand has to be before the view turns, as a share of the way from the middle to the edge, and before it turns as fast as it can
 const INSIDE = .76;                                 // when you have only just arrived, at the stars too, or your hand has only just come up, it has to have been this far in first
-const WAIT = { free: .28, taken: .45, down: .5 };    // how many seconds at the edge before anything happens. Longer with something there that you could be choosing, and at the bottom, where a hand passes on its way to rest
+const WAIT = { free: .28, near: .45, right: 1.1 };   // how many seconds at the edge before anything happens. Longer with something near that you could be choosing, and longest right on a world: by then you would have pinched
+const OPEN = [.5, .65];                             // no more closed than this your hand turns the view, and then goes on turning it: a relaxed hand is never quite open, nor quite still
 const SPEED = { home: .62, world: .8, stars: .5, ground: .6 }, BACK = 1.8;   // in radians a second; and from the stars down to the worlds so many times as quick
 const STARTS = 3.4, STOPS = 12, FALLS = 4.5;        // how gently it gets going, how soon it stands still, and how quickly your eyes come down again when you didn't reach up far enough, per second
 const LOWERED = -.35, STANDS = .5;                  // on the ground your eyes come down again when your hand is lower than this. And in the open sky, how long your hand has to stand still below the row
@@ -31,7 +33,7 @@ function place() {
     if (!state.started || state.film || state.sheet || isFlying() || !state.allow.turn) return null;
     const down = surfaceMode(); return down ? down === 'landed' ? 'ground' : null : state.figure ? 'stars' : state.isSelectionMode ? 'world' : 'home';
 }
-let armed = false, last = null, stoodAt = 0, stood = 0, gone = 0, waited = 0, vx = 0, vy = 0, lingers = 0;
+let armed = false, last = null, stoodAt = 0, stood = 0, gone = 0, waited = 0, on = false, vx = 0, vy = 0, lingers = 0;   // on: you have been at the edge for long enough
 export const steering = () => Math.abs(vx) + Math.abs(vy) > .05;
 
 // --- What you can do here, one thing at a time, until you have done it ---
@@ -53,14 +55,16 @@ export function invite(dt) {
 export function updateSteer(dt) {
     const where = place(), { tracked } = state.hand, heldUp = tracked && (state.hand.raised || waited > 0); gone = tracked ? 0 : gone + dt;   // a hand that lies on the table begins nothing, wherever the camera sees it
     if (!where || where !== last && !(reducedMotion && openSky()) || gone > AWAY_S) armed = false; else if (Math.abs(pointer.x) < INSIDE && Math.abs(pointer.y) < INSIDE) armed = true; last = where;
-    // Right on a world you could go to, you are choosing it, unless your hand is as far out as it can be. And once the view turns, whatever passes under your hand doesn't stop it
-    const { over } = pointer, choosing = !waited && Math.max(Math.abs(pointer.x), Math.abs(pointer.y)) < FULL && over?.type === 'planet' && !over.loose && worlds[over.index] !== state.targetPlanet, free = armed && heldUp && pointer.source === 'hand' && pointer.visible && !pointer.pressed && pointer.strength < .5 && !choosing;
+    // On the constellation you visit, or with the telescope, your hand is busy, unless it is as far out as it can be
+    const { over } = pointer, furthest = Math.max(Math.abs(pointer.x), Math.abs(pointer.y)) > FULL, busy = lens.held || !waited && !furthest && over?.type === 'figure' && over.id === state.figure?.id;
+    const free = armed && heldUp && pointer.source === 'hand' && pointer.visible && !pointer.pressed && pointer.strength < OPEN[waited ? 1 : 0] && !busy;
     // In the open sky the row lies along the bottom. There you look down when your hand is as low as it can be and stays where it is, for to choose something in the row it goes along it
     if (Math.abs(pointer.x - stoodAt) > .05) { stoodAt = pointer.x; stood = 0; } else stood += dt; const buttons = onControls(), below = free && openSky() && pointer.y < -FULL && stood > STANDS;
-    // On the ground your eyes come back down with your hand, for that is where it draws
-    const low = free && where === 'ground' && pointer.y < LOWERED && raised() > .01, x = free && !buttons && pointer.y > -BEGINS ? out(pointer.x) : 0, up = free && !buttons ? out(pointer.y) : 0;
+    // On the ground your eyes come back down with your hand, for that is where it draws. Not while it points at something in the sky that you can lean in to
+    const low = free && where === 'ground' && pointer.y < LOWERED && raised() > .01 && !lens.near, x = free && !buttons && pointer.y > -BEGINS ? out(pointer.x) : 0, up = free && !buttons ? out(pointer.y) : 0;
     const y = up > 0 ? where === 'ground' || state.allow.stars && atlas.has('Ori') ? up : 0 : below || low ? -1 : 0;
-    waited = x || y ? waited + dt : 0; const wait = over ? WAIT.taken : y < 0 && !x && !low ? WAIT.down : WAIT.free, on = waited > wait, speed = SPEED[where] * (reducedMotion ? .6 : 1);
+    // And once the view turns, whatever passes under your hand doesn't stop it
+    waited = x || y ? waited + dt : 0; const wait = !over || below || furthest ? WAIT.free : over.type === 'planet' && !over.loose && worlds[over.index] !== state.targetPlanet ? WAIT.right : WAIT.near, speed = SPEED[where] * (reducedMotion ? .6 : 1); on = waited > 0 && (on || waited > wait);
     if (!where) vx = vy = 0;
     vx = damp(vx, on ? x : 0, on && x ? STARTS : STOPS, dt); vy = damp(vy, on ? y : 0, on && y ? STARTS : STOPS, dt); if (Math.abs(vx) + Math.abs(vy) < .002) vx = vy = 0;
     went += Math.abs(vx) * speed * dt || 0; if (went > .5) have('side'); if (openSky()) have('top');

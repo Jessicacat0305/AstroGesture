@@ -35,6 +35,7 @@ const facing = { yaw: 0, pitch: 0, dy: 0, dp: 0 }, began = { yaw: 0, pitch: 0, d
 let bank = 0, round = null, heading = null;   // round, heading: angles that have to run on past half a turn without a jump
 // What js/flight.js and the sound need to know: how fast (0..1), how far along (0 all through the opening shot), and where to (null = the whole system)
 export const flight = { rush: 0, t: 1, to: null, figure: null };
+export { move, carried };   // how it moves and turns, in units and radians a second: the open sky goes on with that (js/atlas/shot.js)
 
 export const isFlying = () => t < 0.75;
 

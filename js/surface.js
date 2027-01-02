@@ -7,6 +7,7 @@ import { solarSystem } from './bodies.js';
 import { isFlying } from './camera.js';
 import { state } from './state.js';
 import { onControls, pointer } from './interaction.js';
+import { steering } from './steer.js';
 import { clamp, damp, mix, reducedMotion } from './helpers.js';
 import { direction, smooth } from './landings/detail.js';
 import { createWeather, updateWeather } from './landings/weather.js';
@@ -146,8 +147,8 @@ const aimed = () => pointed.set(pointer.x, pointer.y, .5).unproject(surfaceCamer
 export const takesFinger = () => surfaceMode() === 'landed' && !lens.held && !!visit.world.draws?.(aimed());
 function feel(dt) {
     const free = surfaceMode() === 'landed' && pointer.visible && !onControls() && !state.sheet && (pointer.touch ? pointer.draws || pointer.pressed && !pointer.dragging : !pointer.dragging);
-    // A pinch may be the beginning of looking round. Until that is clear your finger stays where it was: what you hold, you go on holding, but it draws nothing and begins nothing
-    const was = pinched; pinched = pointer.pressed && !pointer.touch; const over = was && !pinched;
+    // A pinch may be the beginning of looking round. Until that is clear your finger stays where it was: what you hold, you go on holding, but it draws nothing and begins nothing. The same while your hand at the edge turns the view
+    const was = pinched; pinched = pointer.pressed && !pointer.touch || steering(); const over = was && !pinched;
     aimed();
     if (!free || !finger.free || over) { finger.still = finger.speed = 0; rested.copy(pointed); }
     else if (pinched) { finger.speed = 0; pointed.copy(finger.ray); }

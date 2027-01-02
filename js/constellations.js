@@ -53,14 +53,16 @@ const delta = new THREE.Vector3(), projected = new THREE.Vector3(), facing = new
 const visible = new Map();
 let pending = null, active = null, dwell = 0, lastSource = null, came = null;
 
+// What the lines are drawn with. One that nobody sees hangs in the sky all the time: when the last line is gone the graphics card forgets how it drew them, and would stop to work it out again at the next
+const ink = new THREE.LineBasicMaterial({ color: LINE_COLOR, transparent: true, opacity: 0, depthWrite: false });
+const unseen = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)), ink); unseen.visible = false; sky.add(unseen);
+
 function reveal(shape) {
     const positions = new THREE.BufferAttribute(new Float32Array(shape.segments.length * 6), 3);
     positions.setUsage(THREE.DynamicDrawUsage);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', positions);
-    const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
-        color: LINE_COLOR, transparent: true, opacity: 0, depthWrite: false,
-    }));
+    const lines = new THREE.LineSegments(geo, ink.clone());
     lines.frustumCulled = false;
     sky.add(lines);
 
@@ -145,10 +147,10 @@ function placeLabels(entry, shown) {
 }
 
 export const lit = () => !!active;   // one is showing under the pointer
-// Which one that is, if you can visit it
+// Which one that is, if you can visit it. A finger on glass can't point first, so in the open sky it is the one that it comes down on
 atlas.inSky = () => {
-    if (!active || !atlas.has(active.id)) return null;
-    raycaster.setFromCamera(pointer, camera); return nearestFigure(raycaster.ray.direction, [active]) && active.id;
+    const down = pointer.touch && openSky(); if (down ? !pointerOnSky() : !active || !atlas.has(active.id)) return null;
+    raycaster.setFromCamera(pointer, camera); return nearestFigure(raycaster.ray.direction, down ? shapes.filter(({ id }) => atlas.has(id)) : [active])?.id ?? null;
 };
 
 export function updateConstellations(dt) {

@@ -10,14 +10,14 @@ const AIM = { mouse: .045, hand: .09 };      // how near to it, in radians
 const LETS_GO = { mouse: .13, hand: .24 };   // and how far your finger then goes before it lets go of it, in screen halves
 const IN = 1.5, OUT = .8, BLINK = .36;       // seconds. The last: with Reduce Motion the picture changes behind a blink instead
 
-export const lens = { held: false, open: 0 };
+export const lens = { held: false, open: 0, near: false };   // near: your finger points at something to lean in to
 let of = null, x = 0, y = 0, aside = 0, blink = 0; const way = spring(0);
 export function closeLens() { if (of) of.near = 0; lens.held = false; lens.open = blink = 0; way.set(0); of = null; }
 
 // view: { yaw, pitch, fov }, which way you look without it, and comes back changed
 export function lean(dt, wonders, finger, pointer, view, aspect) {
-    if (!lens.held && lens.open < .02 && finger.still > AFTER && wonders) {
-        const one = wonders.find(w => w.direction.angleTo(finger.ray) < AIM[pointer.source]);
+    const one = finger.free && wonders?.find(w => w.direction.angleTo(finger.ray) < AIM[pointer.source]); lens.near = !!one;
+    if (!lens.held && lens.open < .02 && finger.still > AFTER) {
         if (one) { if (of) of.near = 0; of = one; lens.held = true; x = pointer.x; y = pointer.y; aside = pointer.source === 'hand' ? -.3 * Math.sign(x) : 0; }   // beside your hand, not behind it
     } else if (lens.held && (!finger.free || Math.hypot(pointer.x - x, pointer.y - y) > LETS_GO[pointer.source])) lens.held = false;
     if (!of) return view;

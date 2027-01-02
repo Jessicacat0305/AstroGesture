@@ -34,6 +34,7 @@ const PLANET_SLOP = 0.16, GRAB_MS = 300, GRAB_SLOP = 0.26;   // a hand choosing 
 const MAKE_UP = 4;                               // how soon the view makes up for what it held back until it was sure, for every half screen your hand goes on
 const CHOICE_MS = 700;                           // how long closing fingers keep their planet before it counts as a resting, half-closed hand
 const MAGNET_PX = 30, DOCK_PX = 55;              // buttons pull the hand cursor in from this far; the row of worlds from further
+const STICKY_PX = 8;                             // the one you point at lets go only this far past its edge, or a hand that trembles would flicker between two in a row
 const PINCH_MEMORY_MS = 160, CLOSING_MEMORY_MS = 450;   // closing your fingers nudges the cursor, so a pinch counts for what you were just pointing at, and for longer if you'd already started closing
 
 export const pointer = { x: 0, y: 0, source: 'mouse', touch: false, draws: false, visible: false, pressed: false, dragging: false, zooming: false, touchPinch: false, strength: 0, over: null, crush: 0, shut: false, owed: [0, 0], lastInput: performance.now() };   // touch = the 'mouse' is a finger on the screen; draws = and it began on the ground where you have landed, so it draws there; crush = how far you've squeezed the Sun, 0 to 1; shut = the film closes the stand-in hand for you; owed = how far the view still is from where a holding hand has led it while the camera couldn't see it, in screen halves
@@ -211,11 +212,13 @@ export function setHits(root) { hitRoot = root; }
 const shows = (el, opacity = false) => el.checkVisibility ? el.checkVisibility({ opacityProperty: opacity, visibilityProperty: true })
     : el.getClientRects().length > 0 && (s => s.visibility !== 'hidden' && !(opacity && +s.opacity === 0))(getComputedStyle(el));
 function buttonNear(px, py) {
+    const within = hitRoot || document, mine = pointer.over?.type === 'ui' && pointer.over.el, works = el => !el.disabled && !el.closest('[inert]') && shows(el);
+    const away = el => { const r = el.getBoundingClientRect(); return Math.hypot(Math.max(r.left - px, 0, px - r.right), Math.max(r.top - py, 0, py - r.bottom)); };
+    if (mine && within.contains(mine) && works(mine) && away(mine) < STICKY_PX) return mine;
     let best = null, bd = 1;
-    for (const el of (hitRoot || document).querySelectorAll('[data-hit]')) {
-        if (el.disabled || el.closest('[inert]') || !shows(el)) continue;
-        const r = el.getBoundingClientRect();
-        const d = Math.hypot(Math.max(r.left - px, 0, px - r.right), Math.max(r.top - py, 0, py - r.bottom)) / (el.classList.contains('world') ? DOCK_PX : MAGNET_PX);
+    for (const el of within.querySelectorAll('[data-hit]')) {
+        if (!works(el)) continue;
+        const d = away(el) / (el.classList.contains('world') ? DOCK_PX : MAGNET_PX);
         if (d < bd) { bd = d; best = el; if (d === 0) break; }
     }
     return best;
@@ -258,7 +261,7 @@ export function pointerOnSky() {
 // --- Mouse, touch and keyboard ---
 export function initInteraction(element) {
     canvas = element;
-    for (const type of ['select', 'stars', 'leave']) onUI(type, () => { if (drag) drag.over = null; });   // you went away while you held it, so letting go no longer chooses it
+    for (const type of ['select', 'stars', 'leave']) onUI(type, () => { spin.x = spin.y = 0; if (drag) drag.over = null; });   // a throw doesn't come along. And what you went away from while you held it isn't chosen any more when you let go
     const at = e => [e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2];
     const touches = new Map(); let pinch = 0;
     const handBusy = () => state.hand.tracked;

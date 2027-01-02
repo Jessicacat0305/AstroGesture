@@ -12,9 +12,9 @@ const LONGEST_FRAME_MS = 400, BLURS = 16;
 // Each puts something on the page and gives back what takes it away again. What you can see already needs no trying out. The soonest needed come first
 const inUse = el => { const { visibility, opacity } = getComputedStyle(el); return visibility === 'visible' && opacity > .01; };
 const part = selector => () => { const el = document.querySelector(selector); if (inUse(el)) return null; el.classList.add('trying'); return () => el.classList.remove('trying'); };
-const name = size => () => { const el = document.createElement('div'); el.className = 'name trying'; el.ariaHidden = 'true'; el.textContent = 'Mars'; el.style.fontSize = size; document.body.append(el); return () => el.remove(); };
+const name = (size, kind = '') => () => { const el = document.createElement('div'); el.className = `name trying ${kind}`; el.ariaHidden = 'true'; el.textContent = 'Mars'; el.style.fontSize = size; document.body.append(el); return () => el.remove(); };
 const words = (_, i) => () => ghosts([STORY[0], STORY.find(line => line.how)], .78 ** i);   // the first line, and one with a note under it
-const tries = ['#tools', '#shade', '#cursor', '#notice'].map(part).concat(name(''), name('150px'), ['#back_btn', '#card', '#tutorial', '#video_container'].map(part), reducedMotion ? [] : Array.from({ length: BLURS }, words));
+const tries = ['#tools', '#shade', '#cursor', '#notice'].map(part).concat(name(''), name('150px'), ['#back_btn', '#card', '#tutorial', '#video_container'].map(part), name('', 'sky-name'), reducedMotion ? [] : Array.from({ length: BLURS }, words));
 
 // The numbers on the cards roll through a mask with soft edges, and only in the card itself is that drawn as you will see it. This has to wait until what
 // makes them roll is here. Until it has been tried the numbers just change (js/ui.js)
