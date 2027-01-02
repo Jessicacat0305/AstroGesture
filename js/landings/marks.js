@@ -45,7 +45,7 @@ vec2 curve(vec2 p,vec2 a,vec2 b,vec2 c){ vec2 u=b-a, v=a-2.*b+c, w=u*2., d=a-p; 
   else { float z=sqrt(-P), n=acos(clamp(Q/(P*z*2.),-1.,1.))/3., m=cos(n), o=sin(n)*1.732050808; vec2 t=clamp(vec2(m+m,-o-m)*z-kx,0.,1.), e=d+(w+v*t.x)*t.x, f=d+(w+v*t.y)*t.y; float i=dot(e,e), j=dot(f,f); best=i<j?vec2(i,t.x):vec2(j,t.y); }
   return vec2(sqrt(best.x),best.y); }`;
 
-// pens: more things than a finger that leave their mark, each a name and its own `dig`. looks: what else `dig` and `settle` need to know here, as uniforms
+// settle: null where nothing ever moves. pens: more things than a finger that leave their mark, each a name and its own `dig`. looks: what else `dig` and `settle` need to know here, as uniforms
 export function makeMarks({ dig = SAND, settle = WIND, life = 45, pens = {}, looks = {} } = {}) {
     const map = picture(WIDE, HIGH), before = copyOf(COPY, COPY), row = copyOf(WIDE, HIGH / STRIPS + 2), cells = new Uint8Array(CELLS[0] * CELLS[1]), lives = new Float32Array(cells.length);
     const drawn = new THREE.DataTexture(cells, ...CELLS, THREE.RedFormat); drawn.magFilter = drawn.minFilter = THREE.LinearFilter; drawn.wrapS = THREE.RepeatWrapping; drawn.unpackAlignment = 1; drawn.needsUpdate = true;
@@ -54,7 +54,7 @@ export function makeMarks({ dig = SAND, settle = WIND, life = 45, pens = {}, loo
         void main(){ vec4 m=texelFetch(before,ivec2(gl_FragCoord.xy-from),0); vec2 at=vec2(gl_FragCoord.xy*${(TAU / WIDE).toFixed(9)}+vec2(turn,0.)), q=curve(at,a,b,c); gl_FragColor=dig(m,q.x/wide,q.y,mix(deep.x,deep.y,q.y)*smoothstep(0.,.06,at.y),at); }`,
     { before: { value: before }, from: { value: new THREE.Vector2() }, a: { value: new THREE.Vector2() }, b: { value: new THREE.Vector2() }, c: { value: new THREE.Vector2() }, deep: { value: new THREE.Vector2() }, turn: { value: 0 }, wide: { value: LINE }, life: { value: life }, dt: { value: 0 }, ...looks });
     const pen = penFor(dig), others = Object.fromEntries(Object.entries(pens).map(([name, dig]) => [name, penFor(dig)]));
-    const rest = brush(`${head}${settle}
+    const rest = brush(`${head}${settle ?? WIND}
         vec4 dot_(ivec2 p){ ivec2 s=textureSize(before,0); return texelFetch(before,ivec2((p.x+s.x)%s.x,clamp(p.y,0,s.y-1)),0); }
         void main(){ ivec2 p=ivec2(gl_FragCoord.xy-from); vec4 m=dot_(p); gl_FragColor=settle(m,(dot_(p+ivec2(1,0))+dot_(p-ivec2(1,0))+dot_(p+ivec2(0,1))+dot_(p-ivec2(0,1))+2.*m)/6.,dt); }`,
     { before: { value: row }, from: { value: new THREE.Vector2() }, life: { value: life }, dt: { value: 0 }, ...looks });
@@ -90,6 +90,7 @@ export function makeMarks({ dig = SAND, settle = WIND, life = 45, pens = {}, loo
         },
         // The wind goes over a strip of it each frame. gust: how many times quicker than in a calm
         update(dt, gust = 1) {
+            if (!settle) { if (changed) { drawn.needsUpdate = true; changed = false; } return; }
             for (let i = 0; i < STRIPS; i++) waited[i] += dt * gust; age += dt * gust;
             const high = HIGH / STRIPS, y = strip * high, some = CELLS[0] * CELLS[1] / STRIPS; let any = false;
             for (let k = strip * some; k < (strip + 1) * some && !any; k++) any = lives[k] > 0;
