@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { reducedMotion } from '../helpers.js';
 
-export const ROUND = 256, LAMPS = 9;
+const ROUND = 256, LAMPS = 9;
 const COOLS = 20;   // seconds until the lava is dark
 
 // A crack doesn't run smoothly: it goes in straight steps, from one weak spot to the next

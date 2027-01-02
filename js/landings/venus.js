@@ -63,7 +63,7 @@ Soil soil(Soil s,vec2 g,float r,float far,vec2 kind,vec4 trace){
   // Flows of other ages, each a little darker than the one below
   float off=smoothstep(140.,700.,far); if(off>0.){ vec3 old=mix(vec3(.096,.073,.054),vec3(.030,.029,.033),clamp(kind.x*.34+.5*(hills(g*.0031)-.4)+.85*smoothstep(.485,.50,hills(g*.0105+9.))*(1.-smoothstep(900.,1900.,far)),0.,1.))*(1.-.85*gap); s.color=mix(s.color,old,off*.85); }
   // Deep down it has never quite gone out
-  s.glow+=ember(.30*red)*(1.-smoothstep(30.,80.,far));
+  s.glow+=ember(.29*red*(.45+1.1*grain.z))*(1.-smoothstep(30.,80.,far));
   if(far>4500.&&kind.y>0.){ s.color=mix(s.color,mix(vec3(.022,.020,.022),vec3(.070,.055,.042),hills(g*.0013+4.)),kind.y); s.color*=mix(vec3(1.),clamp(1.-2.4*dot(s.lean,normalize(sun.xz+vec2(-.9,.3))),.15,2.4)*vec3(1.25,.86,.52)*s.open*s.open,kind.y); s.glow+=running(vAt)*kind.y*3.; }
   // Seen aslant, the rock shines with the sky behind it
   if(far<900.){ vec3 n=normalize(vec3(-s.lean.x,1.,-s.lean.y)), back=reflect(ray,n); back.y=abs(back.y); float gloss=pow(1.-max(0.,dot(n,-ray)),4.)*(1.-dusty*.6)*(1.-crack);
