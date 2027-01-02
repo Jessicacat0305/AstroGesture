@@ -123,7 +123,7 @@ function updateCursor(dt, landing) {
     // Free, it is exactly where you point. A button draws it in, and lets it go again
     const wide = hoopW.to(w, late, dt), high = hoopH.to(h, late, dt), k = clamp(on); if (k < 0.02) { hoopX.set(hx); hoopY.set(hy); }
     const px = mix(x, hoopX.to(hx, 0.17, dt), k), py = mix(y, hoopY.to(hy, 0.17, dt), k), starX = mix(x, curX.to(sx, 0.05, dt), k), starY = mix(y, curY.to(sy, 0.05, dt), k);
-    hoop.style.width = `${wide.toFixed(1)}px`; hoop.style.height = `${high.toFixed(1)}px`; hoop.style.borderRadius = `${hoopR.to(r, late, dt).toFixed(1)}px`;
+    hoop.style.width = `${wide.toFixed(1)}px`; hoop.style.height = `${high.toFixed(1)}px`; hoop.style.borderRadius = `${(hoopR.to(r, late, dt) + .3).toFixed(1)}px`;   // a little more than half its width, or it isn't quite a circle, and its glow takes far more work
     cursor.style.transform = `translate(${starX.toFixed(2)}px,${starY.toFixed(2)}px)`;
     hoop.style.transform = `translate(${(px - starX - wide / 2).toFixed(2)}px,${(py - starY - high / 2).toFixed(2)}px)`;
     spark.style.transform = `rotate(${(s * 45).toFixed(1)}deg) scale(${(mix(1, 0.6, clamp(on)) * mix(1, 0.72, Math.max(s, landing ? 0.8 : 0))).toFixed(3)})`; spark.style.opacity = (1 - clamp(on)).toFixed(2);   // over a button the ring says it all, and the star would cover its sign

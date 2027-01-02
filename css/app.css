@@ -24,8 +24,8 @@ svg { display: block; }
 
 body:not(.ready) > :not(#title, picture, #night, #spark, #film_caption, canvas, script) { visibility: hidden; }
 /* On the page for a frame or two, too faint to see, so that the browser has drawn it once before you need it (js/tryout.js) */
-.trying, .trying .tip { opacity: .004 !important; pointer-events: none !important; transition: none !important; }
-.trying, .trying * { visibility: visible !important; }
+.trying { opacity: .004 !important; pointer-events: none !important; }
+.trying, .trying * { visibility: visible !important; transition: none !important; }
 .trying .hoop, .trying.glass::before, .trying .glass::before { opacity: 1 !important; transition: none !important; }
 #card.rising > * { animation: rise 290ms var(--out) -100ms both; } #card.rising .disc i { background-image: radial-gradient(#fff, #000); scale: .61; }   /* just as it comes in, with two worlds to compare */
 
@@ -83,18 +83,18 @@ body:not([data-asked]) #loading, .ready #loading, [data-asked] #title :is(button
 #names .name { white-space: nowrap; }
 .name.aimed { font-size: 19px; line-height: 1.25; letter-spacing: .015em; color: #fff; text-shadow: 0 0 18px #000, 0 0 8px #000, 0 0 2px rgba(0, 0, 0, .8); }
 
-/* ---- Hand cursor: a tiny star in a hoop (js/overlay.js moves them) ---- */
+/* ---- Hand cursor: a tiny star in a hoop (js/overlay.js moves them). Its inner edge is soft in three steps, because a blurred one has to be worked out again for every size it takes ---- */
 /* The glow at the edge your hand is holding still at, while the view turns that way (js/steer.js): a rim of light like the Sun's just before it rises */
 #edges { position: fixed; inset: 0; overflow: hidden; pointer-events: none; z-index: 5; }
 #edges i { position: absolute; left: 0; top: 0; opacity: 0; will-change: transform, opacity; }
 #edges .side { width: 260px; height: 80vh; margin: -40vh 0 0 -130px; background: radial-gradient(closest-side, rgba(255, 158, 84, .3), rgba(255, 130, 60, .08) 45%, rgba(255, 120, 50, 0)), radial-gradient(5px 32vh at center, rgba(255, 236, 208, .95), rgba(255, 190, 120, 0)); }
 #edges .end { width: 84vw; height: 220px; margin: -110px 0 0 -42vw; background: radial-gradient(closest-side, rgba(255, 158, 84, .3), rgba(255, 130, 60, .08) 45%, rgba(255, 120, 50, 0)), radial-gradient(34vw 5px at center, rgba(255, 236, 208, .95), rgba(255, 190, 120, 0)); }
 #cursor { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; opacity: 0; will-change: transform; z-index: 30; }
-.hoop { position: absolute; left: 0; top: 0; border: 1.5px solid var(--ink); box-shadow: 0 0 3px rgba(0, 0, 0, .55), inset 0 0 3px rgba(0, 0, 0, .4); transition: border-color 140ms ease, box-shadow 140ms ease, opacity 140ms ease; will-change: transform; }
+.hoop { position: absolute; left: 0; top: 0; border: 1.5px solid var(--ink); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .085), inset 0 0 0 2px rgba(0, 0, 0, .045), inset 0 0 0 3px rgba(0, 0, 0, .02), 0 0 3px rgba(0, 0, 0, .55); transition: border-color 140ms ease, box-shadow 140ms ease, opacity 140ms ease; will-change: transform; }
 .spark { position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; overflow: visible; fill: #fff; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .7)); }
 #cursor:is(.held, .landable) .hoop { border-color: var(--lamp); }
 #cursor.marked .hoop { opacity: 0; }   /* the mark on the ground takes its place (js/lock.js) */
-#cursor.held .hoop { box-shadow: 0 0 10px rgba(255, 176, 102, .55), inset 0 0 5px rgba(255, 176, 102, .4); }
+#cursor.held .hoop { box-shadow: inset 0 0 0 1.5px rgba(255, 176, 102, .08), inset 0 0 0 3px rgba(255, 176, 102, .05), inset 0 0 0 4.5px rgba(255, 176, 102, .025), 0 0 10px rgba(255, 176, 102, .55); }
 #hold_ring { position: absolute; left: -27px; top: -27px; width: 54px; height: 54px; opacity: 0; transform: rotate(-90deg); transition: opacity 120ms ease; }
 #hold_ring circle { fill: none; stroke: var(--lamp); stroke-width: 2; stroke-dasharray: 100; stroke-dashoffset: 100; stroke-linecap: round; }
 
@@ -169,7 +169,7 @@ body:not([data-surface=landed]) #sky_names { visibility: hidden; }
 :is(#back_btn, .round).is-over { background-color: rgba(255, 176, 102, .16); }
 #reset_btn { opacity: 0; visibility: hidden; translate: 8px 0; } .moved #reset_btn { opacity: 1; visibility: visible; translate: 0 0; }
 /* On: the glass is warm */
-:is(#hand_btn, #sound_btn)[aria-pressed=true] { color: #ffc58c; background-color: rgba(255, 150, 60, .14); box-shadow: inset 0 0 0 1px rgba(255, 176, 102, .55), inset 0 0 14px rgba(255, 160, 80, .2), 0 6px 24px rgba(0, 0, 0, .3); }
+:is(#hand_btn, #sound_btn)[aria-pressed=true] { color: #ffc58c; background: radial-gradient(closest-side, transparent 35%, rgba(255, 160, 80, .035) 65%, rgba(255, 160, 80, .11)) rgba(255, 150, 60, .14); box-shadow: inset 0 0 0 1px rgba(255, 176, 102, .55), 0 6px 24px rgba(0, 0, 0, .3); }
 [data-hand=searching] #hand_btn { color: var(--ink); }
 :is(#hand_btn, #sound_btn)[aria-pressed=true] .slash { display: none; }
 [data-camera=loading] #hand_btn svg { animation: wait 700ms ease-in-out infinite alternate; } @keyframes wait { to { opacity: .3; } }
