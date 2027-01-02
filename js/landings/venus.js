@@ -33,22 +33,22 @@ vec4 land(vec2 p){ float r=length(p), y=17.*exp(-r*r/9500.)-r*r/12104000., flow=
   // Old flows, one over the other, each with a steep front; and domes like pancakes, of lava as stiff as dough
   float n=hills(p*.00105+7.)+.10*(hills(p*.009)-.5); for(int i=0;i<3;i++){ float k=smoothstep(.0,.012,n-.40-.09*float(i)); y+=k*9.; flow+=k; } y+=flow*(hills(p*.016)-.5)*7.;
   for(int i=0;i<4;i++){ vec4 d=DOMES[i]; vec2 o=p-d.xy; float a=atan(o.y,o.x), u=length(o)/d.z*(1.+.05*sin(a*3.+d.x)+.02*sin(a*11.)); if(u<1.2){ float top=1.-smoothstep(.84,1.02,u); y+=d.w*top*(1.-.10*u*u+.05*smoothstep(.70,.84,u)-.16*(1.-smoothstep(.0,.13,u))); } }
-  y+=mountain(p); return vec4(y,flow,0.,0.); }`;
+  float m=mountain(p); return vec4(y+m,flow,smoothstep(-20.,260.,m),0.); }`;
 
 const SOIL = `uniform sampler2D plates; uniform float now, time; ${BENT}${MOUNTAIN}${RIVERS}${LAVALIGHT}${MOLTEN}
 Soil soil(Soil s,vec2 g,float r,float far,vec2 kind,vec4 trace){
-  float broad=noise2(g*.045+5.)*.6+noise2(g*.21)*.4, seen=1.-smoothstep(45.,110.,far); vec2 b=bent(g); vec4 grain=texture2D(grit,g*.55), fine=texture2D(grit,g*2.1+.37);
-  vec3 stone=mix(vec3(.021,.026,.037),vec3(.076,.080,.088),broad), film=vec3(.170,.092,.038); float dusty=smoothstep(.40,.72,noise2(g*.13+20.)*.55+noise2(g*.8)*.45);
+  float broad=noise2(g*.045+5.)*.6+noise2(g*.21)*.4, seen=1.-smoothstep(45.,110.,far), dusty=.4; vec2 b=far<1300.?bent(g):g; vec4 grain=vec4(0.,0.,.5,.5), fine=grain, rough=grain;
+  vec3 stone=mix(vec3(.021,.026,.037),vec3(.076,.080,.088),broad), film=vec3(.170,.092,.038);
+  if(far<140.){ grain=texture2D(grit,g*.55); rough=texture2D(grit,g*.17+.6); if(far<32.) fine=texture2D(grit,g*2.1+.37); dusty=smoothstep(.40,.72,noise2(g*.13+20.)*.55+noise2(g*.8)*.45); }
   s.sheen=.10; float crack=0., red=0.; vec3 ray=normalize(vAt-cameraPosition);
   // The same slabs, seven times as big, where you can't make out the small ones any more
   float wide_=smoothstep(14.,60.,far)*(1.-smoothstep(500.,1300.,far)); if(wide_>0.){ vec2 u=b/${7 * PLATE}.+.37, ux=gx/${7 * PLATE}., uy=gy/${7 * PLATE}.; vec4 t=textureGrad(plates,u,ux,uy); float px=(length(gy)*.5+length(gx)*.3)/7., c=(1.-smoothstep(.012,.055+px,t.r))*wide_/(1.+px*14.); stone*=mix(1.,(.70+.6*t.g)*(1.-.75*c),wide_); s.lean+=tipped(t.g)*.8*wide_; s.open*=1.-.55*c; }
   if(seen>0.){ const float P=${PLATE}.; vec2 bx=gx/P, by=gy/P, u=b/P; vec4 t=textureGrad(plates,u,bx,by); float e=.0016, w=mix(.004,.105,smoothstep(.30,.80,noise2(g*.36+2.)))*(.55+.9*noise2(g*1.9)), px=length(gy)*.5+length(gx)*.3, d=t.r, sure=seen/(1.+px*5.);
-    vec2 to=vec2(textureGrad(plates,u+vec2(e,0.),bx,by).r,textureGrad(plates,u+vec2(0.,e),bx,by).r)-d; to/=max(length(to),1e-4);
-    crack=(1.-smoothstep(w-px,w+px+.006,d))*sure; stone*=mix(1.,.58+.84*t.g,seen); dusty*=mix(1.,.45+1.1*fract(t.g*7.3),seen); s.lean+=tipped(t.g)*seen; s.lean-=to*smoothstep(w-.01,w+.012,d)*(1.-smoothstep(w+.012,w+.07,d))*sure*.75;
+    crack=(1.-smoothstep(w-px,w+px+.006,d))*sure; stone*=mix(1.,.58+.84*t.g,seen); dusty*=mix(1.,.45+1.1*fract(t.g*7.3),seen); s.lean+=tipped(t.g)*seen; if(d<w+.07&&far<60.){ vec2 to=vec2(textureGrad(plates,u+vec2(e,0.),bx,by).r,textureGrad(plates,u+vec2(0.,e),bx,by).r)-d; s.lean-=to/max(length(to),1e-4)*smoothstep(w-.01,w+.012,d)*(1.-smoothstep(w+.012,w+.07,d))*sure*(1.-smoothstep(40.,60.,far))*.75; }
     // Layer upon layer, and where one has broken away you see its edge
-    float n=worn(b,t.g), fade=(1.-smoothstep(18.,50.,far))*(1.-crack), soft=.010+px*.10; for(int i=0;i<3;i++){ float q=n-(.455+.095*float(i)), up_=smoothstep(-soft*.5,soft*.5,q); s.open*=1.-fade*(1.-up_)*.62*exp(min(q,0.)/.030); stone*=1.+fade*(up_*(.09+.75*exp(-max(q,0.)/.007))-.06); dusty=max(dusty,fade*(1.-up_)*exp(min(q,0.)/.05)*.8); }
+    if(far<50.&&crack<.99){ float n=worn(b,t.g), fade=(1.-smoothstep(18.,50.,far))*(1.-crack), soft=.010+px*.10; for(int i=0;i<3;i++){ float q=n-(.455+.095*float(i)), up_=smoothstep(-soft*.5,soft*.5,q); s.open*=1.-fade*(1.-up_)*.62*exp(min(q,0.)/.030); stone*=1.+fade*(up_*(.09+.75*exp(-max(q,0.)/.007))-.06); dusty=max(dusty,fade*(1.-up_)*exp(min(q,0.)/.05)*.8); } }
     // Finer cracks, in some of them
-    const float Q=P/2.7; vec4 f=textureGrad(plates,b/Q+.21,gx/Q,gy/Q); float hair=(1.-smoothstep(.012,.030+px*2.,f.r))*smoothstep(.45,.62,noise2(g*.33+70.))*(1.-smoothstep(10.,34.,far))*(1.-crack); s.open*=1.-.55*hair; stone*=1.-.4*hair;
+    if(far<34.&&crack<.99){ const float Q=P/2.7; vec4 f=textureGrad(plates,b/Q+.21,gx/Q,gy/Q); float hair=(1.-smoothstep(.012,.030+px*2.,f.r))*smoothstep(.45,.62,noise2(g*.33+70.))*(1.-smoothstep(10.,34.,far))*(1.-crack); s.open*=1.-.55*hair; stone*=1.-.4*hair; }
     s.open*=mix(1.,smoothstep(-.05,.10,d-w),.38*sure);
     // You look down into a joint: at the side of the slab behind it, or at the grit on its floor
     if(crack>.01){ float deep_=.07+.17*noise2(g*.31+50.), h=0.; vec2 slide=ray.xz/max(.14,-ray.y+dot(ray.xz,s.lean))*deep_/P; for(int i=1;i<=5;i++){ h=float(i)*.2; if(textureGrad(plates,u+slide*h,bx,by).r>w) break; if(i==5) h=1.25; }
@@ -56,18 +56,18 @@ Soil soil(Soil s,vec2 g,float r,float far,vec2 kind,vec4 trace){
       stone=mix(stone,mix(stone*bed*1.25,vec3(.040,.030,.023)*(.6+.9*grain.z),floor_),crack); s.open*=mix(1.,mix(1.05-.80*min(h,1.),.20,floor_),crack); s.lean=mix(s.lean,mix(normalize(ray.xz)*1.5,s.lean,floor_),crack); dusty*=1.-crack; red*=mix(h*h*.5,1.,floor_); } }
   // Pits, where there was gas in the lava
   float pits=smoothstep(.60,.86,grain.z)*(1.-smoothstep(7.,26.,far)); stone*=(.50+1.0*mix(grain.z,fine.z,.5))*(1.-.5*pits); s.lean+=(grain.xy*.62+fine.xy*.40)*(1.-smoothstep(7.,30.,far));
-  vec4 rough=texture2D(grit,g*.17+.6); s.lean+=rough.xy*.34*(1.-smoothstep(20.,60.,far)); stone*=mix(1.,.55+.9*rough.z,1.-smoothstep(25.,70.,far));
+  s.lean+=rough.xy*.34*(1.-smoothstep(20.,60.,far)); stone*=mix(1.,.55+.9*rough.z,1.-smoothstep(25.,70.,far));
   s.color=mix(stone,film*(.6+.8*grain.z),clamp(dusty,0.,1.)*.38);
   // The further off, the coarser the picture of the light, or every ridge would look furry
   if(far>300.){ vec4 even=textureLod(light,around(g),far>4500.?2.3:1.6); s.open=mix(s.open,even.w,smoothstep(300.,900.,far)); s.lean=mix(s.lean,even.xy,smoothstep(300.,900.,far)*.7); }
   // Flows of other ages, each a little darker than the one below
-  float off=smoothstep(140.,700.,far); vec3 old=mix(vec3(.120,.089,.062),vec3(.036,.034,.037),clamp(kind.x*.34+.5*(hills(g*.0031)-.4),0.,1.)); s.color=mix(s.color,old,off*.85);
+  float off=smoothstep(140.,700.,far); if(off>0.){ vec3 old=mix(vec3(.120,.089,.062),vec3(.036,.034,.037),clamp(kind.x*.34+.5*(hills(g*.0031)-.4),0.,1.)); s.color=mix(s.color,old,off*.85); }
   // Deep down it has never quite gone out
   s.glow+=ember(.30*red)*(1.-smoothstep(30.,80.,far));
-  if(far>4500.){ float on=smoothstep(-20.,260.,mountain(g)); s.color=mix(s.color,mix(vec3(.022,.020,.022),vec3(.070,.055,.042),hills(g*.0013+4.)),on); if(on>0.) s.glow+=running(vAt)*on*3.; }
+  if(far>4500.&&kind.y>0.){ s.color=mix(s.color,mix(vec3(.022,.020,.022),vec3(.070,.055,.042),hills(g*.0013+4.)),kind.y); s.color*=mix(vec3(1.),clamp(1.-2.4*dot(s.lean,normalize(sun.xz+vec2(-.9,.3))),.15,2.4)*vec3(1.25,.86,.52)*s.open*s.open,kind.y); s.glow+=running(vAt)*kind.y*3.; }
   // Seen aslant, the rock shines with the sky behind it
-  vec3 n=normalize(vec3(-s.lean.x,1.,-s.lean.y)), back=reflect(ray,n); back.y=abs(back.y); float gloss=pow(1.-max(0.,dot(n,-ray)),4.)*(1.-dusty*.6)*(1.-crack);
-  s.glow+=air(back,acos(clamp(dot(back,sun),-1.,1.)))*gloss*.42*s.open;
+  if(far<900.){ vec3 n=normalize(vec3(-s.lean.x,1.,-s.lean.y)), back=reflect(ray,n); back.y=abs(back.y); float gloss=pow(1.-max(0.,dot(n,-ray)),4.)*(1.-dusty*.6)*(1.-crack);
+  s.glow+=air(back,acos(clamp(dot(back,sun),-1.,1.)))*gloss*(1.-smoothstep(120.,900.,far))*.42*s.open; }
   if(trace.z+trace.w>.01) molten_(s,g,r,trace);
   s.glow+=s.color*1.7*lavalight(vAt+vec3(0.,trace.x*r,0.),normalize(vec3(-s.lean.x,1.,-s.lean.y))); return s; }`;
 // The plates: how far it is to the edge of this one, in metres (x), and a number that only this one has (y). It repeats without a seam
@@ -93,7 +93,7 @@ export default {
     *build(world) {
         const { landmarks, time, finger } = world, plates = picture(2048, 2048, { wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8 }), ink = brush(PLATES, { dots: { value: plates.width } }); yield* paint(plates, ink, 16); ink.dispose();
         const rift = riftLooks(), looks = { time, plates: { value: plates.texture }, ...rift, ...fireLooks() }; yield;
-        const ground = yield* layGround(world, { land: LAND, look: LOOK, soil: SOIL, looks, wide: .55, high: [2048, 1024], lit: [3072, 1792], across: 128, sway: SWAY, marks: { dig: SPLIT, settle: HEAL, bend: JAGGED, pens: { hair: HAIR }, life: 20, looks: { now: rift.now } }, *things(ground) {
+        const ground = yield* layGround(world, { land: LAND, look: LOOK, soil: SOIL, looks, wide: .55, high: [2048, 1024], lit: [3072, 1792], across: 128, sway: SWAY, casts: false, marks: { dig: SPLIT, settle: HEAL, bend: JAGGED, pens: { hair: HAIR }, life: 20, looks: { now: rift.now } }, *things(ground) {
             const stone = rockFace({ look: LOOK, skin: ROCK }, ground);
             return yield* strewStones(world, ground, { face: stone, seed: 61, big: [[-4.9, -8.2, 1.15], [7.6, -10.8, 1.5], [-11.5, -17, 2.3], [14.5, -19, 1.7], [-1.9, -13.5, .62], [3.4, -7.1, .34], [24, -34, 3.0], [-27, -41, 2.6], [6, 8, 1.3]], tallness: [.16, .34], many: 110, pebbles: 620, near: 3.4, reach: 80, sizes: [.08, .75], accept: (x, z, rand) => terrainNoise(x * .08 + 9, z * .08) > .42 + .35 * rand() });
         } });

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { reducedMotion } from '../helpers.js';
 
-export const ROUND = 256, LAMPS = 12;
+export const ROUND = 256, LAMPS = 9;
 const COOLS = 20;   // seconds until the lava is dark
 
 // A crack doesn't run smoothly: it goes in straight steps, from one weak spot to the next
@@ -29,7 +29,7 @@ export const HEAL = `uniform float now; vec4 settle(vec4 m,vec4 around,float dt)
 export const EMBER = 'vec3 ember(float k){ k=max(k,0.); return vec3(6.4,2.35,.52)*vec3(k*k,k*k*k,k*k*k*k); }';
 // The light of the newest lava on everything round it. lava: where the last few lamps are, and how brightly each still shines
 export const LAVALIGHT = `uniform vec4 lava[${LAMPS}]; uniform float molten;
-vec3 lavalight(vec3 p,vec3 n){ if(molten<.01) return vec3(0.); vec3 sum=vec3(0.); for(int i=0;i<${LAMPS};i++){ vec4 l=lava[i]; if(l.w<.01) continue; vec3 d=l.xyz-p; float q=dot(d,d), size=.0021*dot(l.xz,l.xz), k=1.+q/size; sum+=vec3(1.,.30+.14*l.w,.05+.05*l.w)*l.w*(max(0.,dot(n,d)/sqrt(q+1e-6))+.10)/(k*sqrt(k)); } return sum*5.5; }`;
+vec3 lavalight(vec3 p,vec3 n){ if(molten<.01||dot(p.xz,p.xz)>4900.) return vec3(0.); vec3 sum=vec3(0.); for(int i=0;i<${LAMPS};i++){ vec4 l=lava[i]; if(l.w<.01) continue; vec3 d=l.xyz-p; float q=dot(d,d), size=.0021*dot(l.xz,l.xz), k=1.+q/size; sum+=vec3(1.,.30+.14*l.w,.05+.05*l.w)*l.w*(max(0.,dot(n,d)/sqrt(q+1e-6))+.10)/(k*sqrt(k)); } return sum*5.5; }`;
 // What you see of it. s.glow: its light
 export const MOLTEN = `
 void molten_(inout Soil s,vec2 g,float r,vec4 trace){ float in_=smoothstep(.24,.70,trace.z), split=clamp(trace.w,0.,1.)*(1.-in_), age=mod(now-trace.y,${ROUND}.); if(in_<.01&&split<.01) return;
@@ -40,7 +40,7 @@ void molten_(inout Soil s,vec2 g,float r,vec4 trace){ float in_=smoothstep(.24,.
   float creep=(1.-exp(-age*.12))*.10, a=noise2(at*70.+creep*9.), b=noise2(at*190.+a*2.3-creep*14.), rope=.5+.5*sin(at.x*300.+at.y*210.+9.*a+5.*b), cool=clamp(age/${COOLS}.,0.,1.);
   float skin=smoothstep(-.10,.08,cool*2.5-.22-(a*.55+b*.45)), tear=max(1.-smoothstep(0.,.030+.05*(1.-cool),abs(a*.5+b*.5-.5)),.7*(1.-smoothstep(0.,.03,abs(b-.36))))*(1.-smoothstep(.60,1.,cool)), hot=.80*exp(-age*.070)+.42*exp(-age*1.8);
   s.glow*=1.-.75*in_; float k=mix(hot*(.70+.60*b),hot*.14+tear*.86*(1.-.50*cool),skin); s.glow+=ember(k)*in_*(1.-smoothstep(.8,1.15,age/${COOLS}.));
-  s.color=mix(s.color,mix(vec3(.013,.011,.013),vec3(.042,.031,.027),rope*a),in_); s.lean+=in_*skin*(vec2(a,b)-.5)*.9+in_*skin*(rope-.5)*vec2(.22,.10); s.sheen=mix(s.sheen,.25,in_*skin); }`;
+  s.color=mix(s.color,mix(vec3(.003,.0027,.0033),vec3(.017,.012,.010),rope*a),in_); s.lean+=in_*skin*(vec2(a,b)-.5)*.9+in_*skin*(rope-.5)*vec2(.22,.10); s.sheen=mix(s.sheen,.7,in_*skin); }`;
 
 // The lamps: where the lava came up last. Each stands a hand above it, and goes out as it cools
 export function makeLamps({ lava, molten, now }) {

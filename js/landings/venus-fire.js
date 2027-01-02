@@ -7,7 +7,7 @@ import { dab, picture } from './bake.js';
 import { NOISE, randomFrom, smooth } from './detail.js';
 import { EMBER } from './venus-rift.js';
 
-export const MAAT = { yaw: .40, far: 16000, tall: 3700, wide: 10500 };   // metres. It is further off and higher, but looks just as big from here
+export const MAAT = { yaw: .14, far: 16000, tall: 3700, wide: 10500 };   // metres. It is further off and higher, but looks just as big from here
 const AT = [Math.sin(MAAT.yaw) * MAAT.far, -Math.cos(MAAT.yaw) * MAAT.far], STEEP = 1.5, ACROSS = 7000;
 export const OVER = 26;                      // seconds, until all of it is dark again
 
@@ -53,9 +53,10 @@ const COLUMN = look => ({
     fragmentShader: brief(`varying vec3 vAt; varying vec2 vKm; uniform vec3 sun, how; uniform float time; ${NOISE}${look}
         void main(){ float t=how.x; vec2 p=vKm; vec3 ray=normalize(vAt-cameraPosition); float tall=2.7*(1.-exp(-t*.36))*(.35+.65*how.y);
         // Smoke: up in a column, and out as a flat roof once the air is as warm as it is
-        float roof=min(2.7,.55*t), y=p.y+.35, wide=.20+.16*max(y,0.)+.05*t*smoothstep(0.,1.5,y), x=p.x-.10*y*y; vec2 q=vec2(x*1.25,y*1.05-t*.16); vec2 w_=vec2(hills(q*.9+3.),hills(q*.9+vec2(9.,1.+t*.02))); float n=hills(q*1.3+w_*1.9), m=hills((q+vec2(.05,-.09))*1.3+w_*1.9);
+        float roof=min(2.7,.55*t), y=p.y+.35, wide=.20+.16*max(y,0.)+.05*t*smoothstep(0.,1.5,y), x=p.x-.10*y*y; vec2 q=vec2(p.x*1.15-y*.12,y*1.15-t*.16);
         float column=exp(-x*x/(wide*wide))*smoothstep(roof+.3,roof-.5,y), out_=min(5.,.5+.40*max(0.,t-3.)), flat_=exp(-pow((y-roof+.12*abs(x)/out_)/(.30+.05*min(t,9.)),2.))*(1.-smoothstep(out_*.55,out_*1.25,abs(x)))*smoothstep(3.,7.,t);
-        float thick=clamp(max(column,flat_)*2.3-(1.-n)*1.25,0.,1.)*how.z*smoothstep(-.2,.15,p.y);
+        float some=max(column,flat_), n=.5, m=.5; if(some>.08){ vec2 w_=vec2(noise2(q*1.1+3.),noise2(q*1.1+vec2(9.,1.+t*.02))); n=hills(q*1.5+w_*.5); m=hills((q+vec2(.05,-.09))*1.5+w_*.5); }
+        float thick=clamp(some*2.3-(1.-n)*1.25,0.,1.)*how.z*smoothstep(-.2,.15,p.y);
         float fireNear=exp(-length(vec2(x*.9,max(0.,y-tall*.55)))*1.15), relief=clamp(.5+(n-m)*3.2,0.,1.); vec3 smoke=mix(vec3(.026,.011,.005),vec3(.130,.054,.018),relief*.9)+vec3(2.0,.22,.016)*how.y*fireNear*(.20+1.0*(1.-relief))+vec3(.10,.015,.002)*how.y;
         // Fire
         float u=p.y/max(tall,.05), core=(.055+.10*u+.20*u*u)*(.6+.4*how.y), s=p.x/core, strand=noise2(vec2(s*3.2+2.*noise2(vec2(s,p.y*2.-t*1.1)),p.y*3.2-t*1.9))*.6+noise2(vec2(s*8.,p.y*6.-t*3.1))*.4, jet=exp(-s*s*1.5)*smoothstep(1.06,.62,u+.38*(strand-.5))*smoothstep(-.12,.02,p.y)*smoothstep(0.,.35,u+.3);
