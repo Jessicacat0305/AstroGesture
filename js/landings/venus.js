@@ -20,7 +20,7 @@ float shaded(vec3 p){ return 1.; }
 vec3 haze(vec3 col,vec3 ray,float far){ float angle=acos(clamp(dot(ray,sun),-1.,1.)), k=ray.y*far/1500., way=far*(abs(k)<.001?1.:(1.-exp(-k))/k); vec3 there=air(vec3(ray.x,max(ray.y,.012),ray.z),angle)*vec3(.84,.80,.80)*mix(vec3(1.),vec3(.50,.29,.22),min(1.,fire.w));
   float a=max(0.,dot(ray,fire.xyz)); there+=vec3(.8,.115,.010)*fire.w*(pow(a,60.)*.55+pow(a,9.)*.16); return mix(col,there,1.-exp(-way*.000064-far*.000008)); }
 `;
-const PLATE = 24;   // metres of ground on the picture of the plates, which repeats
+const PLATE = 24, PATCHED = 77;   // metres of ground on the picture of the plates, and on that of the patches, which both repeat
 // The same slabs near and far: what lies where is bent a little, so that nobody sees it repeat
 const BENT = `vec2 bent(vec2 p,float far){ vec2 b=p+2.6*vec2(noise2(p*.071+3.),noise2(p*.071+40.)); return far<140.?b+.22*vec2(noise2(p*.9),noise2(p*.9+9.)):b; }
 // Which way each is tipped, and how far
@@ -35,24 +35,24 @@ vec4 land(vec2 p){ float r=length(p), y=17.*exp(-r*r/9500.)-r*r/12104000., flow=
   for(int i=0;i<8;i++){ vec4 d=DOMES[i]; vec2 o=p-d.xy; float a=atan(o.y,o.x), u=length(o)/d.z*(1.+.05*sin(a*3.+d.x)+.02*sin(a*11.)); if(u<1.2){ float top=1.-smoothstep(.84,1.02,u); y+=d.w*top*(1.-.10*u*u+.05*smoothstep(.70,.84,u)-.16*(1.-smoothstep(.0,.13,u))); } }
   float m=max(mountain(p),.80*mountain(MAAT+(p-OZZA).yx*vec2(1.2,-1.2))); return vec4(y+m,flow,smoothstep(-20.,260.,m),0.); }`;
 
-const SOIL = `uniform sampler2D plates; uniform float now; ${BENT}${MOUNTAIN}${RIVERS}${LAVALIGHT}${MOLTEN}
+const SOIL = `uniform sampler2D plates, patches; uniform float now; ${BENT}${MOUNTAIN}${RIVERS}${LAVALIGHT}${MOLTEN}
 Soil soil(Soil s,vec2 g,float r,float far,vec2 kind,vec4 trace){
-  float broad=noise2(g*.045+5.)*.6+noise2(g*.21)*.4, seen=1.-smoothstep(45.,110.,far), dusty=.4; vec2 b=far<1300.?bent(g,far):g; vec4 grain=vec4(0.,0.,.5,.5), fine=grain, rough=grain;
+  vec4 here=textureGrad(patches,g/${PATCHED}.,gx/${PATCHED}.,gy/${PATCHED}.); float broad=noise2(g*.045+5.)*.6+here.g*.4, seen=1.-smoothstep(45.,110.,far), dusty=.4; vec2 b=far<1300.?bent(g,far):g; vec4 grain=vec4(0.,0.,.5,.5), fine=grain, rough=grain;
   vec3 stone=mix(vec3(.021,.026,.037),vec3(.076,.080,.088),broad), film=vec3(.170,.092,.038);
-  if(far<140.){ grain=texture2D(grit,g*.55); rough=texture2D(grit,g*.17+.6); if(far<32.) fine=texture2D(grit,g*2.1+.37); dusty=smoothstep(.40,.72,noise2(g*.13+20.)*.55+noise2(g*.8)*.45); }
+  if(far<140.){ grain=texture2D(grit,g*.55); rough=texture2D(grit,g*.17+.6); if(far<32.) fine=texture2D(grit,g*2.1+.37); dusty=smoothstep(.40,.72,here.r*.55+here.b*.45); }
   s.sheen=.10; float crack=0., red=0., gap=0.; vec3 ray=normalize(vAt-cameraPosition);
   // The same slabs, seven times as big, where you can't make out the small ones any more
   float wide_=smoothstep(14.,60.,far)*(1.-smoothstep(500.,1300.,far)); if(wide_>0.){ vec2 u=b/${7 * PLATE}.+.37, ux=gx/${7 * PLATE}., uy=gy/${7 * PLATE}.; vec4 t=textureGrad(plates,u,ux,uy); float px=(length(gy)*.5+length(gx)*.3)/7.; gap=(1.-smoothstep(.012,mix(.055,.13,smoothstep(50.,160.,far))+px,t.r))*wide_/(1.+px*9.); stone*=mix(1.,(.70+.6*t.g)*(1.-.75*gap),wide_); s.lean+=tipped(t.g)*.8*wide_; s.open*=1.-.55*gap; }
-  if(seen>0.){ const float P=${PLATE}.; vec2 bx=gx/P, by=gy/P, u=b/P; vec4 t=textureGrad(plates,u,bx,by); float e=.0016, w=mix(.004,.105,smoothstep(.30,.80,noise2(g*.36+2.)))*(.55+.9*noise2(g*1.9)), px=length(gy)*.5+length(gx)*.3, d=t.r, sure=seen/(1.+px*5.);
+  if(seen>0.){ vec4 also=textureGrad(patches,g/${PATCHED}.+.43,gx/${PATCHED}.,gy/${PATCHED}.); const float P=${PLATE}.; vec2 bx=gx/P, by=gy/P, u=b/P; vec4 t=textureGrad(plates,u,bx,by); float e=.0016, w=mix(.004,.105,smoothstep(.30,.80,here.g))*(.55+.9*here.a), px=length(gy)*.5+length(gx)*.3, d=t.r, sure=seen/(1.+px*5.);
     crack=(1.-smoothstep(w-px,w+px+.006,d))*sure; stone*=mix(1.,.58+.84*t.g,seen); dusty*=mix(1.,.45+1.1*fract(t.g*7.3),seen); s.lean+=tipped(t.g)*seen; if(d<w+.07&&far<60.){ vec2 to=vec2(textureGrad(plates,u+vec2(e,0.),bx,by).r,textureGrad(plates,u+vec2(0.,e),bx,by).r)-d; s.lean-=to/max(length(to),1e-4)*smoothstep(w-.01,w+.012,d)*(1.-smoothstep(w+.012,w+.07,d))*sure*(1.-smoothstep(40.,60.,far))*.75; }
     // Layer upon layer, and where one has broken away you see its edge
     if(far<50.&&crack<.99){ float n=t.b, fade=(1.-smoothstep(18.,50.,far))*(1.-crack), soft=.010+px*.10; for(int i=0;i<3;i++){ float q=n-(.455+.095*float(i)), up_=smoothstep(-soft*.5,soft*.5,q); s.open*=1.-fade*(1.-up_)*.62*exp(min(q,0.)/.030); stone*=1.+fade*(up_*(.09+.75*exp(-max(q,0.)/.007))-.06); dusty=max(dusty,fade*(1.-up_)*exp(min(q,0.)/.05)*.8); } }
     // Finer cracks, in some of them
-    if(far<34.&&crack<.99){ const float Q=P/2.7; vec4 f=textureGrad(plates,b/Q+.21,gx/Q,gy/Q); float hair=(1.-smoothstep(.012,.030+px*2.,f.r))*smoothstep(.45,.62,noise2(g*.33+70.))*(1.-smoothstep(10.,34.,far))*(1.-crack); s.open*=1.-.55*hair; stone*=1.-.4*hair; }
+    if(far<34.&&crack<.99){ const float Q=P/2.7; vec4 f=textureGrad(plates,b/Q+.21,gx/Q,gy/Q); float hair=(1.-smoothstep(.012,.030+px*2.,f.r))*smoothstep(.45,.62,also.g)*(1.-smoothstep(10.,34.,far))*(1.-crack); s.open*=1.-.55*hair; stone*=1.-.4*hair; }
     s.open*=mix(1.,smoothstep(-.05,.10,d-w),.38*sure);
     // You look down into a joint: at the side of the slab behind it, or at the grit on its floor
-    if(crack>.01){ float deep_=.07+.17*noise2(g*.31+50.), h=0.; vec2 to_=ray.xz/max(length(ray.xz),1e-3), slide=ray.xz/max(.14,-ray.y+dot(ray.xz,s.lean))*deep_/P; for(int i=1;i<=5;i++){ h=float(i)*.2; if(textureGrad(plates,u+slide*h,bx,by).r>w) break; if(i==5) h=1.25; }
-      float floor_=step(1.1,h), bed=.7+.6*noise2(vec2(h*deep_*70.+t.g*9.,dot(g,vec2(1.7,1.3)))); red=smoothstep(.56,.74,noise2(g*.13+33.))*smoothstep(.13,.21,deep_)*crack;
+    if(crack>.01){ float deep_=.07+.17*also.g, h=0.; vec2 to_=ray.xz/max(length(ray.xz),1e-3), slide=ray.xz/max(.14,-ray.y+dot(ray.xz,s.lean))*deep_/P; for(int i=1;i<=5;i++){ h=float(i)*.2; if(textureGrad(plates,u+slide*h,bx,by).r>w) break; if(i==5) h=1.25; }
+      float floor_=step(1.1,h), bed=.7+.6*noise2(vec2(h*deep_*70.+t.g*9.,dot(g,vec2(1.7,1.3)))); red=smoothstep(.56,.74,also.r)*smoothstep(.13,.21,deep_)*crack;
       stone=mix(stone,mix(stone*bed*1.25,vec3(.040,.030,.023)*(.6+.9*grain.z),floor_),crack); s.open*=mix(1.,mix(.48-.36*min(h,1.),.20,floor_),crack); s.lean=mix(s.lean,mix(to_*1.5,s.lean,floor_),crack); dusty*=1.-crack; red*=mix(h*h*.5,1.,floor_); } }
   // Pits, where there was gas in the lava
   float pits=smoothstep(.60,.86,grain.z)*(1.-smoothstep(7.,26.,far)); stone*=(.50+1.0*mix(grain.z,fine.z,.5))*(1.-.5*pits); s.lean+=(grain.xy*.62+fine.xy*.40)*(1.-smoothstep(7.,30.,far));
@@ -70,10 +70,13 @@ Soil soil(Soil s,vec2 g,float r,float far,vec2 kind,vec4 trace){
   if(gloss>.004) s.glow+=air(back,acos(clamp(dot(back,sun),-1.,1.)))*(gloss-.004)*(1.-smoothstep(120.,900.,far))*.42*s.open; }
   if(trace.z+trace.w>.01) molten_(s,g,r,trace);
   s.glow+=s.color*1.7*lavalight(vAt+vec3(0.,trace.x*r,0.),normalize(vec3(-s.lean.x,1.,-s.lean.y))); return s; }`;
+// Noise that repeats without a seam, n steps along
+const SOFT = `float soft(vec2 x,float n){ vec2 p=x*n,i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash21(mod(i,n)),hash21(mod(i+vec2(1,0),n)),f.x),mix(hash21(mod(i+vec2(0,1),n)),hash21(mod(i+1.,n)),f.x),f.y); }`;
+// Four kinds of patches, from large to small, for whatever differs from place to place
+const PATCHES = `precision highp float; ${NOISE}${SOFT} uniform float dots; void main(){ vec2 x=gl_FragCoord.xy/dots; gl_FragColor=vec4(soft(x,10.),soft(x+.31,28.),soft(x+.57,62.),soft(x+.83,146.)); }`;
 // The plates: how far it is to the edge of this one, in metres (x), a number that only this one has (y), and how worn it is, which bares its layers (z). It repeats without a seam
-const PLATES = `precision highp float; ${NOISE} uniform float dots; const float N=11.;
+const PLATES = `precision highp float; ${NOISE}${SOFT} uniform float dots; const float N=11.;
 vec2 corner(vec2 c){ c=mod(c,N); return .5+.42*(vec2(hash21(c+1.3),hash21(c+57.1))*2.-1.); }
-float soft(vec2 x,float n){ vec2 p=x*n,i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash21(mod(i,n)),hash21(mod(i+vec2(1,0),n)),f.x),mix(hash21(mod(i+vec2(0,1),n)),hash21(mod(i+1.,n)),f.x),f.y); }
 void main(){ vec2 x=gl_FragCoord.xy/dots, p=x*N+.20*vec2(soft(x,37.)-.5,soft(x+.3,37.)-.5)+.07*vec2(soft(x,113.)-.5,soft(x+.3,113.)-.5), c=floor(p), f=p-c, mine=vec2(0.), to=vec2(0.); float best=9., edge=9.;
   for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 o=vec2(i,j), d=o+corner(c+o)-f; float l=dot(d,d); if(l<best){ best=l; mine=o; to=d; } }
   for(int j=-2;j<=2;j++) for(int i=-2;i<=2;i++){ vec2 o=mine+vec2(i,j), d=o+corner(c+o)-f; if(dot(d-to,d-to)>1e-5) edge=min(edge,dot(.5*(to+d),normalize(d-to))); }
@@ -91,8 +94,9 @@ export default {
     readings: ['About 465 °C', '91% of your Earth weight', 'About 90× Earth’s pressure, mostly carbon dioxide', '243 Earth days per rotation, about 117 from sunrise to sunrise'],
     sunNote: 'Hidden behind the overcast', sun: direction(-.26, .23), sunSize: rad(.367), pitch: -.065, height: 2.5, way: { from: 420, glide: 1.1, air: { lit: [1.25, .98, .58], deep: [.55, .34, .13], blaze: [3.2, 1.7, .55] } }, fov: 51,
     *build(world) {
-        const { landmarks, time, finger } = world, plates = picture(2048, 2048, { wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8 }), ink = brush(PLATES, { dots: { value: plates.width } }); yield* paint(plates, ink, 16); ink.dispose();
-        const rift = riftLooks(), looks = { time, plates: { value: plates.texture }, ...rift, ...fireLooks() }; yield;
+        const { landmarks, time, finger } = world, plates = picture(2048, 2048, { wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8 }), patches = picture(512, 512, { wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+        for (const [map, glsl, strips] of [[plates, PLATES, 16], [patches, PATCHES, 1]]) { const ink = brush(glsl, { dots: { value: map.width } }); yield* paint(map, ink, strips); ink.dispose(); }
+        const rift = riftLooks(), looks = { time, plates: { value: plates.texture }, patches: { value: patches.texture }, ...rift, ...fireLooks() }; yield;
         const ground = yield* layGround(world, { land: LAND, look: LOOK, soil: SOIL, looks, wide: .55, high: [2048, 1024], lit: [3072, 1792], across: 128, sway: SWAY, casts: false, marks: { dig: SPLIT, settle: HEAL, bend: JAGGED, pens: { hair: HAIR }, life: 20, looks: { now: rift.now } }, *things(ground) {
             const stone = rockFace({ look: LOOK, skin: ROCK }, ground);
             return yield* strewStones(world, ground, { face: stone, seed: 61, big: [[-4.9, -8.2, 1.15], [7.6, -10.8, 1.5], [-11.5, -17, 2.3], [14.5, -19, 1.7], [-1.9, -13.5, .62], [3.4, -7.1, .34], [24, -34, 3.0], [-27, -41, 2.6], [6, 8, 1.3]], tallness: [.16, .34], many: 110, pebbles: 620, near: 3.4, reach: 80, sizes: [.08, .75], accept: (x, z, rand) => terrainNoise(x * .08 + 9, z * .08) > .42 + .35 * rand() });
