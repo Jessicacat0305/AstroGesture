@@ -124,8 +124,8 @@ export function chooser() {
                 if (now - sureAt > BLIND_MS) which.cover = null; else if (which.cover && now > lookAt) which.look = NOTHING;
                 return 'none';
             }
-            if (now - seenAt > GONE_MS) comes(hand, now);
-            else if (apart(hand, mine) > LEAPT) { if (!which.cover) leave(mine, didAt > 0); comes(hand, now); }   // the first model went over by itself
+            if (now - seenAt > GONE_MS) { const did = now - seenAt < COMES_MS && apart(hand, mine) < LEAPT ? didAt : -1e9; comes(hand, now); didAt = did; }   // back after a moment it is the same one
+            else if (apart(hand, mine) > LEAPT) { if (!which.cover) { leave(mine, didAt > 0); left = true; } comes(hand, now); }   // the first model went over by itself. Or yours was very quick, and there is no other: so nothing is covered until the second has seen one
             else if (apart(hand, was) > MOVED || holds !== held) { was = hand; if (now - cameAt > COMES_MS) didAt = now; }
             if (apart(hand, anchor) > STILL) { anchor = hand; stillAt = now; }
             which.cover = null; liesAt = hand.stands ? null : liesAt ?? now; held = holds; mine = hand; seenAt = now;
@@ -136,7 +136,7 @@ export function chooser() {
         found(points, now, aspect, asked) {
             const hand = points && read(points, aspect), gone = asked === NOTHING; lookAt = now + SURE_MS;
             if (next || gone !== !!which.cover || hand && !gone && apart(hand, mine) < MOVED) return;   // yours has come back since, or gone, or the first model went over by itself
-            if (hand && !(gone && apart(hand, other) > SHIFTED)) missed = 0; else if (++missed < MISSES) return;
+            if (hand && !(gone && (apart(hand, other) > SHIFTED || hand.stands && !other.stands))) missed = 0; else if (++missed < MISSES) return;   // it has gone somewhere, or stood up: so it is the one you use now
             if (gone) { if (!missed) { which.cover = hand.box; sureAt = now; } else { which.cover = null; left = true; } }
             else if (missed) { met = null; left = true; alone = !other; }
             else {

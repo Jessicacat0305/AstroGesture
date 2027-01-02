@@ -71,7 +71,7 @@ let seenAt = 0, takenAt = 0, clearAt = 0, foundAt = 0, goneAt = -1e9, unseen = t
 let flick = null, uiAt = 0, releasedAt = -1e9, held = null, back = null, holding = false, fresh = false, low = 0, high = Infinity, openSince = null, intent = null, owed = 0, tapAt = null, tapped = true, lastSwipe = -1e9, lastDir = 0, path = [], gaps = [], raised = false, known = false;   // fresh: your fingers have been seen open since the last hold. known: your hand has been something else than a fist since it came. One that comes as a fist may only hold up your chin, and takes hold of nothing until then
 function lose() {
     if (state.hand.tracked && seenAt - foundAt > ARRIVE_MS) goneAt = seenAt;   // what was there for a moment wasn't your hand
-    holding = fresh = false; held = null; flick = null; high = Infinity; intent = null; pointer.zooming = false; path = []; gaps = []; tapAt = null; tapped = true; state.hand.tracked = false; unseen = true; showHold(0);
+    holding = false; fresh = pointer.crush > 0; held = null; flick = null; high = Infinity; intent = null; pointer.zooming = false; path = []; gaps = []; tapAt = null; tapped = true; state.hand.tracked = false; unseen = true; showHold(0);
     for (const f of [place, arrow, large, shape]) f.reset(); for (const m of madeUp) m.set(0); owing = [0, 0]; made = [0, 0];
     wide = sized = stirred = going = 0; slip = [0, 0]; last = middleWas = null; hidePointer(); pointer.strength = 0;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -105,7 +105,8 @@ function see(l, now, world) {
         return;
     }
     const wasUnseen = unseen; unseen = false;   // a computer that is slow to look at the pictures hasn't lost your hand
-    if (!hand.tracked) { foundAt = clock; pose = null; usual = 1; known &&= clock - goneAt < AWAY_MS; } else if (wasUnseen && clock - seenAt > UNSEEN_MS) backAt = clock;
+    if (!hand.tracked) { foundAt = clock; pose = null; usual = 1; if (clock - goneAt > AWAY_MS) known = fresh = false; }   // back after a moment it is the same hand, and goes on squeezing the Sun if it did
+    else if (wasUnseen && clock - seenAt > UNSEEN_MS) backAt = clock;
     const late = now - takenAt, apart = clamp(late / 1000, 0, 0.2); takenAt = now; seenAt = clock;
     const dist = (a, b) => Math.hypot((l[a].x - l[b].x) * aspect, l[a].y - l[b].y);
     // How long the palm looks. Everything is measured against it, so near and far hands behave the same.
