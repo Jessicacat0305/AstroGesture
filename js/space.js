@@ -10,6 +10,7 @@ export const shared = {
     handI: { value: 0 },                              // how bright its light is
     handR: { value: 200 },                            // how far that light reaches
     rockDim: { value: 1 },                            // the belt steps back while a planet is selected, so it doesn't fight the text
+    gaze: { value: 0 },                               // how much you are looking at the stars: then everything in front of them steps back (js/steer.js)
     // The Sun being crushed (js/finale/crush.js). All of these are 0 the rest of the time
     crush: { value: 0 },                              // how hard it is being squeezed: 1 = as far as a hold can, 2 = gone
     pull: { value: 0 },                               // how far everything round it is being dragged in

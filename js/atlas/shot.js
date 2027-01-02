@@ -3,11 +3,14 @@
 //
 // The camera hangs on a rig that turns about the middle of the figure. It sways a little by itself and leans after your pointer, so
 // that you see the figure has depth; a drag takes it round, and when you let go it swings back to the one place where the stars line up.
+//
+// And how it looks about in the open sky, where there is nothing but stars, all the way round (skyShot).
 
 import * as THREE from 'three';
-import { state } from '../state.js';
-import { pointer } from '../interaction.js';
-import { clamp, damp, spring, reducedMotion, upright } from '../helpers.js';
+import { camera } from '../scene.js';
+import { atlas, openSky, state } from '../state.js';
+import { onControls, pointer } from '../interaction.js';
+import { clamp, damp, mix, spring, reducedMotion, upright } from '../helpers.js';
 import { AWAY, framing } from './figures.js';
 
 const OUT = 4000;                                  // how far from the Sun you stand
@@ -16,6 +19,7 @@ const GIVE = .16;                                  // and how much further it le
 const SWAY = [.040, .021], LEAN = [.044, .028];    // to the side, and up and down
 const HOME = .9, HELD = .16;                       // seconds it takes to swing back, and to follow your hand
 const MIDDLE = .62, TALL = .78;                    // where its middle stands in a wide window, and how much of the height it may fill
+const LOOSE = .14, COMES_BACK = 5;                 // look away from it this far, in radians, and you are off into the open sky. Not so far, and your eyes come back, this quickly
 const NARROWEST = 8, WIDEST = 76, WIDEST_TALL = 100;   // the lens, in degrees. A window that stands upright sees so little to the sides that it needs more
 
 const card = document.getElementById('card'), rad = THREE.MathUtils.degToRad;
@@ -33,7 +37,7 @@ const FORWARD = new THREE.Vector3(0, 0, -1), aside = new THREE.Vector3(), p = ne
 export function shotOf(id) {
     const { direction, up, wide, high } = framing(id), right = new THREE.Vector3().crossVectors(direction, up).normalize(), eye = direction.clone().multiplyScalar(OUT);
     const straight = new THREE.Quaternion().setFromRotationMatrix(basis.makeBasis(right, up, p.copy(direction).negate())), facing = new THREE.Quaternion();
-    const yaw = spring(0), pitch = spring(0); let zoom = 1, leanX = 0, leanY = 0, fitted = '';
+    const yaw = spring(0), pitch = spring(0), eyes = [0, 0]; let zoom = 1, leanX = 0, leanY = 0, fitted = '', looking = false;
 
     // Which way to look, and through what lens, so that all of it fits the free part of the window
     function fit() {
@@ -55,6 +59,7 @@ export function shotOf(id) {
         id, eye, centre: direction.clone().multiplyScalar(OUT + AWAY), position: eye.clone(), quaternion: straight.clone(), lens: 42,
         turned: 0,      // how far you have gone round it, in radians
         held: false,    // it is in your hand
+        look(right, up) { eyes[0] += right; eyes[1] += up; looking = true; if (Math.hypot(...eyes) > LOOSE) { atlas.open(); if (openSky()) atlas.look(right, up); } },   // to the right and up, in radians (js/steer.js)
         free: 0,        // how much it sways and leans. Not at all while its drawing in the sky still stands in for its body (lamp.js), or you would see the two apart
         aim(dt, time) {
             const now = `${innerWidth} ${innerHeight} ${upright() ? card.offsetHeight : card.offsetWidth}`; if (now !== fitted) { fitted = now; fit(); }
@@ -71,6 +76,44 @@ export function shotOf(id) {
             swing.setFromAxisAngle(up, a + drift * (leanX + SWAY[0] * Math.sin(time * .21))); swing.multiply(nod.setFromAxisAngle(right, -(b + drift * (leanY + SWAY[1] * Math.sin(time * .16 + 1.3)))));
             shot.position.copy(direction).multiplyScalar(-AWAY * zoom).applyQuaternion(swing).add(shot.centre);
             shot.quaternion.copy(swing).multiply(facing);
+            if (!looking) for (const i of [0, 1]) eyes[i] = Math.abs(eyes[i]) < 1e-4 ? 0 : eyes[i] * Math.exp(-COMES_BACK * dt); looking = false;
+            if (eyes[0] || eyes[1]) shot.quaternion.multiply(nod.setFromAxisAngle(OVERHEAD, -eyes[0])).multiply(nod.setFromAxisAngle(SIDEWAYS, eyes[1]));
+        },
+    };
+    return shot;
+}
+
+// --- The open sky ---
+// You look about as you would lying in a field at night: as far up as straight overhead, and what is level stays level. That is the plane the worlds go round in, so the signs of the zodiac stand
+// upright. It begins where you are, looking the way you look, so that nothing jumps. If you were among the worlds your eyes go on up by themselves and you rise, until all of them lie far below you
+const OVERHEAD = new THREE.Vector3(0, 1, 0), SIDEWAYS = new THREE.Vector3(1, 0, 0);
+const OPEN = 60, OPEN_TALL = 84, OPENS_S = 2.8;    // the lens, in degrees, and how long it takes to open
+const RISES = 1900, RISES_S = 3.6, LIFTED = .29, LIFTS = 1.7;   // how far you rise and how long that takes; how high your eyes go by themselves, in radians, and how quickly. So high that the signs of the zodiac stand all round you, just above the row
+const HIGHEST = 1.45, AMONG = 3000, LEVELS = 1.6;   // how far up and down you can look; nearer to the Sun than this you are among the worlds; and how quickly the horizon comes level, for every radian you turn
+const DOWN = .42, DOWN_S = .45, LOW = -1;          // look at the Sun again, so near to the middle, and rest there for so long, and you are on your way home. Or look this far down, and you are at once
+const smoother = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (t * 6 - 15) + 10), { smoothstep } = THREE.MathUtils;
+
+export function skyShot() {
+    const eye = camera.position.clone(), turn = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ'), ahead = new THREE.Vector3(), first = Math.log(Math.tan(rad(camera.fov) / 2)), rises = eye.length() < AMONG && !reducedMotion;
+    let yaw = turn.y, pitch = turn.x, roll = turn.z, toYaw = yaw, toPitch = pitch, age = 0, zoom = 1, lifting = rises, speed = 0, push = 0, turning = 0, gone = false, rest = 0;
+    const wide = () => 1 / Math.max(Math.cos(pitch), .3), limit = p => clamp(p, -HIGHEST, HIGHEST), level = (x, y) => [x * Math.cos(roll) - y * Math.sin(roll), x * Math.sin(roll) + y * Math.cos(roll)];   // wide: near the top, the same step sideways is a bigger share of the way round. level: coming from a constellation your head may still lean
+    const shot = {
+        id: null, eye, centre: new THREE.Vector3(), position: eye.clone(), quaternion: camera.quaternion.clone(), lens: camera.fov, turned: 0, held: false, free: 1, rises,
+        sun: 0,         // how far the Sun is from the middle of what you see, in radians
+        went: 0,        // how far you turned since the last picture, in radians. Your eyes going up by themselves don't count
+        home: false,    // you are looking at the worlds again
+        // You take hold of the sky, and it goes along with your hand
+        turn(dx, dy) { const high = Math.tan(rad(shot.lens) / 2), [x, y] = level(dx * high * camera.aspect, dy * high); lifting = false; toYaw += x * wide(); toPitch = limit(toPitch - y); },
+        look(right, up) { if (up < 0) lifting = false; const [x, y] = level(right, up), r = x * wide(), u = y * smoothstep(HIGHEST - pitch * Math.sign(y), 0, .3); yaw -= r; toYaw -= r; if (lifting) push = u; else { pitch += u; toPitch += u; } turning += Math.abs(x) + Math.abs(u); },   // while your eyes go up by themselves, they only take over the speed you gave them
+        aim(dt) {
+            const was = [yaw, pitch], alone = lifting, k = 1 - Math.exp(-state.follow * dt); age += dt;
+            if (lifting && dt) { speed = Math.max(speed, push / dt); push = 0; speed += ((LIFTED - pitch) * LIFTS - 2 * speed) * LIFTS * dt; pitch += speed * dt; toPitch = pitch; lifting = Math.abs(LIFTED - pitch) > .003 || speed > .02; }
+            yaw += (toYaw - yaw) * k; pitch += (toPitch - pitch) * k; zoom = Math.exp(damp(Math.log(zoom), Math.log(state.focusZoom), Math.min(state.follow, 8), dt));
+            const went = turning + Math.abs(yaw - was[0]) / wide() + Math.abs(pitch - was[1]); turning = 0; roll *= Math.exp(-LEVELS * went); shot.went = alone ? 0 : went;
+            shot.quaternion.setFromEuler(turn.set(pitch, yaw, roll)); shot.position.copy(eye); if (rises) shot.position.y += RISES * smoother(age / RISES_S);
+            const last = Math.log(Math.tan(rad(upright() ? OPEN_TALL : OPEN) / 2) * zoom); shot.lens = THREE.MathUtils.radToDeg(2 * Math.atan(Math.exp(mix(first, last, reducedMotion ? 1 : smoother(age / OPENS_S)))));
+            ahead.copy(FORWARD).applyQuaternion(shot.quaternion); shot.centre.copy(shot.position).addScaledVector(ahead, AWAY); shot.sun = ahead.angleTo(p.copy(shot.position).negate());
+            if (shot.sun > DOWN + .25) gone = true; rest = gone && shot.sun < DOWN && !pointer.pressed && !onControls() && went < .03 * dt ? rest + dt : 0; shot.home = rest > DOWN_S || gone && pitch < LOW && !pointer.pressed;
         },
     };
     return shot;

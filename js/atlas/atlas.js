@@ -7,22 +7,23 @@
 
 import * as THREE from 'three';
 import { camera, scene } from '../scene.js';
-import { atlas, state } from '../state.js';
+import { atlas, openSky, state } from '../state.js';
 import { belt, corona, cometOrbit, planets, sun } from '../bodies.js';
 import { flight, isFlying } from '../camera.js';
 import { holdingFigure, on, onControls, pointer } from '../interaction.js';
-import { onUI, selectFigure } from '../ui.js';
+import { exitSelection, onUI, selectFigure } from '../ui.js';
 import { gate } from '../dock.js';
+import { steering } from '../steer.js';
 import { clamp, damp, reducedMotion, spring } from '../helpers.js';
 import * as figures from './figures.js';
 import { facts, order, signs } from './facts.js';
-import { shotOf } from './shot.js';
+import { shotOf, skyShot } from './shot.js';
 import { fill, rollNumbers } from './card.js';
-import { standsIn, updateLamp, warmLamp } from './lamp.js';
+import { lightAll, standsIn, updateLamp, warmLamp } from './lamp.js';
 import { prepare, updateLabels } from './labels.js';
 import { glint, updateGlint, warmGlint } from './glint.js';
-import { button, mark, onPoint, ready } from './row.js';
-import { arrived, click, leave, noteOf, pointed, setOff, sing, singing, sounds } from './sounds.js';
+import { button, face, mark, onPoint, ready } from './row.js';
+import { arrived, click, leave, noteOf, opened, pointed, setOff, sing, singing, sounds } from './sounds.js';
 
 const SHOW_AT = .42;                                       // how far along the flight out is when its stars begin to light
 const HOLD_S = .5, GATHER_S = .7;                          // how long you hold still before it comes to your hand, and how long it takes
@@ -32,6 +33,7 @@ const DRAG_X = 2.1, DRAG_Y = 1.25, PEEK = [.95, .3];       // radians for each h
 const LET_GO_AT = .12, HAND_OVER_S = .4, GONE_S = .85;     // from one to the next: how far along the old one lets go, so that you see it burst and its dust flies with you; how long it waits for dust that has still to come; and how long it takes to be gone
 const REST_MS = 140;                                       // how long you rest on one in the row before it is fetched
 const IN_LINE = .035;                                      // so little out of line that it looks right again, in radians
+const OUT_OF_SIGHT = 1.75, TOWARDS = Math.cos(.55), KEEPS = .02;   // in the open sky: the Sun is so far from where you look, in radians, that nothing of its worlds can be in the picture; and how near to the middle one of the 22 has to be for you to be looking towards it, and how much nearer the next, as cosines
 const { smoothstep } = THREE.MathUtils;
 
 scene.add(figures.stage);
@@ -43,15 +45,17 @@ atlas.visit = (id = null) => {
     id ??= last; if (!facts[id] || state.figure?.id === id) return;
     selectFigure(shotOf(id));
 };
-atlas.next = step => { done.next = 1; atlas.visit(order[(order.indexOf(state.figure.id) + step + order.length) % order.length]); };
+atlas.open = () => { if (!openSky()) selectFigure(skyShot()); };
+atlas.next = step => { if (openSky()) return; done.next = 1; atlas.visit(order[(order.indexOf(state.figure.id) + step + order.length) % order.length]); };
 atlas.tap = id => { if (id !== state.figure?.id) return atlas.visit(id); if (showing === id && !isFlying() && figures.act()) done.wake = 1; };
-atlas.fill = () => fill(state.figure.id);
+atlas.fill = () => { if (state.figure.id) fill(state.figure.id); };
 
 onUI('stars', () => {
-    const { id } = state.figure; if (from) done.next = 1; from = last = id; there = false; aside.copy(offset); if (signs.includes(id)) done.sign = 1;
-    mark(id); setOff(id); load(id); since = 0;
+    const { id, rises } = state.figure; there = false; since = 0; if (!id) { from = null; looked = 0; mark(null); opened(); if (rises) lightAll(); return; }
+    if (from) done.next = 1; if (looked !== null) done.pick = 1; looked = null; from = last = id; aside.copy(offset); if (signs.includes(id)) done.sign = 1;
+    mark(id); setOff(id); load(id);
 });
-for (const type of ['select', 'leave']) onUI(type, () => { if (from && type === 'leave') leave(from); from = null; });
+for (const type of ['select', 'leave']) onUI(type, () => { if (from && type === 'leave') leave(from); from = null; if (looked !== null && type === 'leave') done.down = 1; looked = null; });
 onUI('begin', () => { since = 0; });
 
 // They are fetched one at a time: the one you want, and then the ones beside it. If one won't come, its stars and lines are still there
@@ -60,15 +64,16 @@ function load(id, after = null) { if (have.has(id)) return; have.add(id); const 
 function beside(id) { const i = order.indexOf(id), n = order.length; for (const d of [1, n - 1]) load(order[(i + d) % n], queue); }
 
 // --- What your hand does there ---
-atlas.turn = (dx, dy) => { const f = state.figure; if (f.held) return; state.focusYaw -= dx * DRAG_X; state.focusPitch -= dy * DRAG_Y; };
+atlas.turn = (dx, dy) => { const f = state.figure; if (!f.id) return f.turn(dx, dy); if (f.held) return; state.focusYaw -= dx * DRAG_X; state.focusPitch -= dy * DRAG_Y; };
+atlas.look = (right, up) => state.figure.look(right, up);
 // With the arrow keys you look at it from one side for as long as you keep one down
-atlas.peek = way => { const f = state.figure; if (f.held || isFlying()) return; f.peeking = way; state.focusYaw = PEEK[0] * way; state.focusPitch = PEEK[1]; };
+atlas.peek = way => { const f = state.figure; if (!f.id || f.held || isFlying()) return; f.peeking = way; state.focusYaw = PEEK[0] * way; state.focusPitch = PEEK[1]; };
 addEventListener('keyup', e => { if (state.figure && /^Arrow(Up|Down)$/.test(e.key)) state.figure.peeking = 0; if (e.key === 'Enter') key = 0; });
 let key = 0; addEventListener('keydown', e => { if (e.key === 'Enter' && !e.repeat && state.figure && !state.sheet && e.target.tagName !== 'BUTTON') key = performance.now(); });
 addEventListener('blur', () => { key = 0; if (state.figure) state.figure.peeking = 0; });   // you let go of the key somewhere else
 atlas.under = p => {
     const { id } = state.figure, reach = REACH[p.source === 'mouse' && p.touch ? 'touch' : p.source] * (p.over?.id === id ? 1.5 : 1);
-    return showing === id && figures.touching(p.x, p.y) < reach ? id : atlas.inSky();
+    return id && showing === id && figures.touching(p.x, p.y) < reach ? id : atlas.inSky();
 };
 on('over', over => { if (over.type === 'figure' && over.id !== state.figure?.id) { pointed(over.id); load(over.id, queue); } });
 // Rest on one in the row, and it is fetched before you choose it. Not while you only pass over it on your way to another
@@ -84,15 +89,15 @@ function away(gone) {
 // --- Every frame, after the camera ---
 const feel = { eye: new THREE.Vector3(), pointer: { x: 0, y: 0, near: 0 }, turned: 0, hold: 0, palm: new THREE.Vector3(), size: 100 };
 const offset = new THREE.Vector3(), aside = new THREE.Vector3(), rest = new THREE.Vector3(), ray = new THREE.Vector3(), ahead = new THREE.Vector3(), held = spring(0), px = spring(0), py = spring(0);
-const body = document.body.classList; let since = 0, far = 0, loose = 0;
+const body = document.body.classList; let since = 0, far = 0, loose = 0, looked = null;   // looked: how far you have looked round in the open sky, in radians
 let waited = 0, gone = 0, onward = false;   // onward: to another one, not home
 function letGo() { figures.hide(); showing = null; gone = 0; onward = true; }
 atlas.update = (dt, time) => {
-    const shot = state.figure, id = shot?.id ?? null; rollNumbers(); updateLamp(dt, time);
-    if (!shot && !figures.stage.visible && !put && !body.contains('going-round') && !singing()) return;   // its stars may still be on their way back, or its last note
+    const any = state.figure, id = any?.id ?? null, shot = id ? any : null; rollNumbers(); updateLamp(dt, time); updateSky(any && !id ? any : null);   // any: the open sky as well
+    if (!any && !figures.stage.visible && !put && !body.contains('going-round') && !singing()) return;   // its stars may still be on their way back, or its last note
     if (!shot) { if (showing) letGo(); onward = false; }
     if (shot && (shot.free || showing === id && !isFlying() && !standsIn(id))) shot.free = damp(shot.free, 1, 1.4, dt);
-    if (!shot || flight.t < 1) away(false); else if (!there) { there = true; away(true); arrived(id); beside(id); }
+    if (any && !id) away(flight.t === 1 && any.sun > OUT_OF_SIGHT); else if (!shot || flight.t < 1) away(false); else if (!there) { there = true; away(true); arrived(id); beside(id); }
 
     // The figure looks right from one place only. On the way there that place comes along with you, so that every star lights exactly where it shines in
     // the sky, and by the time you arrive it is where it belongs
@@ -123,6 +128,14 @@ atlas.update = (dt, time) => {
     const round = !!shot && !isFlying() && feel.turned > (body.contains('going-round') ? .09 : .16); if (round !== body.contains('going-round')) body.toggle('going-round', round);
     updateLabels(dt, id, feel.turned, !!shot && !shot.held && !isFlying() && showing === id);
 };
+// In the open sky there are no words about anything, and the row shows which one you are looking towards
+const ways = Object.fromEntries(order.map(id => [id, figures.framing(id).direction])), seen = new THREE.Vector3(); let towards = null;
+function updateSky(sky) {
+    if (!!sky !== body.contains('open-sky')) { body.toggle('open-sky', !!sky); towards = null; } if (!sky) return;
+    camera.getWorldDirection(seen); const near = id => seen.dot(ways[id]); let best = towards, most = towards ? near(towards) + KEEPS : TOWARDS;
+    for (const id of order) { const n = near(id); if (n > most) { most = n; best = id; } } if (best && near(best) < TOWARDS) best = null;
+    if (best !== towards) face(towards = best); looked += sky.went; if (looked > .7) done.look = 1; if (sky.home) exitSelection();
+}
 // Over your fingertips, or a hand's breadth above the arrow; never off the edge of the picture
 function carry(on, dt) {
     const { points, tracked } = state.hand, byHand = pointer.source === 'hand' && tracked, shape = innerWidth / innerHeight, wide = IN_HAND / shape;
@@ -140,15 +153,19 @@ const FIRST_S = 4.5, EACH_S = 8, BREAK_S = 1.6, HINTS = {
     hold: (how, who) => `${how === 'hand' ? 'Pinch' : how === 'mouse' ? 'Press' : 'Touch'} and keep still to take ${who} in your hand`,
     sign: () => 'Your own star sign is in the row below',
     next: how => ({ hand: 'Flick sideways for the next one', mouse: 'Press → for the next one', touch: 'Choose the next one from the row below' })[how],
+}, OPEN_SKY = {   // the same, in the open sky
+    look: how => how === 'hand' ? 'Hold your hand at any edge to look that way' : 'Drag to look around',
+    pick: how => `${{ hand: 'Point at the stars, and pinch', mouse: 'Move over the stars, and click', touch: 'Tap' }[how]} a constellation to go there`,
+    down: () => 'Look all the way down to come back to the planets',
 }; let hinting = null, kept = ''; const told = new Set();   // told: since you last did something
 atlas.hint = (dt, source) => {
     const all = Object.keys(done).length; if (all !== kept) { kept = all; try { localStorage.setItem(KEY, JSON.stringify(done)); } catch { /* the same */ } }
-    if (isFlying() || state.figure.held || pointer.dragging) { hinting = null; since = Math.min(since, FIRST_S - 1); return ''; }
+    const { id } = state.figure, hints = id ? HINTS : OPEN_SKY; if (isFlying() || state.figure.held || pointer.dragging || steering()) { hinting = null; since = Math.min(since, FIRST_S - 1); return ''; }
     since += dt; const t = (since - FIRST_S) % EACH_S; if (t < 0) { hinting = null; told.clear(); return ''; } if (t > EACH_S - BREAK_S) { hinting = null; return ''; }
     // Nothing to wake or to hold until its body is there
-    if (!hinting && t < 1) { const solid = figures.hasBody(state.figure.id); hinting = Object.keys(HINTS).find(k => !done[k] && !told.has(k) && (solid || k !== 'wake' && k !== 'hold')); told.add(hinting); }
-    if (!hinting || done[hinting]) return '';
-    return HINTS[hinting](source === 'hand' ? 'hand' : pointer.touch ? 'touch' : 'mouse', facts[state.figure.id].meaning);
+    if (!hinting && t < 1) { const solid = figures.hasBody(id); hinting = Object.keys(hints).find(k => !done[k] && !told.has(k) && (solid || k !== 'wake' && k !== 'hold')); told.add(hinting); }
+    if (!hints[hinting] || done[hinting]) return '';
+    return hints[hinting](source === 'hand' ? 'hand' : pointer.touch ? 'touch' : 'mouse', facts[id]?.meaning);
 };
 
 // --- Ready ---

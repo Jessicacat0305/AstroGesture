@@ -1,7 +1,7 @@
 // ui.js — the 2D overlay: title, planet card, buttons and messages.
 // It reads `state` to decide what to show, and its buttons write back to `state`.
 
-import { atlas, state, resetView, turned, HOME } from './state.js';
+import { atlas, openSky, state, resetView, turned, HOME } from './state.js';
 import { worlds } from './bodies.js';
 import { clamp, spring } from './helpers.js';
 import { isFlying } from './camera.js';
@@ -72,7 +72,7 @@ export function updateUI() {
     if (!state.isSelectionMode) state.figure = null;
     state.targetPlanet = state.isSelectionMode && !state.figure ? worlds[state.currentIdx] : null;
     document.body.classList.toggle('among-stars', !!state.figure);
-    card.inert = !state.isSelectionMode;
+    card.inert = !state.isSelectionMode || openSky();
     const ok = state.started && !state.sheet && !state.film;
     $('back_btn').disabled = !ok || !state.isSelectionMode || !state.allow.back; $('back_btn').inert = $('back_btn').disabled;
     $('dock').inert = !ok || !state.allow.dock; $('tools').inert = !ok || !state.allow.tools;
@@ -121,13 +121,13 @@ export function say(message) { if (message && notice.textContent !== message) no
 let searching = 0, lastSurface = null, invitedTo = null, invite = 0, readingTime = 0;
 const READINGS_S = 5;
 const INVITE_S = 6;   // how long the landing hint shows when you arrive
-export function updateStatus(dt, source) {
+export function updateStatus(dt, source, invited) {
     const surface = surfaceMode(), site = landingSite();
     if (surface !== lastSurface) {
         lastSurface = surface;
         if (surface) document.body.dataset.surface = surface;
         else delete document.body.dataset.surface;
-        card.inert = !!surface || !state.isSelectionMode;
+        card.inert = !!surface || !state.isSelectionMode || openSky();
         backLabel.textContent = surface ? state.targetPlanet.mesh.name : 'Solar system';
         const landed = surface === 'landed';
         caption.inert = !landed;
@@ -157,7 +157,7 @@ export function updateStatus(dt, source) {
     // Arriving at a planet you can land on says so for a few seconds; zooming in close says it again
     if (state.targetPlanet !== invitedTo) { invitedTo = state.targetPlanet; invite = INVITE_S; }
     if (isFlying() || surface) invite = INVITE_S; else invite = Math.max(0, invite - dt);
-    let hint = '';
+    let hint = invited;
     if (canLand()) {
         const d = state.targetPlanet.mesh.userData, name = d.the ?? d.name, clouds = site.clouds, hand = source === 'hand';
         if (state.allow.zoom && state.focusZoom <= LAND_HINT_AT) {

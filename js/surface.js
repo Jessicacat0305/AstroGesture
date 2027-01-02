@@ -119,6 +119,11 @@ export function turnSurface(dx, dy) {
     return true;
 }
 
+// The other way about: how far to the right and up your eyes go, in radians (js/steer.js)
+export const lookSurface = (right, up) => turnSurface(-right / HEAD_TURN, -up / HEAD_TURN);
+// How far your eyes have left the place where they were when you arrived: above 0 you are looking up at the sky
+export const raised = () => visit ? visit.pitch - visit.site.pitch : 0;
+
 export function recentreSurface() {
     if (!visit) return false;
     visit.yaw += Math.atan2(-Math.sin(visit.yaw), Math.cos(visit.yaw));
