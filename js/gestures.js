@@ -199,7 +199,7 @@ function see(l, now) {
     if (clear || intent?.t === now) pose = fist ? 'fist' : up[0] && !up[1] && !up[2] && !up[3] && gap > PINCH_OFF ? 'pointing' : 'hand';
     hand.pose = fist ? 'fist' : snap && (tapped || touching) ? 'back tap' : snap && mid < TAP_OFF ? 'nearly a back tap' : open ? 'open hand' : gap < PINCH_OFF ? 'pinch' : 'hand';
     hand.near = smooth > 0.46; hand.far = smooth < 0.1; hand.edge = [0, 5, 9, 17, 8].some(i => l[i].x < -0.02 || l[i].x > 1.02 || l[i].y < -0.02 || l[i].y > 1.06);
-    hand.tracked = true; hand.grip = holding ? 1 : 0;
+    hand.tracked = true; hand.raised = raised; hand.grip = holding ? 1 : 0;
 
     if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) { canvas.width = video.videoWidth; canvas.height = video.videoHeight; }
     ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = holding ? '#ffb066' : '#fff';

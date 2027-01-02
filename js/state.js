@@ -27,6 +27,7 @@ export const state = {
     hand: {
         camera: 'off',       // 'off' | 'loading' | 'on' | 'blocked'
         tracked: false,      // the webcam can see a real hand
+        raised: true,        // it is held up. One that lies on the table or is on its way to your lap isn't
         present: false,      // a hand (real or stand-in) should be drawn
         points: Array.from({ length: 21 }, () => [0, 0, 0]),
         size: 0.2,           // how big it looks

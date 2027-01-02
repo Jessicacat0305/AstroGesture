@@ -51,14 +51,14 @@ export function invite(dt) {
 
 // Every frame, after the hand and before the camera
 export function updateSteer(dt) {
-    const where = place(), { tracked } = state.hand; gone = tracked ? 0 : gone + dt;
+    const where = place(), { tracked } = state.hand, heldUp = tracked && (state.hand.raised || waited > 0); gone = tracked ? 0 : gone + dt;   // a hand that lies on the table begins nothing, wherever the camera sees it
     if (!where || where !== last && !(reducedMotion && openSky()) || gone > AWAY_S) armed = false; else if (Math.abs(pointer.x) < INSIDE && Math.abs(pointer.y) < INSIDE) armed = true; last = where;
     // Right on a world you could go to, you are choosing it, unless your hand is as far out as it can be. And once the view turns, whatever passes under your hand doesn't stop it
-    const { over } = pointer, choosing = !waited && Math.max(Math.abs(pointer.x), Math.abs(pointer.y)) < FULL && over?.type === 'planet' && !over.loose && worlds[over.index] !== state.targetPlanet, free = armed && tracked && pointer.source === 'hand' && pointer.visible && !pointer.pressed && pointer.strength < .5 && !choosing;
+    const { over } = pointer, choosing = !waited && Math.max(Math.abs(pointer.x), Math.abs(pointer.y)) < FULL && over?.type === 'planet' && !over.loose && worlds[over.index] !== state.targetPlanet, free = armed && heldUp && pointer.source === 'hand' && pointer.visible && !pointer.pressed && pointer.strength < .5 && !choosing;
     // In the open sky the row lies along the bottom. There you look down when your hand is as low as it can be and stays where it is, for to choose something in the row it goes along it
     if (Math.abs(pointer.x - stoodAt) > .05) { stoodAt = pointer.x; stood = 0; } else stood += dt; const buttons = onControls(), below = free && openSky() && pointer.y < -FULL && stood > STANDS;
     // On the ground your eyes come back down with your hand, for that is where it draws
-    const low = free && where === 'ground' && pointer.y < LOWERED && raised() > .01, x = free && !buttons ? out(pointer.x) : 0, up = free && !buttons ? out(pointer.y) : 0;
+    const low = free && where === 'ground' && pointer.y < LOWERED && raised() > .01, x = free && !buttons && pointer.y > -BEGINS ? out(pointer.x) : 0, up = free && !buttons ? out(pointer.y) : 0;
     const y = up > 0 ? where === 'ground' || state.allow.stars && atlas.has('Ori') ? up : 0 : below || low ? -1 : 0;
     waited = x || y ? waited + dt : 0; const wait = over ? WAIT.taken : y < 0 && !x && !low ? WAIT.down : WAIT.free, on = waited > wait, speed = SPEED[where] * (reducedMotion ? .6 : 1);
     if (!where) vx = vy = 0;
