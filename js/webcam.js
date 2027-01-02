@@ -95,7 +95,7 @@ export function closeCamera() { stream?.getTracks().forEach(t => t.stop()); stre
 // A hand that hangs still may be pointing. So the other is only yours if it is the higher one, as in all 148 photographs, or if it was there the last time and has moved since. (Hair can look like a hand as well.)
 // A chin often rests on a fist, which looks as if it held something. But so does your hand while you squeeze the Sun, and then the other must have moved, or not have been there the last time
 // And when a quick move hides your hand, the model goes to the one that rests. By then it is known where that is, and it is covered until yours is back
-const PEEK_AFTER_MS = 4000;            // the second model starts when the first has been at work for this long
+const PEEK_AFTER_MS = 4000, PHONE = matchMedia('(pointer: coarse)').matches;   // the second model starts when the first has been at work for this long. A phone is too short of memory for two
 const STANDS = 0.5, LIES_MS = 600, STILL = 0.25, STILL_MS = 1000, AGAIN_MS = 1500, SURE_MS = 150, MOVED = 0.5, GONE_MS = 1000, WAIT = 10;   // how many palm lengths the knuckles are above the wrist; how long a hand must lie, or hang still within so many palm lengths; how long until the next look, and until the one that makes sure; how far the other must have moved; and how long ago yours was seen, and how many pictures it gets to come back
 export function chooser() {
     let mine = null, seenAt = 0, since = 0, anchor = null, stillAt = 0, liesAt = null, lookAt = 0, rests = null, alone = false, met = null, tries = 0, leapt = false;   // rests: where the other hand was the last time, or null when there was none, and alone when a look has shown that
@@ -137,7 +137,7 @@ export const pictures = { last: 0, each: 33 };   // when the newest one came, an
 function watch(from, seen, changed) {
     const which = chooser(), now = () => [performance.now(), video.videoWidth / video.videoHeight]; let fresh = null, busy = false, peeking = false;
     // It computes on the processor, not on the graphics card that draws the page. Where the first can't work on a thread of its own, there is no second
-    setTimeout(() => { if (stream === from && find.covers) peek ??= inWorker({ ...options, runningMode: 'IMAGE', baseOptions: { ...options.baseOptions, delegate: 'CPU' } }).catch(() => null); }, PEEK_AFTER_MS);
+    setTimeout(() => { if (stream === from && find.covers && !PHONE) peek ??= inWorker({ ...options, runningMode: 'IMAGE', baseOptions: { ...options.baseOptions, delegate: 'CPU' } }).catch(() => null); }, PEEK_AFTER_MS);
     const lookAround = async () => {
         if (!which.look || peeking || !peek || !find.covers) return;
         const cover = which.look; peeking = true;
