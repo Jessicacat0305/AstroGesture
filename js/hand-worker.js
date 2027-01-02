@@ -1,9 +1,10 @@
 // hand-worker.js — finds your hand on a thread of its own, so the picture on screen never waits for it.
 //
 // webcam.js sends one webcam picture at a time and gets back the 21 points of the hand in it, or
-// nothing if there is no hand. Pictures are handed over, not copied, and thrown away once looked at.
+// nothing if there is no hand. Pictures are handed over, not copied, and thrown away once looked at. Part of one can be
+// covered first, and then it is a hand that isn't there that is found. A second of these looks at single pictures (webcam.js).
 
-let model = null;
+let model = null, single = false;
 
 // The page is drawn by the same graphics card, and MediaPipe brings it dozens of new shaders. Ask it for one that isn't ready and it stops until it is, a tenth of a
 // second at a time, and the page stops with it. So this thread does the waiting: until each shader is ready, and after its first use, if that took long, for a frame
@@ -24,14 +25,22 @@ const gently = draw => function (...how) {
 card.drawArrays = gently(drawArrays); card.drawElements = gently(drawElements);
 
 // The first message also says where MediaPipe is and how to set it up
-onmessage = async ({ data: { picture, now, CDN, options } }) => {
+onmessage = async ({ data: { picture, now, cover, CDN, options } }) => {
     try {
-        model ??= await load(CDN, options);
+        if (!model) { model = await load(CDN, options); single = options.runningMode === 'IMAGE'; }
         picture.videoWidth = picture.displayWidth; picture.videoHeight = picture.displayHeight;   // where MediaPipe looks for the size
-        postMessage({ points: model.detectForVideo(picture, now).landmarks?.[0] });
-        picture.close();
+        if (cover) { const kept = picture; picture = covered(picture, cover); kept.close(); }
+        if (single) postMessage({ points: model.detect(picture).landmarks?.[0] });
+        else postMessage({ points: model.detectForVideo(picture, now).landmarks?.[0] });
+        picture.close?.();
     } catch (err) { postMessage({ error: String(err) }); }   // webcam.js then finds the hand on the page instead
 };
+
+const sheet = new OffscreenCanvas(1, 1), paper = sheet.getContext('2d');
+function covered(picture, [left, top, right, bottom]) {
+    const w = sheet.width = picture.displayWidth, h = sheet.height = picture.displayHeight;
+    paper.drawImage(picture, 0, 0); paper.fillStyle = '#777'; paper.fillRect(left * w, top * h, (right - left) * w, (bottom - top) * h); return sheet;
+}
 
 async function load(CDN, options) {
     const { HandLandmarker, FilesetResolver } = await import(CDN);
