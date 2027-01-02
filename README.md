@@ -134,7 +134,7 @@ There is one rule: **point, pinch to choose, hold to move.**
 | Take it in your hand | Pinch it and keep still | Press it and keep still |
 | Go back | Tap your thumb to your middle finger, once, keeping your first finger up (flicking your open hand up and back down, pinching the Sun in the dock, or pulling a held pinch away also work) | Click the Sun, scroll out, or `Esc` |
 
-On the surface, Go back lifts you off into orbit; do it again to return to the whole system. Look around there by holding a pinch (or dragging) and moving; the view turns gently, like turning your head. On a phone, drag in the sky for that: on the ground a finger draws.
+On the surface, Go back lifts you off into orbit; do it again to return to the whole system. Look around there with your hand at the side or at the top, or by holding a pinch (or dragging) and moving; the view turns gently, like turning your head. On a phone, drag in the sky for that: on the ground a finger draws.
 
 While the film plays, Go back leaves it at once, and so does pressing the words that appear in the corner, with a mouse or a finger. At the end it waits for you to close your hand (or click), and carries on by itself if you don't.
 
