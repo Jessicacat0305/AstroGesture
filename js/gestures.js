@@ -39,7 +39,7 @@ const ZOOM_GAIN = 2.7;                 // how much a push or pull zooms
 const ZOOM_START = 0.06, TURN_START = 0.16, ZOOM_SWITCH = 0.14, TURN_SWITCH = 0.3, ZOOM_LEAN = 4, LATELY = 1;   // while holding: how far you push, or move sideways (in hand-lengths), before it decides which you mean; how big a push changes its mind, and how far sideways without one does; how much sideways a push may be; and how quickly it forgets what you did before, per second
 const SQUEEZE = { start: 0.15, lately: 2, until: 0.5 };   // the same while you squeeze the Sun: how much bigger the push must be by the end of it, how quickly it forgets, and how far you have squeezed when pushing stops counting
 const CATCH_UP = 14;                   // how quickly the view makes up for the part of a push that went by before it was sure, per second
-const STANDS = 0.5;                    // nothing begins unless your knuckles stand this many palm lengths above your wrist. In photographs of 402 people pinching and 171 making a fist, 99 in 100 do. A hand on its way to your lap doesn't, nor does one that points at the camera, and both can look closed
+const STANDS = 0.65, AGREES = 0.08;    // nothing begins unless your hand stands, its knuckles this share of a palm's length above its wrist: a hand on its way to your lap doesn't, nor does one that points at the camera, and both can look closed. It is measured in metres, because in the picture a hand that points at you is short. And you take hold of nothing unless the model is sure what it sees: then its points in metres, laid flat, lie within so many palm lengths of those in the picture. In photographs of 402 people pinching and 171 making a fist, 98 in 100 pass both; and 50 people who only pointed took hold of something in 32 of 177 clips, not in 70
 const TUCKED = 0.8;                    // a finger folded further than this (measured like TIGHT) lies in your palm. When you point, the middle, ring and little finger do, and your thumb rests on them: 62 of 131 people who pointed touched their middle finger with it. In a back tap the middle finger comes out to meet the thumb, and the other two aren't both in your palm
 const TAP_ON = 0.3, TAP_OFF = 0.45;    // back tap: thumb-to-middle-finger gap that counts as touching, and that counts as apart again
 const TAP_CLEAR = 0.08;                // your first finger must be at least this much farther from your thumb, so an ordinary pinch never counts
@@ -89,8 +89,15 @@ function steady(middle, bent, size, apart, again) {
     slip = slip.map((s, i) => (s + went[i] * share) * stays); return middle.map((m, i) => m - slip[i]);
 }
 
-// `l` is the hand in it, if there is one, and `now` is when it was taken
-function see(l, now) {
+// Do the points in metres, laid flat, fit those in the picture?
+function agree(flat, solid, size) {
+    const around = points => { const middle = [0, 1].map(k => points.reduce((sum, p) => sum + p[k], 0) / points.length); return points.flatMap(p => [p[0] - middle[0], p[1] - middle[1]]); };
+    const a = around(flat), b = around(solid), times = (v, w) => v.reduce((sum, x, i) => sum + x * w[i], 0), scale = times(a, b) / times(b, b);
+    return Math.hypot(...a.map((x, i) => x - b[i] * scale)) < AGREES * size * Math.sqrt(flat.length);
+}
+
+// `l` is the hand in it, if there is one, `now` is when it was taken, and `world` the same points in metres, as far as the model can tell
+function see(l, now, world) {
     const hand = state.hand, aspect = video.videoWidth / video.videoHeight, clock = performance.now();
     if (!l) {
         const chose = holding && held.fresh && held.parting > 0; unseen = true;   // your fingers had begun to open when your hand went out of sight
@@ -103,8 +110,8 @@ function see(l, now) {
     const dist = (a, b) => Math.hypot((l[a].x - l[b].x) * aspect, l[a].y - l[b].y);
     // How long the palm looks. Everything is measured against it, so near and far hands behave the same.
     const size = Math.max(dist(0, 9), dist(5, 17) * 1.35, 1e-4), smooth = wide || size;
-    // As you see yourself in a mirror, in heights of the picture from its middle
-    const { middle, arrow: points, smear, sure, bent } = shape.see(l.map(p => [(0.5 - p.x) * aspect, 0.5 - p.y, p.z * aspect]), size);
+    // As you see yourself in a mirror, in heights of the picture from its middle. A recording may not have the points in metres
+    const flat = l.map(p => [(0.5 - p.x) * aspect, 0.5 - p.y, p.z * aspect]), solid = world?.map(p => [-p.x, -p.y, p.z]) ?? flat, { middle, arrow: points, smear, sure, bent } = shape.see(flat, size);
     place.see(steady(middle, bent, size, apart, wasUnseen), now, smooth); arrow.see(points, now, smooth); sized = mix(sized || size, size, sure); large.see([sized], now, smooth);
     if (wasUnseen) parted = Infinity; if (sure > 0.5 || wasUnseen) clearAt = now;
     const clear = sure > 0.5 || now - clearAt > BELIEVE_MS;   // in a smear your hand still is what it was in the last clear picture, for a while
@@ -112,18 +119,16 @@ function see(l, now) {
     // A finger is up when its tip is farther from the wrist than its middle knuckle, down when clearly closer
     const folds = [[8, 6], [12, 10], [16, 14], [20, 18]].map(([t, p]) => dist(t, 0) / dist(p, 0)), up = folds.map(f => f > 1.05), down = folds.map(f => f < 0.95);
     const sides = [dist(0, 9), dist(5, 17)], gap = dist(4, 8) / size, mid = dist(4, 12) / size;
-    // A first finger that points at the camera looks folded in the picture, but not in depth
-    const deep = (a, b) => Math.hypot(dist(a, b), (l[a].z - l[b].z) * aspect), ahead = deep(8, 0) > deep(6, 0);
-    raised = l[0].y - l[9].y > size * STANDS || !clear && hand.tracked && raised;   // a smear can hide that it still stands
-    const straight = dist(8, 0) > dist(6, 0) * 1.2 || down[0] && ahead;   // a pinch bends the first finger; a thumb resting beside a straight one isn't a pinch
+    const palm = solid[9].map((v, i) => v - solid[0][i]); raised = palm[1] > Math.hypot(...palm) * STANDS || !clear && hand.tracked && raised;   // a smear can hide that it still stands
+    const straight = dist(8, 0) > dist(6, 0) * 1.2;   // a pinch bends the first finger; a thumb resting beside a straight one isn't a pinch
     // A pinch with the other fingers tucked in isn't a fist
-    const folded = down[0] && down.filter(Boolean).length >= 3, fist = folded && !ahead, open = up.every(Boolean);
+    const fist = down[0] && down.filter(Boolean).length >= 3, open = up.every(Boolean);
     // Thumb on the middle finger while the first finger stays away from it: the back tap (Meta's glasses use the same one)
     const toMiddle = !fist && !down[0] && mid + TAP_CLEAR < gap, snap = toMiddle && raised && folds[1] > TUCKED && Math.max(folds[2], folds[3]) > TUCKED;
     // In a smear a finger that points disappears as if it were folded, and those of an open hand look half folded. So a hand that seems to have closed since the last clear picture is doubtful.
     // But a finger disappears from one picture to the next, and what is left looks like a fist. So a hand that points is believed when it was seen to be closing, and when it looks like a pinch.
     // One that has just come may have been pointing all along, and the first picture of it can look like anything
-    const closing = parted < (folded ? usual * CLOSING : Infinity), doubt = !clear && (!hand.tracked || (pose && pose !== 'pointing' ? folded && folds.filter(f => f < TIGHT).length < 3 : !up[1] && !up[2] && !closing)), strength = fist ? 1 : toMiddle && mid < TAP_SHOW ? 0 : clamp((PINCH_OPEN - gap + (holding ? SMEAR * smear * (1 - sure) : 0)) / (PINCH_OPEN - PINCH_ON));
+    const closing = parted < (fist ? usual * CLOSING : Infinity), doubt = !clear && (!hand.tracked || (pose && pose !== 'pointing' ? fist && folds.filter(f => f < TIGHT).length < 3 : !up[1] && !up[2] && !closing)), strength = fist ? 1 : toMiddle && mid < TAP_SHOW ? 0 : clamp((PINCH_OPEN - gap + (holding ? SMEAR * smear * (1 - sure) : 0)) / (PINCH_OPEN - PINCH_ON));
     pointer.strength = doubt && !holding ? Math.min(pointer.strength, strength) : strength; parted = fist || smear > LONG || wasUnseen ? Infinity : gap;
 
     // Pinch or fist = hold
@@ -142,7 +147,7 @@ function see(l, now) {
     // When a clear picture showed them well apart, a smear in which they look closed again is only your hand on its way
     if (holding && !closed) { openSince ??= now; held.opened ||= clear && (risen || gap > PINCH_OFF + PINCH_STEP); }
     else if (holding && (clear || !held.opened)) { openSince = null; held.opened = false; }
-    if (closed && !holding && !doubt && raised) { holding = true; low = fist ? 9 : gap; intent = { size: sized, sides, x: middle[0] / sized, y: middle[1] / sized, t: now, mode: null }; path = []; flick = null; held = { ax, ay, middle, fist, fresh, opened: false, parting: 0, partedAt: clock }; openSince = null; fresh = false; const found = clock - backAt < BACK_MS[1]; backAt = -1e9; press(found); }
+    if (closed && !holding && !doubt && raised && agree(flat, solid, size)) { holding = true; low = fist ? 9 : gap; intent = { size: sized, sides, x: middle[0] / sized, y: middle[1] / sized, t: now, mode: null }; path = []; flick = null; held = { ax, ay, middle, fist, fresh, opened: false, parting: 0, partedAt: clock }; openSince = null; fresh = false; const found = clock - backAt < BACK_MS[1]; backAt = -1e9; press(found); }
     else if (holding && openSince !== null && now - openSince >= (pointer.crush > 0 ? CRUSH_RELEASE_MS : RELEASE_MS)) { holding = false; high = gap; intent = null; pointer.zooming = false; path = []; releasedAt = now;
         // remember which way the hold moved, so the stroke back to where you started doesn't count as a flick
         const mx = (ax - held.ax) * aspect / size, my = (ay - held.ay) / size;

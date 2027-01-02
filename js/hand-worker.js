@@ -1,6 +1,6 @@
 // hand-worker.js — finds your hand on a thread of its own, so the picture on screen never waits for it.
 //
-// webcam.js sends one webcam picture at a time and gets back the 21 points of the hand in it, or
+// webcam.js sends one webcam picture at a time and gets back the 21 points of the hand in it, in the picture and in metres, or
 // nothing if there is no hand. Pictures are handed over, not copied, and thrown away once looked at. Part of one can be
 // covered first, and then it is a hand that isn't there that is found. A second of these looks at single pictures (webcam.js).
 
@@ -30,8 +30,8 @@ onmessage = async ({ data: { picture, now, cover, CDN, options } }) => {
         if (!model) { model = await load(CDN, options); single = options.runningMode === 'IMAGE'; }
         picture.videoWidth = picture.displayWidth; picture.videoHeight = picture.displayHeight;   // where MediaPipe looks for the size
         if (cover) { const kept = picture; picture = covered(picture, cover); kept.close(); }
-        if (single) postMessage({ points: model.detect(picture).landmarks?.[0] });
-        else postMessage({ points: model.detectForVideo(picture, now).landmarks?.[0] });
+        const found = single ? model.detect(picture) : model.detectForVideo(picture, now);
+        postMessage({ points: found.landmarks?.[0], world: found.worldLandmarks?.[0] });
         picture.close?.();
     } catch (err) { postMessage({ error: String(err) }); }   // webcam.js then finds the hand on the page instead
 };

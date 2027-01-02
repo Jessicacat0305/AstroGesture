@@ -1,7 +1,7 @@
 // webcam.js — opens the camera and finds your hand in its pictures.
 //
 // MediaPipe runs in the browser, on a thread of its own (hand-worker.js), and returns 21 points for the hand in each
-// picture. Nothing is uploaded. What the points mean is worked out in gestures.js.
+// picture, as they are in the picture and in metres. Nothing is uploaded. What the points mean is worked out in gestures.js.
 
 import { state } from './state.js';
 
@@ -19,14 +19,14 @@ const options = {
     minHandDetectionConfidence: 0.5, minHandPresenceConfidence: 0.5, minTrackingConfidence: 0.5   // once it has your hand, it holds on through blur and quick moves
 };
 
-// find() looks at the newest picture and promises the points of the hand in it. In a worker, the page goes on drawing meanwhile.
+// find() looks at the newest picture and promises the points of the hand in it, and the same in metres (world). In a worker, the page goes on drawing meanwhile.
 // Browsers that can't do that find it on the page, where every look holds up the picture on screen.
 let find = null, peek = null;           // peek: the promise of a second one, which looks for another hand in a single picture
 async function inWorker(options) {
     const worker = new Worker(new URL('./hand-worker.js', import.meta.url));
     const ask = (source, more) => new Promise((done, fail) => {
         const now = performance.now(), picture = new VideoFrame(source, { timestamp: now * 1000 });
-        worker.onmessage = ({ data }) => (data.error ? fail(data.error) : done(data.points));
+        worker.onmessage = ({ data }) => (data.error ? fail(data.error) : done(data));
         worker.onerror = fail;
         worker.postMessage({ picture, now, ...more }, [picture]);
     }).catch(err => { worker.terminate(); throw err; });
@@ -36,7 +36,7 @@ async function inWorker(options) {
 async function onPage() {
     const { HandLandmarker, FilesetResolver } = await import(CDN);
     const model = await HandLandmarker.createFromOptions(await FilesetResolver.forVisionTasks(CDN + '/wasm'), options);
-    return async picture => model.detectForVideo(picture, performance.now()).landmarks?.[0];
+    return async picture => { const { landmarks: [points], worldLandmarks: [world] } = model.detectForVideo(picture, performance.now()); return { points, world }; };
 }
 
 // Downloads a file for as long as it keeps coming. MediaPipe would wait for ever for a site that has gone silent, and you with it
@@ -79,7 +79,7 @@ async function getStream() {
     track.stop(); return ask(better);
 }
 
-// Opens the camera and calls seen(points, taken) for every picture it looks at: the 21 points of the hand in it, or nothing, and when it was taken. And before that changed(), when they are of your other hand
+// Opens the camera and calls seen(points, taken, world) for every picture it looks at: the 21 points of the hand in it, or nothing, when it was taken, and the points in metres. And before that changed(), when they are of your other hand
 export async function openCamera(seen, changed) {
     stream = await getStream();   // first of all: the browser only shows its question promptly after a click
     await loadModel();
@@ -141,15 +141,15 @@ function watch(from, seen, changed) {
     const lookAround = async () => {
         if (!which.look || peeking || !peek || !find.covers) return;
         const cover = which.look; peeking = true;
-        try { const look = await peek; if (look && stream === from) which.found(await look(video, { cover }), ...now(), state.hand.grip); peeking = false; } catch { peek = null; }   // then yours is the only one
+        try { const look = await peek; if (look && stream === from) which.found((await look(video, { cover })).points, ...now(), state.hand.grip); peeking = false; } catch { peek = null; }   // then yours is the only one
     };
     const look = async () => {
         if (busy || fresh === null || stream !== from) return;
-        const taken = fresh; let points; fresh = null; busy = true;
-        try { points = await find(video, which.cover && { cover: which.cover }).catch(async err => { console.warn('Finding the hand on the page instead:', err); find = await onPage(); }); } finally { busy = false; }
+        const taken = fresh; let got; fresh = null; busy = true;
+        try { got = await find(video, which.cover && { cover: which.cover }).catch(async err => { console.warn('Finding the hand on the page instead:', err); find = await onPage(); }); } finally { busy = false; }
         if (stream !== from) return;   // the camera has been switched off since
-        const next = which.take(points, ...now()); lookAround();
-        if (next === 'other') changed?.(); if (next) seen(points, taken); look();
+        const { points, world } = got ?? {}, next = which.take(points, ...now()); lookAround();
+        if (next === 'other') changed?.(); if (next) seen(points, taken, world); look();
     };
     let count = 0;   // how many the camera has sent. A page that draws slowly doesn't get to see all of them
     const came = (now, about) => { if (stream !== from) return; const at = performance.now(), sent = Math.max(1, (about?.presentedFrames ?? 0) - count); count = about?.presentedFrames ?? 0; pictures.each += (Math.min((at - pictures.last) / sent, 200) - pictures.each) * 0.04; pictures.last = at; fresh = dated(now, about); look(); };
