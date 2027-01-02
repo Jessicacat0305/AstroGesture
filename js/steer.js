@@ -64,7 +64,7 @@ export function updateSteer(dt) {
     if (!where) vx = vy = 0;
     vx = damp(vx, on ? x : 0, on && x ? STARTS : STOPS, dt); vy = damp(vy, on ? y : 0, on && y ? STARTS : STOPS, dt); if (Math.abs(vx) + Math.abs(vy) < .002) vx = vy = 0;
     went += Math.abs(vx) * speed * dt || 0; if (went > .5) have('side'); if (openSky()) have('top');
-    if (vx || vy) { wake(); steer(vx * speed * dt, low ? Math.max(vy * speed * dt, -raised()) : vy * speed * (vy < 0 && openSky() ? BACK : 1) * dt); }
+    if (vx || vy) { const rise = vy * speed * dt; wake(); steer(vx * speed * dt, rise > 0 ? rise : where === 'ground' ? Math.max(rise, -Math.max(0, raised())) : openSky() ? rise * BACK : rise); }   // on the ground never further down than where your eyes began
     if (vy < .05 && state.reach) { state.reach *= Math.exp(-FALLS * dt); if (state.reach < 3e-4) state.reach = 0; }
 
     const level = v => v ? on ? .4 + .6 * Math.abs(v) : .34 * clamp(waited / wait) : 0, w = innerWidth, h = innerHeight;
