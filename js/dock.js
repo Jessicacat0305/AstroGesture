@@ -11,7 +11,7 @@
 
 import * as THREE from 'three';
 import { atlas, state } from './state.js';
-import { planets, SUN_INDEX } from './bodies.js';
+import { SUN_INDEX } from './bodies.js';
 import { pointer } from './interaction.js';
 import { isFlying } from './camera.js';
 import { selectPlanet, exitSelection, onUI } from './ui.js';

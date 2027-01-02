@@ -5,9 +5,9 @@
 
 import * as THREE from 'three';
 import { camera } from './scene.js';
-import { loadColor, damp, clamp, spring } from './helpers.js';
+import { damp, clamp, spring } from './helpers.js';
 import { buildSky } from './sky.js';
-import { state, ZOOM_MAX } from './state.js';
+import { openSky, state, ZOOM_MAX } from './state.js';
 import { canGoDark, shared, solarSystem } from './space.js';
 import { corona, RADIUS, sunMesh, updateSun } from './sun.js';
 import { belt, cometOrbit, updateBelt } from './belt.js';
@@ -29,7 +29,6 @@ const ORBIT_SPEED = 2.6, SPIN_SPEED = 0.045, GAS_SPIN_SPEED = 0.07;
 // The planet you point at in the whole system swells until you can see what it is: to this many pixels across the middle, but never more than MOST times its size
 const SHOW_PX = 40, LEAST = 1.25, MOST = 3;
 
-export const starMap = loadColor('./textures/stars_milky_way.webp', false, true);
 export const sky = buildSky();
 solarSystem.add(sky);
 
@@ -86,7 +85,7 @@ let pace = 1;   // orbits slow almost to a stop while a planet is selected, or w
 // film = the film is playing: orbits stand still, and it looks after the orbit lines and how big each planet is by itself
 export function updateBodies(dt, time, selected, waiting, aimed = -1, film = false) {
     shared.time.value = time; shared.boil.value += dt * (1 + 9 * clamp(shared.crush.value));
-    shared.rockDim.value = damp(shared.rockDim.value, selected ? 0.3 : 1, 2, dt);
+    const clear = openSky() ? 0 : 1 - .88 * shared.gaze.value; shared.rockDim.value = damp(shared.rockDim.value, selected ? 0.3 : clear, 2 + 6 * shared.gaze.value, dt);   // clear: how much of the lines is left while you look at the stars
     pace = film ? 0 : damp(pace, selected ? 0.02 : waiting ? 0.06 : 1, waiting ? 5 : 2, dt);
     const lens = innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)), wide = clamp((state.freeZoom - 3000) / (ZOOM_MAX - 3000)) * 0.7;
     const mine = worlds.every(w => w === selected || w.visited < LET_GO);   // where you've just been has let go of your hand
@@ -104,8 +103,8 @@ export function updateBodies(dt, time, selected, waiting, aimed = -1, film = fal
         p.worn.update?.(p, dt, time);
         p.look.head.value = p.M / (Math.PI * 2);
         if (film) return;
-        p.look.trail.value = damp(p.look.trail.value, selected || !state.orbits ? 0 : 1, 3, dt);
-        p.look.full.value = damp(p.look.full.value, selected || !state.orbits ? 0 : Math.max(wide, found ? 1 : 0), found ? 6 : 3, dt);
+        p.look.trail.value = damp(p.look.trail.value, selected || !state.orbits ? 0 : clear, 3 + 5 * shared.gaze.value, dt);
+        p.look.full.value = damp(p.look.full.value, selected || !state.orbits ? 0 : Math.max(wide, found ? 1 : 0) * clear, found ? 6 : 3 + 5 * shared.gaze.value, dt);
     });
     updateBelt(dt, planets, worlds.reduce((most, w) => Math.max(most, w.visited), 0));
     sun.visited = updateSun(dt, time, !!selected?.star && mine, aimed === SUN_INDEX && !film);

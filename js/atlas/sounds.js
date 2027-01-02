@@ -65,4 +65,5 @@ export function click(id) { bell(noteOf(id) + 7, .5, { big: .1 }); bell(noteOf(i
 export const pointed = id => { if (performance.now() - pointer.lastInput < 1500) bell(noteOf(id), .5, { big: .9, side: pointer.x }); };
 export const setOff = id => [-5, -3, 0].forEach((d, k) => bell(noteOf(id) + d, .5 + .25 * k, { big: .7, wait: k * .085, soft: .008 }));
 export const arrived = id => { for (const d of [-5, -10]) bell(noteOf(id) + d, .7, { big: 1.8, soft: .5 }); };
+export const opened = () => [[-10, .8, 0], [-5, .6, .25], [0, .4, .5], [5, .26, .8], [9, .16, 1.15]].forEach(([d, loud, wait]) => bell(d, loud, { big: 1.8, wait, soft: .5 }));   // up into the open sky: one after the other, each higher and softer
 export const leave = id => [0, -2, -5].forEach((d, k) => bell(noteOf(id) + d, .6 - .15 * k, { big: .7, wait: k * .085, soft: .008 }));

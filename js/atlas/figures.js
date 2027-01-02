@@ -32,7 +32,7 @@ export const APART = [4 * RAD, 25 * RAD];      // how far you go round it before
 const NEAR = .62, FAR = 1.5;            // where its nearest star stands and its farthest, in times AWAY
 const LINE = [.30, .335, .38];
 
-const v = new THREE.Vector3(), w = new THREE.Vector3(), m4 = new THREE.Matrix4(), turn = new THREE.Euler(0, 0, 0, 'YXZ'), nowhere = new THREE.Matrix4();
+const v = new THREE.Vector3(), w = new THREE.Vector3(), m4 = new THREE.Matrix4(), turn = new THREE.Euler(0, 0, 0, 'YXZ');
 const pole = skyDirection(192.859, 27.128), north = skyDirection(0, 90);   // what the Milky Way lies round, and what the whole sky turns round
 
 // --- What is known of a figure before anything is fetched ---

@@ -117,13 +117,14 @@ let since = 0, power = 0, active = -1, formed = 0, waved = Infinity, named = nul
 onUI('begin', () => { lightUp(); if (!reducedMotion) waved = -howLong('opening', CUES.genesis.bang, CUES.genesis.settled) - WAVE.at; });
 onPoint(id => { named = id; });   // point at one in the row, and it shows where it is in the sky
 if (state.started) lightUp();
+export const lightAll = () => { if (!reducedMotion) waved = 0; };   // and again as you come up into the open sky (js/atlas/atlas.js)
 export const standsIn = id => !!cloud && glow[order.indexOf(id)] > .02;   // its drawing can still be seen
 export function updateLamp(dt, time) {
     const u = uniforms, { figure } = state; formed = figure && hasBody(figure.id) ? formed + dt : 0;
     waved += dt; if (!cloud) { if (waved > 0) waved = Infinity; return; }
     // The light goes along with your hand, and leaves its trail behind
     const on = state.started && !state.film && !state.sheet && !dataset.surface && !figure?.held && !(figure?.turned > .1) && flight.t === 1 && !classList.contains('idle') && pointerOnSky(); if (on) dir.set(pointer.x, pointer.y, .5).unproject(camera).sub(camera.position).normalize();
-    power = damp(power, !on || behindBody(dir) ? 0 : figure || classList.contains('tutoring') ? .6 : 1, on ? 7 : 5, dt); since += dt;
+    power = damp(power, !on || behindBody(dir) ? 0 : figure?.id || classList.contains('tutoring') ? .6 : 1, on ? 7 : 5, dt); since += dt;
     if (since > EVERY) { since %= EVERY; const old = trail.pop(); old.at.copy(trail[0].at); old.power = trail[0].power; old.age = 0; trail.splice(1, 0, old); }
     if (on) { if (trail[0].power < .02) for (const s of trail) if (s.power < .02) s.at.copy(dir); trail[0].at.copy(dir); } trail[0].power = power; let most = 0;
     u.wide.value = damp(u.wide.value, pointer.source === 'hand' ? WIDER.hand : pointer.touch ? WIDER.finger : 1, 5, dt);
@@ -131,11 +132,11 @@ export function updateLamp(dt, time) {
     // The one you are on your way to, or point at. When it has a body of its own it lets go of these lines
     const taken = smoothstep(formed, TAKEN[0], TAKEN[0] + TAKEN[1]), going = figure ? order.indexOf(figure.id) : -1;
     if (named && !(pointer.source === 'hand' ? pointer.over?.el === button(named) : button(named).matches(':hover'))) named = null;
-    const id = figure && taken < 1 ? figure.id : atlas.inSky() ?? named, n = id ? order.indexOf(id) : -1;
+    const id = figure?.id && taken < 1 ? figure.id : atlas.inSky() ?? named, n = id ? order.indexOf(id) : -1;
     if (n !== active) { active = n; if (n >= 0 && glow[n] < .05) { const from = on && !named ? dir : skyDirection(...plates[id].at); u.from.value.set(from.x, from.y, from.z, 0); } } u.from.value.w += dt * DRAWS;
     for (let i = 0; i < glow.length; i++) { glow[i] = damp(glow[i], i !== n ? 0 : i === going ? (1 - taken) * (1 - smoothstep(figure.turned, .04, .3)) : named ? .7 : 1, i === n ? 9 : 3.5, dt); dark[i] = i === going ? taken : damp(dark[i], 0, 1.5, dt); most = Math.max(most, glow[i]); }
-    // As the opening lands, the Sun's light goes out over the sky
-    const wave = atlas.waving = waved > 0 && waved < WAVE.long && !figure; if (wave) { sun.copy(camera.position).negate().normalize(); u.wave.value.set(sun.x, sun.y, sun.z, waved * WAVE.speed); } else u.wave.value.w = -1;
+    // As the opening lands, and as you come up into the open sky, the Sun's light goes out over all of it
+    const wave = atlas.waving = waved > 0 && waved < WAVE.long && !figure?.id; if (wave) { sun.copy(camera.position).negate().normalize(); u.wave.value.set(sun.x, sun.y, sun.z, waved * WAVE.speed); } else u.wave.value.w = -1;
     cloud.visible = wave || most > .01; if (!cloud.visible) return;
     u.time.value = time; u.px.value = renderer.getPixelRatio(); u.pixel.value.set(2 / innerWidth, 2 / innerHeight);
 }

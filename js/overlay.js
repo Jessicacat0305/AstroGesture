@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { camera } from './scene.js';
 import { state } from './state.js';
-import { SUN_INDEX, worlds } from './bodies.js';
+import { shared, SUN_INDEX, worlds } from './bodies.js';
 import { pointer } from './interaction.js';
 import { touching } from './worlds/kit.js';
 import { isFlying, behindSun } from './camera.js';
@@ -91,7 +91,7 @@ export function updateOverlay(dt, view) {
         const onScreen = p.ahead && !behindSun(i) && p.x > left && p.x < innerWidth - 20 && (aimed || y > 60) && (aimed || y < innerHeight - 120);
         const clear = aimed || !taken.some(b => meets(box, b)) && !discs.some(([x, y, r]) => gapTo(box, x, y) < r);   // nor over your hand, which hides the world itself
         const lost = !aimed && at.some((q, k) => k !== i && q.ahead && (gapTo(box, q.x, q.y) < q.r || q.far < p.far && Math.hypot(p.x - q.x, p.y - q.y) < q.r));   // over another world, or its own world is behind one
-        const show = calm && onScreen && clear && !lost && (aimed || !state.isSelectionMode) && aimed === t.aimed && !(moving && t.a >= 0.06);
+        const show = calm && onScreen && clear && !lost && (aimed || !state.isSelectionMode && shared.gaze.value < .3) && aimed === t.aimed && !(moving && t.a >= 0.06);
         if (aimed) taken.push([p.x - p.ring * 0.9, p.y - p.ring * 0.9, p.x + p.ring * 0.9, p.y + p.ring * 0.9]);   // the rings
         if (show) taken.push(box);
         t.a = damp(t.a, show ? (aimed ? 1 : 0.58) : 0, show ? (aimed ? 9 : 7) : moving ? 32 : 14, dt);

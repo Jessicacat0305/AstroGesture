@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { renderer } from '../scene.js';
 import { clamp } from '../helpers.js';
 import { NOISE, TAU } from './detail.js';
-import { brush, dab, mixPaint, picture } from './bake.js';
+import { brush, dab, listed, mixPaint, picture } from './bake.js';
 
 export const REACH = [1.7, 1.7 * Math.exp(Math.PI)];   // metres: nearer than this is under your feet, and further than that too flat to draw on
 const WIDE = Math.min(renderer.capabilities.maxTextureSize, 16384) >= 16384 && !matchMedia('(pointer: coarse)').matches ? 4096 : 2048, HIGH = WIDE / 2, COPY = WIDE / 8, STRIPS = 32;
@@ -45,16 +45,16 @@ vec2 curve(vec2 p,vec2 a,vec2 b,vec2 c){ vec2 u=b-a, v=a-2.*b+c, w=u*2., d=a-p; 
   else { float z=sqrt(-P), n=acos(clamp(Q/(P*z*2.),-1.,1.))/3., m=cos(n), o=sin(n)*1.732050808; vec2 t=clamp(vec2(m+m,-o-m)*z-kx,0.,1.), e=d+(w+v*t.x)*t.x, f=d+(w+v*t.y)*t.y; float i=dot(e,e), j=dot(f,f); best=i<j?vec2(i,t.x):vec2(j,t.y); }
   return vec2(sqrt(best.x),best.y); }`;
 
-// pens: more things than a finger that leave their mark, each a name and its own `dig`. looks: what else `dig` and `settle` need to know here, as uniforms
-export function makeMarks({ dig = SAND, settle = WIND, life = 45, pens = {}, looks = {} } = {}) {
+// bend: GLSL with a `vec2 bend(vec2 at)`, how far a stroke is pushed aside at a spot, for lines that aren't smooth. settle: null where nothing ever moves. pens: more things than a finger that leave their mark, each a name and its own `dig`. looks: what else `dig` and `settle` need to know here, as uniforms
+export function makeMarks({ dig = SAND, settle = WIND, life = 45, pens = {}, looks = {}, bend = '' } = {}) {
     const map = picture(WIDE, HIGH), before = copyOf(COPY, COPY), row = copyOf(WIDE, HIGH / STRIPS + 2), cells = new Uint8Array(CELLS[0] * CELLS[1]), lives = new Float32Array(cells.length);
-    const drawn = new THREE.DataTexture(cells, ...CELLS, THREE.RedFormat); drawn.magFilter = drawn.minFilter = THREE.LinearFilter; drawn.wrapS = THREE.RepeatWrapping; drawn.unpackAlignment = 1; drawn.needsUpdate = true;
+    const drawn = listed(new THREE.DataTexture(cells, ...CELLS, THREE.RedFormat)); drawn.magFilter = drawn.minFilter = THREE.LinearFilter; drawn.wrapS = THREE.RepeatWrapping; drawn.unpackAlignment = 1; drawn.needsUpdate = true;
     const head = `precision highp sampler2D; ${SIZES} uniform sampler2D before; uniform vec2 from; uniform float life, dt;${NOISE}`;
-    const penFor = dig => brush(`${head} uniform vec2 a,b,c,deep; uniform float turn,wide;${CURVE}${dig}
-        void main(){ vec4 m=texelFetch(before,ivec2(gl_FragCoord.xy-from),0); vec2 at=vec2(gl_FragCoord.xy*${(TAU / WIDE).toFixed(9)}+vec2(turn,0.)), q=curve(at,a,b,c); gl_FragColor=dig(m,q.x/wide,q.y,mix(deep.x,deep.y,q.y)*smoothstep(0.,.06,at.y),at); }`,
+    const penFor = dig => brush(`${head} uniform vec2 a,b,c,deep; uniform float turn,wide;${CURVE}${bend}${dig}
+        void main(){ vec4 m=texelFetch(before,ivec2(gl_FragCoord.xy-from),0); vec2 at=vec2(gl_FragCoord.xy*${(TAU / WIDE).toFixed(9)}+vec2(turn,0.)), q=curve(at${bend && '+bend(at)'},a,b,c); gl_FragColor=dig(m,q.x/wide,q.y,mix(deep.x,deep.y,q.y)*smoothstep(0.,.06,at.y),at); }`,
     { before: { value: before }, from: { value: new THREE.Vector2() }, a: { value: new THREE.Vector2() }, b: { value: new THREE.Vector2() }, c: { value: new THREE.Vector2() }, deep: { value: new THREE.Vector2() }, turn: { value: 0 }, wide: { value: LINE }, life: { value: life }, dt: { value: 0 }, ...looks });
     const pen = penFor(dig), others = Object.fromEntries(Object.entries(pens).map(([name, dig]) => [name, penFor(dig)]));
-    const rest = brush(`${head}${settle}
+    const rest = brush(`${head}${settle ?? WIND}
         vec4 dot_(ivec2 p){ ivec2 s=textureSize(before,0); return texelFetch(before,ivec2((p.x+s.x)%s.x,clamp(p.y,0,s.y-1)),0); }
         void main(){ ivec2 p=ivec2(gl_FragCoord.xy-from); vec4 m=dot_(p); gl_FragColor=settle(m,(dot_(p+ivec2(1,0))+dot_(p-ivec2(1,0))+dot_(p+ivec2(0,1))+dot_(p-ivec2(0,1))+2.*m)/6.,dt); }`,
     { before: { value: row }, from: { value: new THREE.Vector2() }, life: { value: life }, dt: { value: 0 }, ...looks });
@@ -79,7 +79,7 @@ export function makeMarks({ dig = SAND, settle = WIND, life = 45, pens = {}, loo
         uniforms: { marks: { value: map.texture }, drawn: { value: drawn } }, pens: others,
         // A curve from a to c that leans towards b, each so many radians round (from behind you) and up the picture. deep: how deep at either end, 0 to 1
         line(a, b, c, from, to, material = pen, wide = LINE) {
-            const u = material.uniforms, room = wide * 3, dot = WIDE / TAU, x0 = Math.min(a.x, b.x, c.x) - room, x1 = Math.max(a.x, b.x, c.x) + room, y0 = Math.min(a.y, b.y, c.y) - room, y1 = Math.max(a.y, b.y, c.y) + room;
+            const u = material.uniforms, room = wide * 3 + (bend && .022), dot = WIDE / TAU, x0 = Math.min(a.x, b.x, c.x) - room, x1 = Math.max(a.x, b.x, c.x) + room, y0 = Math.min(a.y, b.y, c.y) - room, y1 = Math.max(a.y, b.y, c.y) + room;
             if (Math.max(x1 - x0, y1 - y0) * dot > COPY - 2) {   // too big for one go: two halves, each a curve of its own
                 if (Math.max(a.distanceTo(c), a.distanceTo(b)) < .02) return;
                 const p = a.clone().lerp(b, .5), q = b.clone().lerp(c, .5), m = p.clone().lerp(q, .5), half = (from + to) / 2; this.line(a, p, m, from, half, material, wide); this.line(m, q, c, half, to, material, wide); return;
@@ -90,6 +90,7 @@ export function makeMarks({ dig = SAND, settle = WIND, life = 45, pens = {}, loo
         },
         // The wind goes over a strip of it each frame. gust: how many times quicker than in a calm
         update(dt, gust = 1) {
+            if (!settle) { if (changed) { drawn.needsUpdate = true; changed = false; } return; }
             for (let i = 0; i < STRIPS; i++) waited[i] += dt * gust; age += dt * gust;
             const high = HIGH / STRIPS, y = strip * high, some = CELLS[0] * CELLS[1] / STRIPS; let any = false;
             for (let k = strip * some; k < (strip + 1) * some && !any; k++) any = lives[k] > 0;
@@ -101,9 +102,9 @@ export function makeMarks({ dig = SAND, settle = WIND, life = 45, pens = {}, loo
             if (age > .25) { for (let k = 0; k < lives.length; k++) if (lives[k] > 0) { lives[k] -= age; const v = clamp(lives[k] / life) * 255 | 0; if (v !== cells[k]) { cells[k] = v; changed = true; } } age = 0; }
             if (changed) { drawn.needsUpdate = true; changed = false; }
         },
-        clear() { const was = renderer.getRenderTarget(); renderer.setRenderTarget(map); renderer.clear(); renderer.setRenderTarget(was); lives.fill(0); cells.fill(0); drawn.needsUpdate = true; },
+        clear() { const was = renderer.getRenderTarget(), alpha = renderer.getClearAlpha(); renderer.setRenderTarget(map); renderer.setClearAlpha(0); renderer.clear(); renderer.setClearAlpha(alpha); renderer.setRenderTarget(was); lives.fill(0); cells.fill(0); drawn.needsUpdate = true; },
         ready: () => mixPaint([pen, rest, ...Object.values(others)].map(b => [b, map])),
         warm() { for (const b of [pen, rest, ...Object.values(others)]) { map.scissorTest = true; map.scissor.set(0, 0, 1, 1); dab(map, b); map.scissorTest = false; } this.clear(); },   // the card's first use of each takes a moment
     };
 }
-function copyOf(width, height) { const t = new THREE.FramebufferTexture(width, height); t.type = THREE.HalfFloatType; return t; }
+function copyOf(width, height) { const t = listed(new THREE.FramebufferTexture(width, height)); t.type = THREE.HalfFloatType; return t; }

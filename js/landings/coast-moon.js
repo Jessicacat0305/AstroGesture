@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { loadColor } from '../helpers.js';
 import { brief } from '../shaders.js';
 import { skyDirection } from '../sky.js';
+import { listed } from './bake.js';
 import { AIR, CLOUDS, MOON_SIZE } from './coast.js';
 import { NOISE } from './detail.js';
 import { SKY_OBJECT_DISTANCE } from './sky.js';
@@ -20,8 +21,8 @@ void main(){ float r2=dot(vOn,vOn), wide=fwidth(length(vOn)), disc=1.-smoothstep
 
 // Gives back a function that hangs it in the sky: towards `way`, when the sky has turned to `toSky`
 export function hangMoon(group, looks, sun) {
-    const data = loadColor('./textures/moon_relief.webp', true); data.colorSpace = THREE.NoColorSpace; data.format = THREE.RedFormat;
-    const uniforms = { ...looks, sun: { value: sun }, lit: { value: new THREE.Vector3() }, map: { value: loadColor('./textures/moon.webp', true) }, relief: { value: data } };
+    const data = listed(loadColor('./textures/moon_relief.webp', true)); data.colorSpace = THREE.NoColorSpace; data.format = THREE.RedFormat;
+    const uniforms = { ...looks, sun: { value: sun }, lit: { value: new THREE.Vector3() }, map: { value: listed(loadColor('./textures/moon.webp', true)) }, relief: { value: data } };
     const moon = new THREE.Mesh(new THREE.PlaneGeometry(2 * EDGE, 2 * EDGE), new THREE.ShaderMaterial({ uniforms, transparent: true, depthWrite: false, fragmentShader: brief(FACE),
         vertexShader: 'varying vec2 vOn; varying vec3 vAt; void main(){ vOn=position.xy; vec4 w=modelMatrix*vec4(position,1.); vAt=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }' }));
     moon.scale.setScalar(Math.tan(MOON_SIZE) * SKY_OBJECT_DISTANCE); moon.renderOrder = 1; moon.frustumCulled = false; group.add(moon);

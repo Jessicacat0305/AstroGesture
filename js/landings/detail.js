@@ -1,4 +1,4 @@
-// What the landscapes have in common: noise (the same in the shaders and on the page), directions, stones, pebbles and the shade beneath them
+// What the landscapes have in common: noise (the same in the shaders and on the page), chance, directions, and lumps to carve clouds from
 import * as THREE from 'three';
 import { clamp, mix } from '../helpers.js';
 
@@ -61,82 +61,6 @@ export function terrainNoise(x, z) {
     };
     const u = smooth(0, 1, x - i), v = smooth(0, 1, z - j);
     return mix(mix(noise(i, j), noise(i + 1, j), u), mix(noise(i, j + 1), noise(i + 1, j + 1), u), v);
-}
-
-// The broad faces stay rounded; a few angular shoulders break the outline.
-export function roundedStone(seed, fine = false) {
-    const geo = new THREE.SphereGeometry(1, fine ? 22 : 7, fine ? 14 : 5);
-    const pos = geo.attributes.position, colors = new Float32Array(pos.count * 3);
-    const bevel = x => Math.sign(x) * Math.abs(x) ** .83;
-    for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-        const form = 1 + .12*Math.sin(x*6.7+z*4.2+seed)*Math.cos(y*3.2-z*5.1)
-            + .075*Math.sin(y*7.1+x*4.7+seed*.36);
-        const tilt = x*.14+z*.12;
-        pos.setXYZ(i, bevel(x)*form+.17*y, Math.max(-.64,bevel(y)*form+tilt), bevel(z)*form);
-        colors.fill(.86+.12*Math.sin(2.8*x+4.3*z+seed)**2, i*3, i*3+3);
-    }
-    geo.computeVertexNormals();
-    // Join the normals where the sphere's UV seam duplicates vertices.
-    const normal = geo.attributes.normal, row = (fine ? 22 : 7) + 1;
-    const a = new THREE.Vector3(), b = new THREE.Vector3();
-    for (let i=0;i<normal.count;i+=row) {
-        a.fromBufferAttribute(normal,i).add(b.fromBufferAttribute(normal,i+row-1)).normalize();
-        normal.setXYZ(i,a.x,a.y,a.z); normal.setXYZ(i+row-1,a.x,a.y,a.z);
-    }
-    geo.setAttribute('color', new THREE.BufferAttribute(colors,3));
-    return geo;
-}
-
-// Bake small, soft footprints onto the terrain. The shadow cost stays one draw per world.
-export function addContactShadows(group, height, footprints, darkness = .46) {
-    const vertices = [], uv = [], index = [];
-    for (const [x,z,rx,rz,angle] of footprints) {
-        const start=vertices.length/3, c=Math.cos(angle), s=Math.sin(angle);
-        for (let j=0;j<=2;j++) for (let i=0;i<=2;i++) {
-            const u=(i-1)*rx, v=(j-1)*rz;
-            const px=x+u*c-v*s, pz=z+u*s+v*c;
-            vertices.push(px,height(px,pz)+.009,pz); uv.push(i*.5,j*.5);
-        }
-        for (let j=0;j<2;j++) for (let i=0;i<2;i++) {
-            const a=start+j*3+i;
-            index.push(a,a+3,a+1,a+3,a+4,a+1);
-        }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
-    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-    geo.setIndex(index);
-    const material = new THREE.ShaderMaterial({
-        transparent:true, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2,
-        uniforms:{darkness:{value:darkness}},
-        vertexShader:`varying vec2 vUv; void main(){vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-        fragmentShader:`varying vec2 vUv; uniform float darkness;
-            void main(){vec2 p=vUv*2.-1.; float r=dot(p,p);
-            gl_FragColor=vec4(.009,.008,.008,(1.-smoothstep(.13,1.,r))*darkness);}`,
-    });
-    group.add(new THREE.Mesh(geo,material));
-}
-
-export function addPebbles(group, height, material, { seed, palette, count, radius, accept = () => true, footprints = [], fine = false, sizeRange = [.026,.221] }) {
-    const rand=randomFrom(seed), dummy=new THREE.Object3D(), paint=new THREE.Color();
-    const light=new THREE.Color(palette[0]), dark=new THREE.Color(palette[1]);
-    const stones=new THREE.InstancedMesh(roundedStone(seed,fine),material,count);
-    let used=0;
-    for(let i=0;i<count*3 && used<count;i++) {
-        const angle=rand()*Math.PI*2, d=1.3+radius*rand()**1.5;
-        const x=Math.cos(angle)*d,z=Math.sin(angle)*d;
-        if(!accept(x,z))continue;
-        const size=THREE.MathUtils.lerp(...sizeRange,rand()**3), width=size*(.64+rand()*.52), yaw=rand()*Math.PI*2;
-        dummy.position.set(x,height(x,z)+size*.08,z);
-        dummy.scale.set(size,size*(.43+rand()*.21),width);
-        dummy.rotation.set((rand()-.5)*.42,yaw,(rand()-.5)*.31); dummy.updateMatrix();
-        stones.setMatrixAt(used,dummy.matrix);
-        stones.setColorAt(used,paint.copy(light).lerp(dark,rand()));
-        if(d<18 && size>.064) footprints.push([x,z,size*1.36,width*1.52,-yaw]);
-        used++;
-    }
-    stones.count=used; stones.receiveShadow=true; group.add(stones);
 }
 
 // Lumps to carve smoke, dust and clouds from: a cube of noise that repeats. They all share one

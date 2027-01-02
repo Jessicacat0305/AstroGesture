@@ -1,7 +1,8 @@
 // fabric.js — space itself: a faint grid of light that dips round every world and gives under your hand.
 //
-// It lies in the plane the worlds go round in, and stays in the dark until your hand brings it out: a patch where you
-// point, all of it while you hold. A pinch sends a ring running out through it.
+// It lies in the plane the worlds go round in, and stays in the dark until you point at a world: then a patch of it shows, and a pinch
+// sends a ring running out through it. All of it shows only while you squeeze the Sun. As soon as you look round or reach for the stars
+// it is gone, so that it never comes between you and them.
 
 import * as THREE from 'three';
 import { camera } from './scene.js';
@@ -9,7 +10,7 @@ import { state } from './state.js';
 import { additive, shared, solarSystem } from './space.js';
 import { worlds } from './bodies.js';
 import { isFlying } from './camera.js';
-import { onControls, pointer } from './interaction.js';
+import { holdingSun, onControls, pointer } from './interaction.js';
 import { surfaceMode } from './surface.js';
 import { clamp, damp, reducedMotion, spring } from './helpers.js';
 import { RIPPLE } from './shaders.js';
@@ -17,13 +18,13 @@ import { pixels } from './orbits.js';
 
 const HALF = 3300, CELLS = 360, SPACE = 75;   // how far it reaches from the Sun, how finely it bends, and how far apart its lines are
 const RINGS = 3, RING_SPEED = 1700, RING_LIFE = 2.2;
-const PATCH = .20, WHOLE = 5200;              // how far round your hand it shows: pointing (as a share of how far off that is), and holding
+const PATCH = .20, WHOLE = 5200;              // how far round your hand it shows: pointing (as a share of how far off that is), and squeezing the Sun
 const { smoothstep } = THREE.MathUtils;
 
 const look = {
     jolt: shared.jolt, pixels, crush: shared.crush, wells: { value: Array.from({ length: worlds.length }, () => new THREE.Vector4()) },   // where each world is, how wide its dip is and how deep
     at: { value: new THREE.Vector4(0, 0, 200, 0) },        // your hand: where on the grid, how wide it presses and how deep
-    show: { value: new THREE.Vector3(0, 400, 0) },         // how strongly it shows, how far round your hand, and how much of that is a hold
+    show: { value: new THREE.Vector3(0, 400, 0) },         // how strongly it shows, how far round your hand, and how much of that is the Sun being squeezed
     rings: { value: Array.from({ length: RINGS }, () => new THREE.Vector4()) },   // where each began, how far out it is and how strong
 };
 const V = `uniform vec4 wells[${worlds.length}], at, rings[${RINGS}]; varying vec2 vP; varying vec3 vWP; varying float vCrest; ${RIPPLE}
@@ -52,17 +53,17 @@ let patch = 300, shown = 0, held = 0, was = false, met = false;
 
 // Every frame, after the hand. `free` is false while the film plays: then nothing of this may show
 export function updateFabric(dt, time, free) {
-    const home = free && state.started && !state.targetPlanet && !state.figure && !isFlying() && !surfaceMode() && !state.sheet, pointing = home && pointer.visible && !onControls();
+    const home = free && state.started && state.orbits && !state.targetPlanet && !state.figure && !isFlying() && !surfaceMode() && !state.sheet, pointing = home && pointer.visible && !onControls() && pointer.over?.type === 'planet' && !pointer.dragging;
     // Where you point, on the plane. Above the horizon there is no such place, so it stays at the far side
     ray.set(pointer.x, pointer.y, .5).unproject(camera).sub(camera.position).normalize(); const far = camera.position.length(), t = -camera.position.y / ray.y, hit = t > 0 && t < far * 2.2;
-    const press = pointing && pointer.pressed, hold = press ? 1 : 0;
+    const press = pointing && pointer.pressed, whole = press && holdingSun() ? 1 : 0;
     if (hit && pointing) {
         const x = camera.position.x + ray.x * t, z = camera.position.z + ray.z * t; if (shown < .004) { px.set(x); pz.set(z); }
         look.at.value.x = px.to(x, .22, dt); look.at.value.y = pz.to(z, .22, dt); patch = wide.to(t * PATCH, .5, dt); look.at.value.z = clamp(t * .11, 60, 330);
     }
-    held = damp(held, hold, hold ? 3.2 : 2.2, dt); shown = damp(shown, pointing && (hit || hold) ? 1 : 0, pointing ? 6 : free ? 3 : 30, dt);
+    held = damp(held, whole, whole ? 3.2 : 2.2, dt); shown = damp(shown, pointing && (hit || press) ? 1 : 0, pointing || pointer.dragging ? 6 : free ? 3 : 30, dt);
     const strength = shown * (1 - smoothstep(shared.crush.value, .45, .95));
-    look.at.value.w = depth.to(hold * look.at.value.z * .42, .5, dt) * (reducedMotion ? 0 : 1);
+    look.at.value.w = depth.to(press ? look.at.value.z * .42 : 0, .5, dt) * (reducedMotion ? 0 : 1);
     look.show.value.set(strength * (.065 + .02 * held), patch * (1 - held) + WHOLE * held ** 2, held);
     if (press && !was && hit && !reducedMotion) { rings.unshift({ x: look.at.value.x, z: look.at.value.y, age: 0 }); rings.length = Math.min(rings.length, RINGS); }
     was = press;

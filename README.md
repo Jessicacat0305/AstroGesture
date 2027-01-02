@@ -8,11 +8,15 @@ Crush the Sun in your hand and this film plays, drawn live:
 
 ![Twelve moments from the film: the Sun giving way, its light reaching Earth, Earth in pieces, the glowing cloud left behind, a black hole, falling into it, the tunnel inside, the worlds at its end, the Milky Way, the web of galaxies, the universe as a hand, and new planets forming](screenshots/film.jpg)
 
-![Nine worlds under the same hand: a flare leaving the Sun, a fresh crater on Mercury, a hole in the clouds of Venus, a hurricane on Earth, a dust storm on Mars, stirred clouds on Jupiter, a white storm on Saturn, diamonds raining inside Uranus and a dark storm on Neptune](screenshots/worlds.jpg)
+![Nine worlds under the same hand: a flare leaving the Sun, a fresh crater on Mercury, a hole in the clouds of Venus, a hurricane on Earth, a dust storm on Mars, stirred clouds on Jupiter, a white storm on Saturn, the diamonds that are thought to rain deep inside Uranus, and a dark storm on Neptune](screenshots/worlds.jpg)
 
 Move your hand across the night sky and the constellations light up behind it:
 
 ![A hand made of night sky held up above the planets. Beside it glows the outline of an archer drawn in stardust, as wide as the solar system in front of it](screenshots/night-sky.jpg)
+
+Hold it at the top, and you rise until there is nothing but stars:
+
+![A hand made of night sky held up beside the Milky Way, which fills the sky from top to bottom. Along the horizon stand the Sea Goat, the Archer and the Scorpion, drawn in stardust](screenshots/open-sky.jpg)
 
 Visit one, and it builds itself a body out of stardust and comes to life:
 
@@ -25,6 +29,8 @@ Visit one, and it builds itself a body out of stardust and comes to life:
 *   **Planets Born in Front of You**: Press start and the hand closes on the Sun until its light bursts out between the fingers. Out of the flash come sparks, dust falls into a spinning disc, and the eight planets form in it one by one, each where it belongs.
 *   **A Score Made Live**: The music and sound of the title and the film are made in the browser as they play, with no recordings, and follow the picture. On the title a slow tune of bells rings over low voices. When the hand closes, the planets sound one by one, quicker and quicker, as they are pulled in, and it all swells into the flash. Most browsers keep a page silent until you press something, so on a first visit the music starts with your first click, tap or key.
 *   **One Simple Control**: Point, pinch to choose, hold and move to look around. Hand, mouse and touch all work the same way.
+*   **Look That Way**: Hold your open hand at the side of the window and the view turns that way, for as long as you stay there. The app makes the movement, so it is even however much your hand trembles, and you can go all the way round.
+*   **Up to the Stars**: Hold your hand at the top, from wherever you are in space, and you rise until there is nothing but stars. The paths of the planets fade, the Sun's light runs out under you, and for a moment the signs of the zodiac stand all round you on the horizon. Your eyes get used to the dark, so the brighter stars stand out as they do on a clear night. Hold your hand at the bottom, and you are on your way back down to the planets.
 *   **Worlds You Can Touch**: Visit a world and draw your hand (or the mouse) across it, then hold still.
     *   **Sun**: a loop of plasma rises after your finger. Hold still and it lets go a flare.
     *   **Mercury**: meteors fall where you go. Hold still for a great impact.
@@ -33,17 +39,23 @@ Visit one, and it builds itself a body out of stardust and comes to life:
     *   **Mars**: raise the dust, then wind it up into a storm.
     *   **Jupiter**: stir the clouds, which flow on its real winds. Hold still to make a storm, or wait for the comet of July 1994.
     *   **Saturn**: draw a finger through the rings and they part, as they do round the little moon Daphnis. Hold still on the globe and a great white storm wells up, as in 2011.
-    *   **Uranus**: a still pond. Touch it for ripples, hold still to see it raining diamonds.
+    *   **Uranus**: a still pond. Touch it for ripples, hold still and you look deep inside, where it is thought to rain diamonds.
     *   **Neptune**: all wind. Stroke it to make cloud, hold still to make a dark storm.
 *   **Aiming in Light**: Point at a world and three rings of light close round it. Pinch or click, and a star flies from your hand to choose it. On a world you're visiting, a mark on the ground shows where you would land.
 *   **A Dock of Worlds**: Every world, always one step away, with the Sun as home. They are the real ones, live and turning on one thread of light that rises under your hand.
 *   **Land on Every Planet**: Pinch a planet you're visiting again and you fall to it in one long shot. Its horizon swings up and lies flat, the air begins to glow as you hit it, you go through the cloud, and the place you're going to comes up under you until you are there. Lift off and it all goes backwards. Stand on Mercury (no air, so no glow and no cloud), Venus, Earth and Mars, or float above the cloud tops of Jupiter, Saturn, Uranus and Neptune. Each world has its own sky, light and ground, real readings (temperature, your weight there, the air, the length of a day) and labelled sights such as Phobos, Maat Mons, the Great Red Spot and Saturn's Cassini Division.
 *   **Ground That Keeps What You Draw**: Where you have landed, your finger draws on the ground, and when you hold still something great happens.
+    *   **Mercury**: the dust holds together, so your finger cuts it like a knife. Nothing there ever fills a line in, so what you drew on your last three visits is still there when you come back another day, and so are the last eight craters. Hold still and something falls out of the black sky, far out on the plain: a flash, and everything that lay there goes up in a great cone that opens and comes down again as a ring, without a sound. A moment later the ground trembles under your feet. The crater and its bright rays stay.
+    *   **Venus**: the rock cracks open behind your finger and lava comes up in it. It lights the stones round it, grows a black skin that tears, and goes dark. Hold still and the volcano on the horizon wakes: a fountain of fire climbs out of Maat Mons, rivers of lava run down its side, and the clouds above it glow red. It may not be asleep at all: in radar pictures taken from orbit in 1991 one of its vents changed shape within eight months.
     *   **Mars**: your finger ploughs the sand. What comes out of the furrow is heaped up along both sides, dust drifts off it, and it stays until the wind has filled it in. Hold still and the air begins to turn under your hand: a dust devil winds itself up, taller and taller, with small sparks in it, and goes where you go. Let go and it wanders off and falls apart.
     *   **Earth**: draw in the beach and the next wave that gets there washes it away. The grass bows where your hand passes, and the sea keeps a wake. Hold still and the Sun sets. The Milky Way comes out, and the surf glows blue wherever it breaks, as it does on nights when the water is full of tiny living lights. Stir it and it lights up under your hand.
     *   **The Sun**: threads of glowing plasma come up out of the surface after your finger and rain back down. Hold still and the field under your hand winds up, tighter and tighter, until it snaps: a flare.
-*   **Look Closer**: Hold still on something in the sky and you lean in as with a telescope. From Mars you see the Sun with its spots, and Phobos crossing it; Phobos itself, a battered rock with one huge crater; and the evening star, which is Earth with its Moon beside it. From Earth, after sunset, you see the young Moon.
-*   **Weather at Each Landing**: On Mars sand streams over the dunes in every gust, a dust devil is out there when you come, and a dust storm stands on the horizon. Venus has slow haze banks under a moving cloud deck. Earth's coast has a sea breeze in the grass, spray over the surf and seabirds. On Jupiter, Saturn, Uranus and Neptune, cloud wisps and ice crystals stream past you (fastest on Neptune), with lightning on Jupiter and Saturn. The Sun has flares and glowing magnetic loops. Mercury has no air, so nothing moves there.
+    *   **Jupiter**: you hang in a canyon of sunlit cloud, and your finger parts the towers; their edges curl and show rust inside. Hold still and the sky darkens. A cloud beside your hand begins to glow, brighter and brighter, until lightning leaps out of it to your finger.
+    *   **Saturn**: the thin golden clouds tear into long wisps under your finger, and ice rains out of the rings where you stroke them. Hold still and a great ring of colour opens round the Sun with four mock suns on it, as crystals of ammonia ice ought to make it. Nobody has seen that yet.
+    *   **Uranus**: the cyan haze ripples like water where you touch it. Hold still and it clears: stars, the thin rings and a rain of diamonds, and one of them comes to your hand and throws small rainbows. They are thought to form far below, deeper than anyone could go.
+    *   **Neptune**: your hand leaves white feathers of ice behind it, and the wind draws them out. Hold still and the blue clouds far below open under your finger into a dark, turning eye.
+*   **Look Closer**: Hold still on something in the sky and you lean in as with a telescope. From Mars you see the Sun with its spots, and Phobos crossing it; Phobos itself, a battered rock with one huge crater; and the evening star, which is Earth with its Moon beside it. From Earth, after sunset, you see the young Moon. From Jupiter you see Io with a volcano's plume on its edge, and from Saturn Titan, with the haze that shines all the way round it.
+*   **Weather at Each Landing**: On Mars sand streams over the dunes in every gust, a dust devil is out there when you come, and a dust storm stands on the horizon. On Venus the air shimmers over the hot rock and the clouds run by above you. Earth's coast has a sea breeze in the grass, spray over the surf and seabirds. On Jupiter, Saturn and Neptune ice crystals stream past you (fastest on Neptune), and lightning flickers far off on Jupiter and Saturn. Neptune's long white clouds race over the deck below, and on Uranus soft banks of haze drift by, with now and then the glint of a diamond. The Sun has flares and glowing magnetic loops. Mercury has no air, so nothing moves there.
 *   **Sound That Follows the Picture**: Calm ambience made live in the browser, no recordings. Space is almost silent. Falling through an atmosphere roars, Mars's thin wind swells with each dust gust you see, Earth's surf breaks when you see it break, the giant planets howl (Neptune hardest), thunder rolls in a second or two after lightning on Jupiter and Saturn, and Mercury, with no air, is silent. Sand rustles under your finger, a dust devil hisses and crackles, and when you look at something far away through the telescope the wind goes quiet. Press `M` or the speaker button to turn it off; your choice is remembered.
 *   **Visit the Sun**: Point at the Sun (or flick past Neptune) to see its card, then pinch it again to dive down and hover above its surface: boiling granules each as wide as France, which swell, split and are squeezed out for ever and never twice the same, a dark sunspot, jets of gas along the horizon and great loops of plasma overhead.
 *   **A Real Night Sky**: About 5,000 real stars, each in its true place and colour, in front of NASA's map of the Milky Way, all lined up with the planets' path. Rest your pointer (hand or mouse) on empty sky and the constellation under it draws itself in, with its name, its brightest stars and, for the famous ones, a short fact.
@@ -57,7 +69,7 @@ Visit one, and it builds itself a body out of stardust and comes to life:
 *   **A Real Coast on Earth**: Golden-hour light through a scattering sky, a sea that reflects it and glitters in the sun, waves that rise green against the light, break and run up a curving beach, wet sand that mirrors the sky, and grass that glows when the low sun shines through it.
 *   **Gentle on the Stomach**: On a surface, looking around eases in and out. Only Mars's gusts and floating on the cloud worlds add a slight camera movement, and with your system's Reduce Motion setting on, the weather and that movement stop, you land behind a short fade instead of falling, the planets are there from the start, and the film becomes two still scenes with slow fades: the black hole, and the universe in your hand. On the cloud worlds you can't look straight down into the fog.
 *   **Learn by Doing**: A nine-lesson tutorial (it ends with landing on Mars and lifting off again) demonstrates each move, shows what the app sees your hand doing, corrects you when a move isn't landing, and moves on once you've done it. You can hear that you're getting it right: notes climb with the move, and each lesson ends on the next note of the title's tune, which has nine as well. After the last one you hear it whole. The ? button shows every control on one page.
-*   **Your Hand in Space**: Your hand is a window onto a deeper sky, with an eclipse for an edge and a constellation for bones. Pinch to light a star between your fingers, swipe to shed stardust, and squeeze the Sun to see its light through your hand. It lights the worlds it comes near, the asteroid belt moves out of its way, and a faint grid shows space itself dipping under it.
+*   **Your Hand in Space**: Your hand is a window onto a deeper sky, with an eclipse for an edge and a constellation for bones. Pinch to light a star between your fingers, swipe to shed stardust, and squeeze the Sun to see its light through your hand. It lights the worlds it comes near, and the asteroid belt moves out of its way. Point at a world, and a faint grid shows how space dips round it.
 *   **Flights Through Dust**: Flights rush through dust that hangs in space, lit by the Sun and by the world ahead. Change your mind and the path bends. With Reduce Motion, flights are instant and there is no dust.
 *   **Film Camera**: An opening shot that pulls back from the Sun as the planets form, curved flights between planets, and arrivals on the sunlit side.
 *   **Living Sun**: Cells of boiling gas, sunspots, dark filaments, arches of plasma and a streaming corona, with real HDR bloom and a lens flare.
@@ -110,13 +122,17 @@ There is one rule: **point, pinch to choose, hold to move.**
 | Point | Move your open hand | Move |
 | Visit a planet | Point roughly towards it, then pinch or make a fist | Click |
 | Press a button | Pinch thumb and finger | Click |
-| Look around | Keep pinching (or make a fist) and move | Drag |
+| Look around | Hold your open hand at the side, or keep pinching (or make a fist) and move | Drag |
+| See nothing but stars | Hold your open hand at the top | Press `S` twice, or scroll back from a constellation |
+| Come back from there | Hold your open hand at the bottom | Drag the sky all the way up, or `Esc` |
 | Zoom | Push or pull while holding | Scroll |
 | Crush the Sun | Pinch it (or make a fist) and keep holding, about three seconds | Hold the button down on it |
 | Next / previous planet (the Sun comes after Neptune) or constellation | Flick your open hand left or right and bring it back (not while you're on a planet's surface, so looking around there can't throw you off) | `←` `→`, or the dock |
 | Land (any planet) | Pinch the planet you're visiting again, or keep pushing in | Click it again, or keep scrolling in |
-| Draw on the ground where you have landed (Mars, Earth, the Sun) | Move your open hand over it | Move the mouse over it. On a phone, drag on it |
-| Raise a dust devil on Mars, bring the night to Earth, or set off a flare on the Sun | Hold still over the ground | Rest the mouse on it |
+| Draw on the ground where you have landed (Mercury, Earth, Mars, the Sun) | Move your open hand over it | Move the mouse over it. On a phone, drag on it |
+| Call something down from the sky on Mercury, bring the night to Earth, raise a dust devil on Mars, or set off a flare on the Sun | Hold still over the ground | Rest the mouse on it |
+| Part the clouds of Jupiter and Saturn, make ripples in the haze of Uranus, or leave a wake in Neptune's wind | Move your open hand over them | Move the mouse |
+| Call down lightning on Jupiter, put a ring of colour round the Sun on Saturn, clear the haze on Uranus until diamonds rain, or open an eye in the clouds of Neptune | Hold still over the clouds | Rest the mouse on them |
 | Look closer at something in the sky there | Hold still on it | Rest the mouse on it |
 | Sound on or off | Pinch the speaker button | `M` (on the title too), or click the speaker button |
 | See a constellation | Point at empty sky and hold still | Rest the mouse on empty sky |
@@ -126,9 +142,13 @@ There is one rule: **point, pinch to choose, hold to move.**
 | Take it in your hand | Pinch it and keep still | Press it and keep still |
 | Go back | Tap your thumb to your middle finger, once, keeping your first finger up (flicking your open hand up and back down, pinching the Sun in the dock, or pulling a held pinch away also work) | Click the Sun, scroll out, or `Esc` |
 
-On the surface, Go back lifts you off into orbit; do it again to return to the whole system. Look around there by holding a pinch (or dragging) and moving; the view turns gently, like turning your head. On a phone, drag in the sky for that: on the ground a finger draws.
+On the surface, Go back lifts you off into orbit; do it again to return to the whole system. Look around there with your hand at the side or at the top, or by holding a pinch (or dragging) and moving; the view turns gently, like turning your head. On a phone, drag in the sky for that: on the ground a finger draws.
 
 While the film plays, Go back leaves it at once, and so does pressing the words that appear in the corner, with a mouse or a finger. At the end it waits for you to close your hand (or click), and carries on by itself if you don't.
+
+![Standing on Mercury under a black sky. Far out on the plain something has just struck, and everything it threw up stands over the horizon as a cone](screenshots/landed-mercury.jpg)
+
+![Standing on Venus under a red sky. The rock has split open behind a hand made of night sky, lava glows in the crack, and on the horizon a volcano throws up fire](screenshots/landed-venus.jpg)
 
 ![Standing on Mars, a star drawn in the sand, and a dust devil winding up under a hand made of night sky](screenshots/landed-mars.jpg)
 
@@ -136,9 +156,9 @@ While the film plays, Go back leaves it at once, and so does pressing the words 
 
 ![The same coast a few seconds later: the Sun has set, the Milky Way stands over the cliffs, and the surf glows blue](screenshots/landed-earth-night.jpg)
 
-![Above Saturn's cloud tops, with the rings arching across the sky and the Cassini Division labelled](screenshots/landed-saturn.jpg)
+![In the clouds of the four giant planets, always with the hand made of night sky: lightning leaps to it on Jupiter, a ring of colour stands round the Sun on Saturn, diamonds rain past it on Uranus, and a dark eye opens under it on Neptune](screenshots/landed-clouds.jpg)
 
-Moving an open hand only ever points, so you can rest or reposition it without turning the view. Let go while moving and the view keeps turning, like a globe.
+An open hand only points, so you can rest or reposition it without turning the view. Only when it stays at the very edge for a moment does the view go that way, and it stops as soon as your hand comes back. Let go while moving and the view keeps turning, like a globe.
 
 > The cursor ring closes as your fingers do, so you can see a pinch coming. Buttons pull the cursor in. Rings of light open round the planet nearest your hand, with threads to it from your fingertips. They close as you pinch, its whole orbit appears, and the planets slow down while you choose. Otherwise each planet leaves only a fading trail; zoom right out to see every orbit. Orbits are the real shapes: tilted, slightly oval, faster near the Sun. The star in the middle of the ring lies between your thumb and first finger, where a pinch closes. It stays there as you close and open your fingers, so you can pinch as often as you like without losing your place. Your hand is as sensitive sideways as up and down, near the camera or far from it, and you never run out of room: reach past the edge of the screen and the space you point in comes along. A webcam only sees your hand 15 to 30 times a second, each time a little late, so the app keeps working out where it must be by now, and draws that in every frame (a Kalman filter, in `js/follow.js`). Your video never leaves the computer.
 
@@ -148,7 +168,7 @@ Moving an open hand only ever points, so you can rest or reposition it without t
 
 ![Visiting Earth, with its facts on the left and the Moon beside it](screenshots/selection-mode.jpg)
 
-**More keys:** `1`–`8` go straight to a planet, `0` goes home, `R` recentres, `Enter` selects (and lands on the planet you're visiting), `O` hides the orbit lines for a clean sky. At a constellation, `Enter` wakes it (keep it down to pick it up), and `↑` and `↓` show it from the side for as long as you hold them.
+**More keys:** `1`–`8` go straight to a planet, `0` goes home, `R` recentres, `Enter` selects (and lands on the planet you're visiting), `O` hides the orbit lines and the grid. At a constellation, `Enter` wakes it (keep it down to pick it up), and `↑` and `↓` show it from the side for as long as you hold them.
 
 **Camera off:** click the camera button in the top-right corner, or press `C`. While the camera is on, what it sees stays in a small picture under the buttons. The camera stops completely (its light goes out) and the mouse keeps working. Do the same to turn it back on.
 
@@ -176,8 +196,8 @@ Ensure your `textures/` folder contains these exact filenames. Each `.webp` used
 *   **Jupiter**: `jupiter_clouds.webp`, `jupiter_moons.jpg`
 *   **Saturn**: `saturn_ice.png`, `saturn_ice_through.png` (its rings, lit from the front and from behind)
 *   **Uranus and Neptune**: `ice_streaks.webp`, `ice_deck.webp`
-*   **The sky**: `stars_milky_way.webp` (on the landing sites), `milky_way_celestial.webp` (behind the real stars in space)
-*   **For the film and the landing sites**: `mercury.webp`, `venus_atmosphere.webp`, `earth.webp`, `earth_clouds.webp`, `earth_night.webp`, `mars.webp`, `saturn.webp`, `saturn_ring.png`, `uranus.webp`, `neptune.webp`. `sun.jpg` and `jupiter.jpg` are no longer used
+*   **The sky**: `milky_way_celestial.webp` (behind the real stars)
+*   **For the film**: `mercury.webp`, `venus_atmosphere.webp`, `earth.webp`, `earth_clouds.webp`, `earth_night.webp`, `mars.webp`, `saturn.webp`, `saturn_ring.png`, `uranus.webp`, `neptune.webp`. `sun.jpg` and `jupiter.jpg` are no longer used
 
 ---
 
@@ -239,7 +259,7 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/flight.js` | The dust you fly through | how much dust, how long its streaks are |
 | `js/sky.js`, `js/sky-data.js` | The real stars (positions, brightness, colour) and the Milky Way, turned so the zodiac lies along the planets' path | how bright the stars and Milky Way are, which way the sky faces |
 | `js/constellations.js`, `js/constellation-facts.js` | Finds the constellation under the pointer and draws it in, with its name and a fact for the famous ones | how quickly figures appear, line colour, the facts |
-| `js/atlas/atlas.js`, `js/atlas/shot.js` | The constellations you can visit: what happens there when you point, pinch, hold and move on, and how the camera stands in front of one | how long you hold still to pick one up, the hints, the framing |
+| `js/atlas/atlas.js`, `js/atlas/shot.js` | The constellations you can visit: what happens there when you point, pinch, hold and move on, how the camera stands in front of one, and how you look about in the open sky | how long you hold still to pick one up, the hints, the framing, how high you rise |
 | `js/atlas/figures.js`, `js/atlas/rigs.js` | The 22 figures: when each one forms, moves, comes apart and is let go, and how each is built | what each one does when you wake it |
 | `js/atlas/dust.js`, `js/atlas/dust-worker.js` | Makes 65,536 grains of stardust out of a drawing from `data/figures/`, on a thread of its own: the relief, the engraving, and which star lights which grain | how fine the strokes are, how strongly the stars light the body |
 | `js/atlas/grains.js`, `js/atlas/lights.js` | Moves and draws that dust on the graphics card, and draws what is sharp in it: the stars, the lines between them, the sparks | how the dust flies and bursts |
@@ -248,14 +268,17 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/atlas/row.js`, `js/atlas/card.js`, `js/atlas/labels.js`, `js/atlas/glint.js`, `js/atlas/sounds.js` | The row of constellations at the bottom, the card, the names and distances beside the stars, the light that runs through the lines as they fall back into place, and what you hear | which constellations there are and their order (`order` in `facts.js`) |
 | `js/camera.js` | The opening shot, flights, framing, lens flare, `planetAt()` | how the camera moves |
 | `js/surface.js` | Landing: gets a place ready while you look at its world, takes you down and up, turns your head, and tells the place what your finger does | how long you may have to wait, how far you can look up and down, how still a finger has to be |
-| `js/landings/<name>.js` | One place each, all nine of them: eight planets and the Sun. `mars-sky.js` holds what hangs over Mars | readings, landmarks, the land, the light, what happens when you hold still |
+| `js/landings/<name>.js` | One place each, all nine of them: eight planets and the Sun. `mars-sky.js` holds what hangs over Mars. The four in the clouds: `jupiter.js` has the towers and the lightning, `saturn.js` the decks, the rings, the ice that falls from them and the ring round the Sun, `uranus.js` the haze, its ripples and the diamonds, `neptune.js` the combed ice, the wind and the eye | readings, landmarks, the land, the light, what happens when you hold still |
+| `js/landings/mercury-strike.js`, `js/landings/mercury-sky.js`, `js/landings/kept.js` | Mercury: what falls out of the sky there and the crater it leaves, the Sun with its corona among the stars, and how your lines are still there on your next visits | how far off it comes down, how wide the crater is, how many visits a line lasts |
+| `js/landings/venus-rift.js`, `js/landings/venus-fire.js`, `js/landings/venus-sky.js` | Venus: the cracks behind your finger and the lava in them, the volcano that wakes up, and the lid of cloud | how long the lava glows, how long the volcano burns |
 | `js/landings/coast.js`, `js/landings/coast-sea.js`, `js/landings/coast-life.js`, `js/landings/coast-moon.js` | Earth's coast: the shore, its waves, the light and the evening; the sea; grass and birds; and the Moon | how big the waves are and how often they come, how long the Sun takes to set |
 | `js/landings/granules.js`, `js/landings/sun-floor.js`, `js/landings/sun-plasma.js`, `js/landings/sun-touch.js` | The Sun's boiling skin and the spot in it, the loops and jets that stand on it, and what your finger does there | how lively it boils, how long a flare takes |
 | `js/landings/way.js` | The way down and up, in one shot, and the cloud you go through | how long it takes, how the cloud looks |
 | `js/landings/lens.js` | Leaning in to something in the sky as with a telescope | how long you have to hold still, how near to it |
 | `js/landings/ground.js`, `js/landings/marks.js`, `js/landings/stones.js`, `js/landings/dust.js` | Solid ground round your feet with its light and shade, what you have drawn on it, the stones and mesas that stand on it, and the dust over it | how deep a furrow is and how long it lasts, how big a dust devil gets |
-| `js/landings/land.js`, `js/landings/giants.js`, `js/landings/sky.js`, `js/landings/detail.js`, `js/landings/bake.js` | The land of Mercury and Venus, the cloud worlds, what the skies share, noise and stones, and pictures worked out bit by bit | rings in the sky, rock shapes |
-| `js/landings/weather.js` | Wind and weather for each landing: the `WIND` table, gusts, lightning, the cloud wisps and ice crystals on the giant planets | how windy each world is, how often gusts and lightning come |
+| `js/landings/clouds.js` | The clouds you hang among on Jupiter and Saturn, lit by the Sun and by lightning, and the map of what your finger has drawn in the air, which Neptune uses too | how wide your finger is, how soon the clouds close again, how finely they are drawn |
+| `js/landings/sky.js`, `js/landings/detail.js`, `js/landings/bake.js` | What the skies share, noise and chance, and pictures worked out bit by bit | rings in the sky |
+| `js/landings/weather.js` | Wind and weather for each landing: the `WIND` table, gusts, lightning, and the ice crystals on Jupiter, Saturn and Neptune | how windy each world is, how often gusts and lightning come |
 | `js/sound.js` | The ambience for space, flights, dives and each world, thunder after lightning, and the mute button | how loud each place is, fades between places |
 | `js/finale/timeline.js` | The film's running order: when everything happens, how long it takes, the dissolves and the story | length, timing, wording |
 | `js/finale/director.js` | Notices you squeezing the Sun, then plays the film act by act: the lens, skipping, coming home, and getting the acts ready while nothing is moving | how the squeeze feels, cuts, what Reduce Motion shows |
@@ -274,6 +297,7 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/follow.js` | Where your hand is at this moment, worked out from pictures that are already old, and how far a blurred one can be believed | how closely and how calmly the pointer follows |
 | `js/hand-worker.js` | Finds the hand in each webcam picture with MediaPipe, on a thread of its own so the picture on screen never waits for it, not even while the graphics card builds the model's shaders | — |
 | `js/interaction.js` | One control layer for hand, mouse, touch and keys | turn speed, throw, tap distance, keys |
+| `js/steer.js` | Looking round with an open hand at the edge of the window, and the way up to the stars | how near the edge your hand has to be, how long it has to stay there, how fast the view turns |
 | `js/lock.js` | The rings of light round the world you point at, the threads to it, the star that flies when you choose, and the mark where you would land | how aiming and choosing look |
 | `js/overlay.js` | Planet names and the hand cursor | where names go |
 | `js/tryout.js` | Has the browser draw each kind of glass, shadow and blurred word once before you need it, so that it doesn't stop to work out how just as you do something | what is tried out, and in which order |

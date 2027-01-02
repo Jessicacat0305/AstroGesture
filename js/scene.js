@@ -34,6 +34,7 @@ card.change = async (tex, picture) => {
         renderer.copyTextureToTexture(at, { image }, full); image.close();
     }
     picture.close(); tex.dispose(); tex.flipY = false; tex.source = full.source; tex.version++; renderer.initTexture(tex);
+    full.dispose();   // from now on the place is only tex's, and is given back with it
 };
 // When the graphics card is reset, everything painted on it is gone and the page would stay half empty. So it starts again
 renderer.domElement.addEventListener('webglcontextrestored', () => location.reload());

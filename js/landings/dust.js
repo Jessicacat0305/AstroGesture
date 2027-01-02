@@ -5,7 +5,8 @@ import { mix, reducedMotion } from '../helpers.js';
 import { NOISE, TAU } from './detail.js';
 
 // --- Puffs and grains ---
-// Each is given a place, a push and a time to live when it is born. Where it is after that the card works out for itself
+// Each is given a place, a push and a time to live when it is born. Where it is after that the card works out for itself.
+// drag: how soon thick air stops a grain. It then sinks slowly, this way and that
 const PUFF = {
     vertexShader: `attribute vec4 born, going, how; uniform float clock; uniform vec2 breeze; uniform vec3 sun; varying vec2 vUv, vSide; varying vec3 vAt; varying vec4 vHow; varying float vFoot;
         void main(){ float age=clock-born.w, old=age/going.w; vUv=position.xy; vHow=vec4(old,how.y,how.z,0.); vFoot=how.w; gl_Position=vec4(0.,0.,2.,1.); if(old<0.||old>=1.) return;
@@ -19,15 +20,16 @@ const PUFF = {
         float a=d*vHow.y*smoothstep(0.,.10,vHow.x)*(1.-smoothstep(.22,1.,vHow.x))*smoothstep(0.,.42*vHow.w,vAt.y-vFoot)*smoothstep(.7,2.4,far); gl_FragColor=vec4(haze(col,sight/far,far),a); }`),
 };
 const GRAIN = {
-    vertexShader: `attribute vec4 born, going; uniform float clock, renderHeight, weight; varying float vSee; varying vec3 vAt;
+    vertexShader: `attribute vec4 born, going; uniform float clock, renderHeight, weight, drag; varying float vSee; varying vec3 vAt;
         void main(){ float age=clock-born.w, old=age/abs(going.w); gl_Position=vec4(0.,0.,2.,1.); gl_PointSize=1.; if(old<0.||old>=1.) return; vAt=born.xyz+going.xyz*age-vec3(0.,.5*weight*age*age,0.);
+        if(drag>0.){ float still=(1.-exp(-drag*age))/drag; vAt=born.xyz+going.xyz*still-vec3(0.,weight/drag*(age-still),0.); vAt.xz+=.10*age*vec2(sin(age*2.3+born.x*9.),cos(age*1.9+born.z*7.)); }
         vec4 v=viewMatrix*vec4(vAt,1.); gl_Position=projectionMatrix*v; float size=(.005+.011*fract(born.w*91.7+born.x*13.))*renderHeight*projectionMatrix[1][1]/max(1.,-v.z); gl_PointSize=clamp(size,1.3,4.); vSee=min(1.,size/1.3)*(1.-smoothstep(.55,1.,old)); }`,
     fragmentShader: look => `varying float vSee; varying vec3 vAt; uniform vec3 sun, tint; ${look}
         void main(){ vec2 p=gl_PointCoord*2.-1.; float r=dot(p,p); if(r>1.) discard; vec3 ray=normalize(vAt-cameraPosition); gl_FragColor=vec4(tint*(SUNLIGHT*shaded(vAt)*(.22+.5*pow(max(dot(ray,sun),0.),6.))+heaven(vec3(0.,1.,0.))*.7),vSee*(1.-r*.6)); }`,
 };
 
-export function makeDust({ group, renderHeight }, ground, { look, tint = [.66, .385, .21], wind, weight = 3.71, puffs = 96, grains = 800 }) {
-    const clock = { value: 0 }, given = { ...ground.uniforms, clock, breeze: { value: new THREE.Vector2(...wind) }, tint: { value: new THREE.Color(...tint) }, renderHeight, weight: { value: weight } }, rand = Math.random;
+export function makeDust({ group, renderHeight }, ground, { look, tint = [.66, .385, .21], wind, weight = 3.71, drag = 0, puffs = 96, grains = 800 }) {
+    const clock = { value: 0 }, given = { ...ground.uniforms, clock, breeze: { value: new THREE.Vector2(...wind) }, tint: { value: new THREE.Color(...tint) }, renderHeight, weight: { value: weight }, drag: { value: drag } }, rand = Math.random;
     const pool = (count, base, make) => { const shape = new THREE.InstancedBufferGeometry(), lists = base.map(name => new THREE.InstancedBufferAttribute(new Float32Array(count * 4).fill(-99), 4).setUsage(THREE.DynamicDrawUsage)); return { count, next: 0, shape, lists, add(...rows) { rows.forEach((r, k) => lists[k].set(r, this.next * 4)); this.next = (this.next + 1) % count; this.fresh = true; } }; };
     const clouds = pool(puffs, ['born', 'going', 'how']), sand = pool(grains, ['born', 'going']), sheet = new THREE.PlaneGeometry(2, 2);
     clouds.shape.index = sheet.index; clouds.shape.attributes.position = sheet.attributes.position; ['born', 'going', 'how'].forEach((n, k) => clouds.shape.setAttribute(n, clouds.lists[k])); clouds.shape.instanceCount = puffs;
@@ -40,16 +42,17 @@ export function makeDust({ group, renderHeight }, ground, { look, tint = [.66, .
         clock,
         puff(x, y, z, vx, vy, vz, size, life, thick) { clouds.add([x, y, z, clock.value], [vx, vy, vz, life], [size, thick, rand() * 60, y]); last = Math.max(last, clock.value + life); },
         grain(x, y, z, vx, vy, vz, life) { sand.add([x, y, z, clock.value - rand() * .016], [vx, vy, vz, life]); last = Math.max(last, clock.value + life); },
+        rest() { clock.value = Math.max(clock.value, last); },   // all of it has settled: to be called whenever you land
         // What a finger throws up as it ploughs through: (x, z) is how fast it goes over the ground, in metres a second
         plough(spot, x, z, dt) {
             const fast = Math.hypot(x, z), size = spot.r * .034; if (fast < spot.r * .05) return; const push = Math.min(1, fast / (spot.r * 1.2));
             for (owed += dt * (30 + 200 * push); owed > 1; owed--) { const a = rand() * TAU, out = spot.r * (.02 + .10 * rand()) * (.4 + push); this.grain(spot.x + Math.cos(a) * size * .5, spot.y + .02, spot.z + Math.sin(a) * size * .5, x * .24 * rand() + Math.cos(a) * out * 2.2, spot.r * (.05 + .13 * rand() * (.5 + push)), z * .24 * rand() + Math.sin(a) * out * 2.2, .35 + .5 * rand()); }
-            if (rand() < dt * (5 + 13 * push)) this.puff(spot.x, spot.y, spot.z, x * .22, .12, z * .22, size * mix(1.1, 2.1, rand()), mix(1.3, 2.4, rand()), mix(.16, .34, push) * mix(.6, 1, rand()));
+            if (puffs && rand() < dt * (5 + 13 * push)) this.puff(spot.x, spot.y, spot.z, x * .22, .12, z * .22, size * mix(1.1, 2.1, rand()), mix(1.3, 2.4, rand()), mix(.16, .34, push) * mix(.6, 1, rand()));
         },
         // A landing blows it away on every side
         burst(strength = 1) {
             if (reducedMotion) return;
-            for (let i = 0; i < 44; i++) { const a = (i + rand()) / 44 * TAU, r = mix(2.6, 4.6, rand()), fast = mix(7, 15, rand()) * strength, x = Math.sin(a) * r, z = -Math.cos(a) * r; this.puff(x, ground.height(x, z), z, Math.sin(a) * fast, mix(.2, 1.1, rand()), -Math.cos(a) * fast, mix(.7, 1.5, rand()), mix(1.5, 3.1, rand()), mix(.30, .62, rand()) * strength); }
+            for (let i = 0; i < 44 && puffs; i++) { const a = (i + rand()) / 44 * TAU, r = mix(2.6, 4.6, rand()), fast = mix(7, 15, rand()) * strength, x = Math.sin(a) * r, z = -Math.cos(a) * r; this.puff(x, ground.height(x, z), z, Math.sin(a) * fast, mix(.2, 1.1, rand()), -Math.cos(a) * fast, mix(.7, 1.5, rand()), mix(1.5, 3.1, rand()), mix(.30, .62, rand()) * strength); }
             for (let i = 0; i < 300; i++) { const a = rand() * TAU, r = mix(1.8, 4, rand()), fast = mix(3, 13, rand()) * strength, x = Math.sin(a) * r, z = -Math.cos(a) * r; this.grain(x, ground.height(x, z), z, Math.sin(a) * fast, mix(.4, 3.2, rand() ** 2), -Math.cos(a) * fast, mix(.5, 1.5, rand())); }
         },
         update(dt) { clock.value += dt; for (const p of [clouds, sand]) if (p.fresh) { for (const l of p.lists) l.needsUpdate = true; p.fresh = false; } mist.visible = spray.visible = clock.value < last; },

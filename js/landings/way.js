@@ -38,7 +38,7 @@ export function glide(eye, site, p, yaw, pitch, height) {
     const { from, glide } = site.way, v = (p - CHANGE) / (1 - CHANGE), tall = site.way.eye ?? site.height, high = tall * (from / tall) ** ((1 - v) ** 1.3) - tall, back = high * glide * from / (from - tall), down = steep(glide);
     const x = -Math.sin(yaw) * back, z = Math.cos(yaw) * back; eye.position.set(x, site.height + high, z);
     if (height && back > .5) eye.position.y = Math.max(eye.position.y, height(x, z) + tall * .8);
-    eye.fov = mix(WIDE, site.fov, smooth(0, .9, v)); eye.near = clamp(high * .02, .12, 12); eye.far = 22000 + high * 16;
+    eye.fov = mix(WIDE, site.fov, smooth(0, .9, v)); eye.near = clamp(high * .02, site.near ?? .12, 12); eye.far = (site.far ?? 22000) + high * 16;
     direction(yaw, -down, now.to); now.high = (high + tall) / from; now.along = -back / from; now.axes.set(Math.cos(yaw), 0, -Math.sin(yaw), 0, 1, 0, Math.sin(yaw), 0, Math.cos(yaw)); now.eye = eye;
     return mix(-down * NOSE, pitch, smooth(.15, 1, v));
 }

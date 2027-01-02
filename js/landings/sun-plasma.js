@@ -11,7 +11,7 @@ const SOFT = { transparent: true, depthWrite: false, side: THREE.DoubleSide, for
 const screen = { value: new THREE.Vector3() };   // the picture in pixels, and how many pixels one unit is at a distance of one
 
 // A ribbon along the curve from p to q. wide is half its width in units. It is never thinner than about a pixel: it gets fainter instead, which `faint` says
-export const RIBBON = `
+const RIBBON = `
 uniform vec3 screen; varying float vSide, vFaint;
 const float DEPTH=${DEPTH.toFixed(1)}, ROUND=${ROUND.toFixed(1)};
 float chance(float n){ vec3 p=fract(vec3(n)*vec3(.1031,.1030,.0973)); p+=dot(p,p.yzx+33.33); return fract((p.x+p.y)*p.z); }
