@@ -1,6 +1,6 @@
 // Jupiter: you hang in a canyon between towers of cloud, with the wall of the Great Red Spot far off to the right
 import * as THREE from 'three';
-import { damp, loadColor, reducedMotion } from '../helpers.js';
+import { clamp, damp, loadColor, reducedMotion } from '../helpers.js';
 import { direction, rad, randomFrom } from './detail.js';
 import { GLOBE, makeClouds, SHARP } from './clouds.js';
 import { buildSky, ringDirection, RING_OBSERVER } from './sky.js';
@@ -86,7 +86,9 @@ uniform vec3 ringNormal,ringObserver,io,europa; uniform sampler2D portrait; unif
 ${GLOBE + SHARP}
 vec3 moon(vec3 ray,vec3 m,float size,float which,inout float hides){ vec4 g=globe(ray,m,size); if(g.a<=0.) return vec3(0.); vec3 r=normalize(cross(vec3(0.,1.,0.),m)); vec2 q=vec2(dot(g.xyz,r),dot(g.xyz,cross(m,r)))*.47+.5;
   vec2 at=vec2((q.x+which)*.25,q.y); vec3 c=textureLod(portrait,at,2.).rgb; hides=max(hides,g.a);
-  if(near>0.&&which<.5){ float fine=hills(q*34.)*.6+hills(q*90.+7.)*.4; c=mix(c,sharp(portrait,at).rgb*(.72+.56*fine),near); } return g.a*c*(smoothstep(-.02,.5,dot(g.xyz,sunDir))*3.6+vec3(.24,.19,.14)); }   // its night is lit by Jupiter
+  // Close to, the photograph is soft. So its edges are frayed and drawn sharper, and it gets flows and frost too fine for it to show
+  if(near>0.&&which<.5){ vec2 k=q+(vec2(hills(q*38.),hills(q*38.+9.))-.5)*.016+(vec2(hills(q*110.+3.),hills(q*110.+21.))-.5)*.007; float fine=hills(q*60.)*.55+hills(k*150.+7.)*.45, flow=smoothstep(.56,.70,hills(k*26.+4.))*smoothstep(.45,.62,hills(k*70.));
+    vec3 a=sharp(portrait,vec2((k.x+which)*.25,k.y)).rgb, b=textureLod(portrait,vec2(k.x*.25,k.y),2.5).rgb; a=max(a+(a-b)*.75,a*.25); a*=(.62+.76*fine)*(1.-.35*flow); c=mix(c,a,near); } return g.a*c*(smoothstep(-.02,.5,dot(g.xyz,sunDir))*3.6+vec3(.24,.19,.14)); }   // its night is lit by Jupiter
 // Io throws sulphur up 300 km high, a sixth of its own size. It falls back all round like the water of a fountain, and the Sun shines through it
 vec3 plume(vec3 ray){ vec3 side=normalize(cross(io,vec3(0.,1.,0.))); vec2 p=vec2(dot(ray,side),dot(ray,cross(side,io)))/sin(.0115), up=vec2(-.853,.522); float h=dot(p,up)-.985, w=abs(dot(p,vec2(-up.y,up.x))), top=.19*(1.-w*w/.030), d=h-top;
   float veil=exp(-max(d,0.)*130.)*exp(-max(-d,0.)*16.)*smoothstep(-.05,.03,top), jet=exp(-w*w/(.0006+.006*max(h,0.)))*exp(-max(h,0.)*9.)*.6*smoothstep(-.1,0.,h)*smoothstep(.02,-.05,d); return vec3(.34,.50,.95)*(veil+jet)*smoothstep(1.,1.012,length(p))*(.75+.5*noise2(p*60.+vec2(0.,-time*.6))); }
@@ -102,9 +104,11 @@ vec3 worldSky(vec3 ray,float angle){
 }`;
 
 // --- Lightning ---
-// Hold still and charge gathers under your finger: it flickers deep down, and after a second the storm answers, each flash in a place of its own. It wanders further out the longer you hold
+// Hold still and charge gathers in a cloud near your finger: it begins to glow from inside, brighter and brighter, until it strikes. The cloud goes on glowing while the next one gathers, somewhere else and a little further out.
+// A picture that flashes more than three times in a second can bring on a seizure (WCAG 2.3.1). So a strike is two flashes, at least REST seconds go by before the next, and all else that shines here comes and goes softly
 const FINGER = 0, EMBER = new THREE.Vector3(1.9, 1.02, .42), BOLT = new THREE.Vector3(10, 11.3, 14.5), FAR_OFF = [[-38, -14, -96], [52, -16, -70], [8, -22, -128], [-70, -8, -90], [30, -20, 10], [-20, -16, 40]];
-// A bolt from the cloud to your fingertip: a crooked line that forks, drawn anew each time
+const FIRST = .72, REST = 1.05, GLOW = 2.6;   // seconds: from holding still to the first strike, between two of them at the least, and how long a cloud glows afterwards
+// The bolt from the cloud to your fingertip: a crooked line that forks, drawn anew each time
 const TWIGS = 150, BOLT_V = `attribute vec3 to; attribute vec2 corner; attribute float wide; uniform float tall; varying float vSide, vWide;
 void main(){ vec4 a=projectionMatrix*viewMatrix*vec4(cameraPosition+position,1.), b=projectionMatrix*viewMatrix*vec4(cameraPosition+to,1.); vec2 k=vec2(projectionMatrix[1][1]/projectionMatrix[0][0],1.), d=normalize((b.xy/b.w-a.xy/a.w)*k+1e-6); gl_Position=corner.x<.5?a:b;
   gl_Position.xy+=(vec2(-d.y,d.x)*corner.y+d*(corner.x*2.-1.)*.5)/k*wide*(2.4/tall*2.)*gl_Position.w*1.5; vSide=corner.y; vWide=wide; }`;
@@ -135,7 +139,8 @@ function makeBolt({ group, renderHeight }, rand) {
 
 function storm(world, clouds, list, gloom) {
     const { finger, weather } = world, { lamps, hues } = clouds, rand = randomFrom(19), at = new THREE.Vector3(), way = new THREE.Vector3(), side = new THREE.Vector3();
-    const flashes = lamps.slice(1).map(() => ({ age: 9, power: 0, second: .07, third: .19 })); const bolt = makeBolt(world, randomFrom(5)), mine = new THREE.Vector3(), cloud = new THREE.Vector3(); let struck = null, glow = 0, next = 0, held = 0, mutter = 0, turn = 0, natural = 0, reach = 30;
+    const flashes = lamps.slice(1).map(() => ({ age: 9, lead: 0, second: 0, size: 0, power: 0, left: 1, soft: false, shine: 0 })), bolt = makeBolt(world, randomFrom(5)), mine = new THREE.Vector3(), cloud = new THREE.Vector3();
+    let coming = null, struck = null, glow = 0, next = 0, held = 0, mutter = 0, natural = false, reach = 30;
     // How far off the cloud is in that direction
     function distance(ray) {
         let t = 2;
@@ -145,30 +150,42 @@ function storm(world, clouds, list, gloom) {
         }
         return Math.min(t, 240);
     }
-    function strike(place, size, power) {
-        const i = turn++ % flashes.length, f = flashes[i]; f.age = 0; f.power = power; f.second = .05 + .06 * rand(); f.third = f.second + .08 + .12 * rand(); lamps[i + 1].set(place.x, place.y, place.z, size); return f;
+    // Takes the lamp that shines least. lead: for how many seconds the cloud gathers charge first. soft: sheet lightning far inside, which swells and dies away
+    function strike(place, size, power, lead = 0, soft = false) {
+        const f = flashes.reduce((a, b) => b.shine < a.shine && b !== coming || a === coming ? b : a); if (f === struck) { struck = null; bolt.mesh.visible = false; }
+        lamps[flashes.indexOf(f) + 1].copy(place); return Object.assign(f, { age: -lead, lead, second: .09 + .07 * rand(), size, power, left: 1, soft });
     }
-    // A place inside the nearest cloud round about there, for that is where it shows best
-    function near(spread, deep) {
-        let best = 120; way.copy(finger.ray);
-        for (let i = 0; i < 7; i++) { side.set(rand() - .5, (rand() - .5) * .8, rand() - .5).multiplyScalar(spread * 2).add(finger.ray).normalize(); const t = distance(side); if (t < best) { best = t; way.copy(side); } }
-        return at.copy(way).multiplyScalar(best + deep);
+    // A place inside the nearest cloud round about there, for that is where it shows best. from, to: how far beside your finger, in radians. Your hand hides what is nearer, and what is straight below
+    function near(from, to, deep) {
+        let best = 999;
+        for (let i = 0; i < 9; i++) { side.set(rand() - .5, rand() * .65 - .15, rand() - .5); side.addScaledVector(finger.ray, -side.dot(finger.ray)).setLength(from + (to - from) * rand()).add(finger.ray).normalize(); const t = distance(side); if (t < best) { best = t; way.copy(side); } }
+        return at.copy(way).multiplyScalar(Math.min(best, 120) + deep);
     }
-    return { arrive() { for (const f of flashes) f.age = 9; glow = next = held = mutter = gloom.value = 0; }, update(dt) {
-        const { touching } = finger, still = touching ? finger.still : 0; glow = damp(glow, touching ? 1 : 0, touching ? 9 : 4, dt);
+    const gather = lead => { const to = near(.20, .34 + .05 * Math.min(held, 4), 2 + 3 * rand()); coming = strike(to, (5.5 + to.length() * .2) * (.85 + .4 * rand()), (1.1 + .4 * rand()) * clamp(to.length() / 55, .42, 1), lead); };   // a cloud close by would be nothing but white
+    // The bolt comes out of the cloud to your finger, and another cloud behind it lights up with it
+    function land(f) {
+        const i = flashes.indexOf(f) + 1; cloud.copy(lamps[i]).setLength(100);
+        if (!reducedMotion && cloud.angleTo(finger.ray) > .05) { bolt.strike(cloud, mine.copy(finger.ray).multiplyScalar(100)); struck = f; }
+        const to = near(.3, .6, 9); strike(to, 6 + to.length() * .2, .42).second = f.second; coming = null;
+    }
+    return { arrive() { for (const f of flashes) f.age = 9; coming = struck = null; natural = bolt.mesh.visible = false; glow = next = held = mutter = gloom.value = 0; }, update(dt) {
+        const { touching } = finger, still = touching ? finger.still : 0, holds = still > .22; glow = damp(glow, touching ? 1 : 0, touching ? 9 : 4, dt);
         if (touching) { reach = damp(reach, distance(finger.ray), 14, dt); lamps[FINGER].set(0, 0, 0, 0).copy(at.copy(finger.ray).multiplyScalar(reach * .93 - .6)); }
         lamps[FINGER].w = glow < .01 ? 0 : 2 + reach * .13; hues[FINGER].copy(EMBER).multiplyScalar(glow);
-        if (weather.flash.value > .05 && !natural) strike(at.fromArray(FAR_OFF[Math.floor(rand() * FAR_OFF.length)]), 15, .8); natural = weather.flash.value > .02;
-        if (still > .22) {
-            held = Math.min(held + dt, 5); next -= dt;
-            if (next < 0) { if (still < .95) { const to = near(.07, 4); strike(to, 3 + to.length() * .10, .06 + .22 * still); next = .13 + .08 * rand(); } else { const spread = .10 + .07 * Math.min(held, 4), to = near(spread, 2 + 3 * rand()); const f = strike(to, (4 + to.length() * .15) * (.8 + .5 * rand()), .8 + .5 * rand()); cloud.copy(to).setLength(100); if (!reducedMotion && cloud.angleTo(finger.ray) > .05) { struck = f; bolt.strike(cloud, mine.copy(finger.ray).multiplyScalar(100)); } next = .34 + .36 * rand(); } }
-            mutter = held > 1 ? 2.6 : 0;
-        } else { if (mutter > 0) { mutter -= dt; next -= dt; if (next < 0) { const to = near(.25 + .1 * (2.6 - mutter), 7); strike(to, 5 + to.length() * .15, .15 * mutter); next = .4 + .5 * rand(); } } else next = 0; held = 0; }
+        // The storm's own lightning, far off. While yours is going on it is only heard
+        const own = reducedMotion ? 0 : weather.flash.value; if (own > .05 && !natural && !holds) strike(at.fromArray(FAR_OFF[Math.floor(rand() * FAR_OFF.length)]), 15, .8); natural = own > .02;
+        next -= dt;
+        if (holds) { held = Math.min(held + dt, 5); if (!coming) gather(Math.max(next, held > dt ? REST + .4 * rand() : FIRST)); if (held > 1) mutter = 2.6; }
+        else { held = 0; if (mutter > 0) { mutter -= dt; if (next < 0) { const to = near(.1, .3 + .1 * (2.6 - mutter), 7); strike(to, 6 + to.length() * .17, .16 * mutter, 0, true); next = .9 + .5 * rand(); } } }
         gloom.value = damp(gloom.value, still > .3 ? 1 : 0, still > .3 ? 2.1 : .8, dt);   // the storm takes the Sun away while it gathers
-        let bright = weather.flash.value * .3;
+        let bright = own * .3; const pulse = a => a < 0 ? 0 : Math.min(1, a * 60) * Math.exp(-a * 15);
         flashes.forEach((f, i) => {
-            f.age += dt; const pulse = a => a < 0 ? 0 : Math.exp(-a * 17), e = reducedMotion ? .5 * Math.sin(Math.min(f.age / 1.2, 1) * Math.PI) : Math.min(1, f.age * 60) * (.8 * pulse(f.age) + .55 * pulse(f.age - f.second) + .9 * pulse(f.age - f.third) + .34 * Math.exp(-f.age * 3.4));
-            const k = f.age > 1.4 ? 0 : e * f.power; if (f === struck) { bolt.light.value = f.age > .5 ? 0 : e; bolt.mesh.visible = f.age < .5; } if (k < .003) lamps[i + 1].w = 0; hues[i + 1].copy(BOLT).multiplyScalar(k); bright = Math.max(bright, k * .8);
+            const waits = f.age < 0; if (f === coming && !holds) { f.left *= Math.exp(-dt * 5); if (f.left < .03) { f.age = 9; coming = null; } } else { f.age += dt; f.left = Math.min(1, f.left + dt * 3); }   // move on, and the charge drains away again
+            if (waits && f.age >= 0 && f === coming) { land(f); next = REST; }
+            const { age } = f, calm = f.soft || reducedMotion, sharp = calm ? 0 : pulse(age) + .8 * pulse(age - f.second), charge = f.lead ? age < 0 ? .16 * (1 + age / f.lead) ** 2 : .16 * Math.exp(-age * 5) : 0;
+            f.shine = age > GLOW ? 0 : (charge + (age < 0 ? 0 : calm ? .5 * Math.sin(Math.min(age / 1.2, 1) * Math.PI) : sharp + .42 * Math.min(1, age * 60) * Math.exp(-age * 1.9))) * f.power * f.left;
+            if (f === struck) { const k = 1 - age / .9; bolt.mesh.visible = k > 0; bolt.light.value = k > 0 ? (sharp + .30 * k) * k : 0; if (k <= 0) struck = null; }
+            lamps[i + 1].w = f.shine < .003 ? 0 : f.size; hues[i + 1].copy(BOLT).multiplyScalar(f.shine); bright = Math.max(bright, sharp * f.power * .8);
         });
         weather.flash.value = Math.min(1, bright);
     } };

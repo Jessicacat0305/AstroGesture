@@ -14,6 +14,7 @@ const ICE = `uniform vec2 from, across; uniform float high;
 #define GRAIN(f,z,c) (textureGrad(grains,vec3(w*(f),z),vec3(gx*(f),0.),vec3(gy*(f),0.)).c-.5)
 vec2 wound(vec2 q){ return vec2(dot(q,from),dot(q,across)); }
 vec2 blown(vec2 q){ return wound(q+from*time*${SPEED}); }
+float hump(float x){ return exp(-x*x); }
 // Where there is any, and how much (0 to 1), and how the strands swing
 float body(vec2 w,vec2 gx,vec2 gy,float seed){ return smoothstep(.05,.44,GRAIN(vec2(.0028,.031),seed+.31+w.y*.0017,b)+GRAIN(vec2(.0011,.0049),seed,a)*.75); }
 vec2 swung(vec2 w,vec2 gx,vec2 gy,float seed){ return w+vec2(0.,GRAIN(vec2(.0036,.0060),seed+.17,b)*12.); }
@@ -27,15 +28,15 @@ vec3 haze(vec3 ray){ float c=max(dot(ray,sun),0.), low=exp(-abs(ray.y)*6.5); ret
 
 const SKY = 'precision highp sampler3D; uniform sampler3D grains;\n' + AIR.replaceAll('sun)', 'sunDir)') + ICE + GLOBE + POINTS + `
 uniform vec3 spot,triton,eyeAt; uniform sampler2D drawn;
-// How much Sun gets down to a place on the deck. The shadows lie nearer to their clouds than they would with the Sun this low, or you could not tell whose they are
-float shadow(vec2 q,vec2 gx,vec2 gy){ vec2 off=sunDir.xz*${(DECK + LOW).toFixed(1)}*1.1, w=swung(blown(q+off),gx,gy,.10), u=swung(blown(q+off*1.25),gx,gy,.57); gx*=1.6; gy*=1.6; return 1.-.94*(1.-(1.-.95*body(w,gx,gy,.10))*(1.-.6*body(u,gx,gy,.57))); }
+// How much Sun gets down to a place on the deck. With the Sun this low, a shadow falls some 250 km beyond the cloud that throws it
+float shadow(vec2 q,vec2 gx,vec2 gy){ vec2 off=sunDir.xz/sunDir.y*${(DECK + LOW).toFixed(1)}, w=swung(blown(q+off),gx,gy,.10), u=swung(blown(q+off*${((DECK + HIGH) / (DECK + LOW)).toFixed(3)}),gx,gy,.57); gx*=1.6; gy*=1.6; return 1.-.94*(1.-(1.-.95*body(w,gx,gy,.10))*(1.-.6*body(u,gx,gy,.57))); }
 // One sheet of ice laid over what is behind it
 vec3 sheet(vec3 behind,vec3 ray,float y,float seed,vec2 gx,vec2 gy,vec3 air){
   float t=(y-high)/ray.y; if(t<=0.) return behind; vec2 q=ray.xz*t, w=swung(blown(q),gx,gy,seed), sunward=wound(normalize(sunDir.xz)); vec2 here=ice(w,gx,gy,seed); float much=here.x, gone=0.;
   // Over the eye the air sinks and warms, and the ice in it is gone
   if(eyeAt.z>0.&&y<0.) gone=(1.-smoothstep(.95,1.75,length(q*(${DECK}./-y)-eyeAt.xy)/eyeAt.z))*smoothstep(0.,40.,eyeAt.z);
   // What your hand left in the wind: ice that freezes out in its wake. Some strands of it reach further than others
-  vec3 v=normalize(vec3(q+from*(here.y-.45)*abs(y)*.6,y-high).xzy); vec4 hand=texture2D(drawn,vec2(atan(v.x,-v.z)*.15915494+.5,asin(v.y)*.31830989+.5)); float mine=smoothstep(.02,.8,hand.r)*(.05+1.4*here.y*here.y)*smoothstep(.02,.07,abs(ray.y)); much=(much+mine)*(1.-gone); if(much<.004) return behind;
+  vec3 v=normalize(vec3(q+from*(here.y-.45)*abs(y)*.6,y-high).xzy); vec4 hand=textureLod(drawn,vec2(atan(v.x,-v.z)*.15915494+.5,asin(clamp(v.y,-1.,1.))*.31830989+.5),0.); float mine=smoothstep(.02,.8,hand.r)*(.05+1.4*here.y*here.y)*smoothstep(.02,.07,abs(ray.y)); much=(much+mine)*(1.-gone); if(much<.004) return behind;
   // Each strand is bright where the Sun gets to it, and blue-grey behind others
   float before=ice(w+sunward*1.5,gx,gy,seed).x+.6*body(w+sunward*7.,gx,gy,seed), c=dot(ray,sunDir), lit=exp(-before*.95);
   vec3 col=vec3(1.,.97,.92)*(.05+1.22*lit)*(1.+.35*pow(max(c,0.),6.))+vec3(.065,.160,.320)*(1.-.35*lit); col=mix(col,col*vec3(1.1,.95,.84),clamp(hand.a*mine*2.,0.,1.));
@@ -48,7 +49,7 @@ vec3 deck(vec2 q){
   vec3 c=mix(vec3(.012,.060,.225),vec3(.045,.170,.450),smoothstep(.25,.80,n)); c*=clamp(1.+(n-m)*1.1,.75,1.3);
   c=mix(c,vec3(.006,.018,.085)+vec3(.010,.030,.090)*fine,(1.-smoothstep(.62,1.05,rolled))*.9);
   // White clouds where the air has to rise over the edge of the storm
-  float edge=exp(-pow((rolled-1.12)*5.,2.))*smoothstep(.15,.95,dot(o/max(r,.01),normalize(vec2(-.35,.94))))+.8*exp(-dot((o-vec2(-.25,.05))*vec2(3.,8.),(o-vec2(-.25,.05))*vec2(3.,8.)));
+  float edge=hump((rolled-1.12)*5.)*smoothstep(.15,.95,dot(o/max(r,.01),normalize(vec2(-.35,.94))))+.8*exp(-dot((o-vec2(-.25,.05))*vec2(3.,8.),(o-vec2(-.25,.05))*vec2(3.,8.)));
   return mix(c,vec3(.62,.76,.92),edge*smoothstep(.40,.62,fine)*.85); }
 vec3 worldSky(vec3 ray,float angle){
   vec2 way=ray.xz/(abs(ray.y)<.002?.002:ray.y), gx=wound(dFdx(way))*.8, gy=wound(dFdy(way))*.8; vec3 air=haze(ray);
@@ -61,7 +62,7 @@ vec3 worldSky(vec3 ray,float angle){
       o+=into*deep; r=length(o); float a=atan(o.y,o.x), l=log(max(r,.02)), puff=textureLod(grains,vec3(o*1.3-time*.02,.2),0.).g-.58, arm=a*.3183099+l*1.15+time*.11+puff*.05, side=.5-.5*dot(o/max(r,.01),normalize(sunDir.xz));
       // Its arms: long threads of cloud that wind inwards, each lit on the side that faces the Sun
       float tiny=t*t*.0016/max(eyeAt.z*r*${DECK}.,1.), la=log2(max(1.,tiny*147.)), lb=log2(max(1.,tiny*442.)), n=.62*textureLod(grains,vec3(arm,l*.20,.4),la).b+.38*textureLod(grains,vec3(arm*3.,l*.55+.3,.7),lb).r+puff*.28, m=.62*textureLod(grains,vec3(arm+.05,l*.20,.4),la).b+.38*textureLod(grains,vec3(arm*3.+.09,l*.55+.3,.7),lb).r+(textureLod(grains,vec3((o+normalize(sunDir.xz)*.05)*1.3-time*.02,.2),0.).g-.58)*.28;
-      float inside=1.-smoothstep(.80,1.10,r+(n-.55)*.5), lip=exp(-pow((r-1.04-(n-.55)*.6)*(r<1.04?6.:3.2),2.)), depth=smoothstep(.10,.85,r), bend=2.1*exp(-r*r*.45);
+      float inside=1.-smoothstep(.80,1.10,r+(n-.55)*.5), lip=hump((r-1.04-(n-.55)*.6)*(r<1.04?6.:3.2)), depth=smoothstep(.10,.85,r), bend=2.1*exp(-r*r*.45);
       vec3 around=deck(eyeAt.xy+vec2(o.x*cos(bend)-o.y*sin(bend),o.x*sin(bend)+o.y*cos(bend))*eyeAt.z);
       vec3 iris=mix(vec3(.010,.055,.215),vec3(.30,.62,.92),smoothstep(.44,.74,n)*(.25+.75*depth))*clamp(1.+(n-m)*6.,.4,2.)*(.45+.85*side)*mix(.04,1.,depth);
       iris+=vec3(.05,.20,.17)*exp(-r*r*70.)*(.5+n);   // right down at the bottom shines a greener, deeper cloud
