@@ -104,7 +104,7 @@ export function mark(id) {
     const el = items[here].el, keys = document.activeElement; if (keys && (row.contains(keys) || keys === gate.el) && keys !== el) el.focus({ preventScroll: true });
     row.scrollTo({ left: el.offsetLeft + el.offsetWidth / 2 - row.clientWidth / 2, behavior: reducedMotion || !row.scrollLeft ? 'auto' : 'smooth' });
 }
-// In the open sky it is the one you are looking towards
+// In the open sky it is the one you point at, or are looking towards
 export function face(id) { here = id ? order.indexOf(id) + 1 : -1; if (id && row.scrollWidth > row.clientWidth) { const { el } = items[here]; row.scrollTo({ left: el.offsetLeft + el.offsetWidth / 2 - row.clientWidth / 2, behavior: reducedMotion ? 'auto' : 'smooth' }); } }
 addEventListener('resize', () => { const { figure } = state; if (figure?.id) mark(figure.id); else if (figure && here > 0) face(order[here - 1]); });
 for (const type of ['select', 'leave']) onUI(type, () => { if (row.contains(document.activeElement)) (type === 'leave' ? gate.el : document.querySelectorAll('#dock > .world')[state.currentIdx === 8 ? 0 : state.currentIdx + 1]).focus({ preventScroll: true }); mark(null); });
