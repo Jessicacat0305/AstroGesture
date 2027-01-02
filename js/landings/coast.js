@@ -75,7 +75,7 @@ const vec3 HAND=vec3(2.5,1.15,.36);
 uniform vec3 daylight, skyHigh, skyLow, seaGlow;
 float airMass(float h){ return 1./(h+.105*exp(-h*10.)+.008); }
 // The air that way, without its clouds: day, the colours after the Sun has gone, and night, each as strong as the height of the Sun makes it
-vec3 air(vec3 ray){ float h=max(ray.y,0.), up=max(sun.y,.045), mu=dot(ray,sun), m=airMass(h), flat_=dot(ray.xz,sun.xz)/max(length(ray.xz)*length(sun.xz),1e-4), side=.5+.5*flat_, day=smoothstep(-.11,.12,sun.y);
+vec3 air(vec3 ray){ float h=max(ray.y,0.), up=max(sun.y,.045), mu=dot(ray,sun), m=airMass(h), flat_=dot(ray.xz,sun.xz)/max(length(ray.xz)*length(sun.xz),1e-4), side=max(0.,.5+.5*flat_), day=smoothstep(-.11,.12,sun.y);
   vec3 blue=(1.-exp(-vec3(.047,.108,.246)*m))*vec3(.15,.56,.93)*.75*(1.+mu*mu), red=exp(-vec3(.047,.108,.246)*airMass(up)*.79);
   float warm=pow(max(mu,0.),12.)*exp(-h*4.2), dust=(1.-exp(-.036*m))*.33/pow(1.68-1.64*mu,1.5); dust/=1.+1.7*dust;
   vec3 col=(blue*.62*(1.-warm*.92)+dust*red*vec3(.95,.80,.47)+vec3(.40,.185,.05)*warm*(.5+.5*exp(-h*17.))+vec3(.009,.022,.056)*(1.-warm*.6))*day*day;

@@ -73,7 +73,7 @@ export function marsSky(world, look) {
         const crossing = lens.open > .12 && near.value.x > 0 || lens.open > .12 && along > START; if (!crossing) { along = START; which = 1; }
         if (crossing) {
             if (reducedMotion) along = .35; else if (near.value.x > .9 || along > START) along += dt * SPEED; if (along > OVER + AGAIN * SPEED) { along = START; which = -which; }
-            const tilt = .34 * which, off = .24 * which, u = Math.min(along, OVER), x = u * Math.cos(tilt) - off * Math.sin(tilt), y = u * Math.sin(tilt) + off * Math.cos(tilt);
+            const tilt = .34, off = .24 * which, u = Math.min(along, OVER), x = u * Math.cos(tilt) - off * Math.sin(tilt), y = u * Math.sin(tilt) + off * Math.cos(tilt);
             toMoon.copy(site.sun).addScaledVector(side, x * site.sunSize).addScaledVector(up, y * site.sunSize).normalize();
             name.direction.copy(site.sun).addScaledVector(up, y * site.sunSize).normalize(); name.size = site.sunSize; name.hidden = Math.abs(u) > 1.5; moon.visible = Math.abs(u) < 1.62;   // its name stands beside the Sun
         } else { direction(.37 + .5 * (1 - Math.cos(t * .005)), .268, toMoon); name.direction.copy(toMoon); name.size = PHOBOS * 1.35; name.hidden = false; moon.visible = true; }

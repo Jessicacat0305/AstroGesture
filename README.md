@@ -39,6 +39,7 @@ Visit one, and it builds itself a body out of stardust and comes to life:
 *   **A Dock of Worlds**: Every world, always one step away, with the Sun as home. They are the real ones, live and turning on one thread of light that rises under your hand.
 *   **Land on Every Planet**: Pinch a planet you're visiting again and you fall to it in one long shot. Its horizon swings up and lies flat, the air begins to glow as you hit it, you go through the cloud, and the place you're going to comes up under you until you are there. Lift off and it all goes backwards. Stand on Mercury (no air, so no glow and no cloud), Venus, Earth and Mars, or float above the cloud tops of Jupiter, Saturn, Uranus and Neptune. Each world has its own sky, light and ground, real readings (temperature, your weight there, the air, the length of a day) and labelled sights such as Phobos, Maat Mons, the Great Red Spot and Saturn's Cassini Division.
 *   **Ground That Keeps What You Draw**: Where you have landed, your finger draws on the ground, and when you hold still something great happens.
+    *   **Mercury**: the dust holds together, so your finger cuts it like a knife. Nothing there ever fills a line in, so what you drew is still there when you come back another day. Hold still and something falls out of the black sky, far out on the plain: a flash, and everything that lay there goes up in a great cone that opens and comes down again as a ring, without a sound. A moment later the ground trembles under your feet. The crater and its bright rays stay.
     *   **Mars**: your finger ploughs the sand. What comes out of the furrow is heaped up along both sides, dust drifts off it, and it stays until the wind has filled it in. Hold still and the air begins to turn under your hand: a dust devil winds itself up, taller and taller, with small sparks in it, and goes where you go. Let go and it wanders off and falls apart.
     *   **Earth**: draw in the beach and the next wave that gets there washes it away. The grass bows where your hand passes, and the sea keeps a wake. Hold still and the Sun sets. The Milky Way comes out, and the surf glows blue wherever it breaks, as it does on nights when the water is full of tiny living lights. Stir it and it lights up under your hand.
     *   **The Sun**: threads of glowing plasma come up out of the surface after your finger and rain back down. Hold still and the field under your hand winds up, tighter and tighter, until it snaps: a flare.
@@ -115,8 +116,8 @@ There is one rule: **point, pinch to choose, hold to move.**
 | Crush the Sun | Pinch it (or make a fist) and keep holding, about three seconds | Hold the button down on it |
 | Next / previous planet (the Sun comes after Neptune) or constellation | Flick your open hand left or right and bring it back (not while you're on a planet's surface, so looking around there can't throw you off) | `←` `→`, or the dock |
 | Land (any planet) | Pinch the planet you're visiting again, or keep pushing in | Click it again, or keep scrolling in |
-| Draw on the ground where you have landed (Mars, Earth, the Sun) | Move your open hand over it | Move the mouse over it. On a phone, drag on it |
-| Raise a dust devil on Mars, bring the night to Earth, or set off a flare on the Sun | Hold still over the ground | Rest the mouse on it |
+| Draw on the ground where you have landed (Mercury, Earth, Mars, the Sun) | Move your open hand over it | Move the mouse over it. On a phone, drag on it |
+| Call something down from the sky on Mercury, bring the night to Earth, raise a dust devil on Mars, or set off a flare on the Sun | Hold still over the ground | Rest the mouse on it |
 | Look closer at something in the sky there | Hold still on it | Rest the mouse on it |
 | Sound on or off | Pinch the speaker button | `M` (on the title too), or click the speaker button |
 | See a constellation | Point at empty sky and hold still | Rest the mouse on empty sky |
@@ -130,7 +131,13 @@ On the surface, Go back lifts you off into orbit; do it again to return to the w
 
 While the film plays, Go back leaves it at once, and so does pressing the words that appear in the corner, with a mouse or a finger. At the end it waits for you to close your hand (or click), and carries on by itself if you don't.
 
-![Standing on Earth's coast at golden hour, with surf on the beach and the sun glittering on the sea](screenshots/landed-earth.jpg)
+![Standing on Mercury under a black sky. Far out on the plain something has just struck, and everything it threw up stands over the horizon as a cone](screenshots/landed-mercury.jpg)
+
+![Standing on Mars, a star drawn in the sand, and a dust devil winding up under a hand made of night sky](screenshots/landed-mars.jpg)
+
+![Standing on Earth's coast at golden hour. A wave has just washed away half of a heart that was drawn in the wet sand](screenshots/landed-earth.jpg)
+
+![The same coast a few seconds later: the Sun has set, the Milky Way stands over the cliffs, and the surf glows blue](screenshots/landed-earth-night.jpg)
 
 ![Above Saturn's cloud tops, with the rings arching across the sky and the Cassini Division labelled](screenshots/landed-saturn.jpg)
 
@@ -245,12 +252,13 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/camera.js` | The opening shot, flights, framing, lens flare, `planetAt()` | how the camera moves |
 | `js/surface.js` | Landing: gets a place ready while you look at its world, takes you down and up, turns your head, and tells the place what your finger does | how long you may have to wait, how far you can look up and down, how still a finger has to be |
 | `js/landings/<name>.js` | One place each, all nine of them: eight planets and the Sun. `mars-sky.js` holds what hangs over Mars | readings, landmarks, the land, the light, what happens when you hold still |
+| `js/landings/mercury-strike.js`, `js/landings/mercury-sky.js`, `js/landings/kept.js` | Mercury: what falls out of the sky there and the crater it leaves, the Sun with its corona among the stars, and how your lines are still there on your next visits | how far off it comes down, how wide the crater is, how many visits a line lasts |
 | `js/landings/coast.js`, `js/landings/coast-sea.js`, `js/landings/coast-life.js`, `js/landings/coast-moon.js` | Earth's coast: the shore, its waves, the light and the evening; the sea; grass and birds; and the Moon | how big the waves are and how often they come, how long the Sun takes to set |
 | `js/landings/granules.js`, `js/landings/sun-floor.js`, `js/landings/sun-plasma.js`, `js/landings/sun-touch.js` | The Sun's boiling skin and the spot in it, the loops and jets that stand on it, and what your finger does there | how lively it boils, how long a flare takes |
 | `js/landings/way.js` | The way down and up, in one shot, and the cloud you go through | how long it takes, how the cloud looks |
 | `js/landings/lens.js` | Leaning in to something in the sky as with a telescope | how long you have to hold still, how near to it |
 | `js/landings/ground.js`, `js/landings/marks.js`, `js/landings/stones.js`, `js/landings/dust.js` | Solid ground round your feet with its light and shade, what you have drawn on it, the stones and mesas that stand on it, and the dust over it | how deep a furrow is and how long it lasts, how big a dust devil gets |
-| `js/landings/land.js`, `js/landings/giants.js`, `js/landings/sky.js`, `js/landings/detail.js`, `js/landings/bake.js` | The land of Mercury and Venus, the cloud worlds, what the skies share, noise and stones, and pictures worked out bit by bit | rings in the sky, rock shapes |
+| `js/landings/land.js`, `js/landings/giants.js`, `js/landings/sky.js`, `js/landings/detail.js`, `js/landings/bake.js` | The land of Venus, the cloud worlds, what the skies share, noise and stones, and pictures worked out bit by bit | rings in the sky, rock shapes |
 | `js/landings/weather.js` | Wind and weather for each landing: the `WIND` table, gusts, lightning, the cloud wisps and ice crystals on the giant planets | how windy each world is, how often gusts and lightning come |
 | `js/sound.js` | The ambience for space, flights, dives and each world, thunder after lightning, and the mute button | how loud each place is, fades between places |
 | `js/finale/timeline.js` | The film's running order: when everything happens, how long it takes, the dissolves and the story | length, timing, wording |

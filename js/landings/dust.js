@@ -1,7 +1,7 @@
 // dust.js — dust and sand in the air over solid ground: what your finger throws up, what a landing blows away, and the dust devil that winds itself up where you hold still
 import * as THREE from 'three';
 import { brief } from '../shaders.js';
-import { mix } from '../helpers.js';
+import { mix, reducedMotion } from '../helpers.js';
 import { NOISE, TAU } from './detail.js';
 
 // --- Puffs and grains ---
@@ -38,17 +38,18 @@ export function makeDust({ group, renderHeight }, ground, { look, tint = [.66, .
     let last = -99, owed = 0;
     const dust = {
         clock,
-        puff(x, y, z, vx, vy, vz, size, life, thick) { clouds.add([x, y, z, clock.value], [vx, vy, vz, life], [size, thick, rand() * 60, y]); last = clock.value + life; },
+        puff(x, y, z, vx, vy, vz, size, life, thick) { clouds.add([x, y, z, clock.value], [vx, vy, vz, life], [size, thick, rand() * 60, y]); last = Math.max(last, clock.value + life); },
         grain(x, y, z, vx, vy, vz, life) { sand.add([x, y, z, clock.value - rand() * .016], [vx, vy, vz, life]); last = Math.max(last, clock.value + life); },
         // What a finger throws up as it ploughs through: (x, z) is how fast it goes over the ground, in metres a second
         plough(spot, x, z, dt) {
             const fast = Math.hypot(x, z), size = spot.r * .034; if (fast < spot.r * .05) return; const push = Math.min(1, fast / (spot.r * 1.2));
             for (owed += dt * (30 + 200 * push); owed > 1; owed--) { const a = rand() * TAU, out = spot.r * (.02 + .10 * rand()) * (.4 + push); this.grain(spot.x + Math.cos(a) * size * .5, spot.y + .02, spot.z + Math.sin(a) * size * .5, x * .24 * rand() + Math.cos(a) * out * 2.2, spot.r * (.05 + .13 * rand() * (.5 + push)), z * .24 * rand() + Math.sin(a) * out * 2.2, .35 + .5 * rand()); }
-            if (rand() < dt * (5 + 13 * push)) this.puff(spot.x, spot.y, spot.z, x * .22, .12, z * .22, size * mix(1.1, 2.1, rand()), mix(1.3, 2.4, rand()), mix(.16, .34, push) * mix(.6, 1, rand()));
+            if (puffs && rand() < dt * (5 + 13 * push)) this.puff(spot.x, spot.y, spot.z, x * .22, .12, z * .22, size * mix(1.1, 2.1, rand()), mix(1.3, 2.4, rand()), mix(.16, .34, push) * mix(.6, 1, rand()));
         },
         // A landing blows it away on every side
         burst(strength = 1) {
-            for (let i = 0; i < 44; i++) { const a = (i + rand()) / 44 * TAU, r = mix(2.6, 4.6, rand()), fast = mix(7, 15, rand()) * strength, x = Math.sin(a) * r, z = -Math.cos(a) * r; this.puff(x, ground.height(x, z), z, Math.sin(a) * fast, mix(.2, 1.1, rand()), -Math.cos(a) * fast, mix(.7, 1.5, rand()), mix(1.5, 3.1, rand()), mix(.30, .62, rand()) * strength); }
+            if (reducedMotion) return;
+            for (let i = 0; i < 44 && puffs; i++) { const a = (i + rand()) / 44 * TAU, r = mix(2.6, 4.6, rand()), fast = mix(7, 15, rand()) * strength, x = Math.sin(a) * r, z = -Math.cos(a) * r; this.puff(x, ground.height(x, z), z, Math.sin(a) * fast, mix(.2, 1.1, rand()), -Math.cos(a) * fast, mix(.7, 1.5, rand()), mix(1.5, 3.1, rand()), mix(.30, .62, rand()) * strength); }
             for (let i = 0; i < 300; i++) { const a = rand() * TAU, r = mix(1.8, 4, rand()), fast = mix(3, 13, rand()) * strength, x = Math.sin(a) * r, z = -Math.cos(a) * r; this.grain(x, ground.height(x, z), z, Math.sin(a) * fast, mix(.4, 3.2, rand() ** 2), -Math.cos(a) * fast, mix(.5, 1.5, rand())); }
         },
         update(dt) { clock.value += dt; for (const p of [clouds, sand]) if (p.fresh) { for (const l of p.lists) l.needsUpdate = true; p.fresh = false; } mist.visible = spray.visible = clock.value < last; },
