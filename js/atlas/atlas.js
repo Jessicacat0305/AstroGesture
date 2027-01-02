@@ -128,13 +128,13 @@ atlas.update = (dt, time) => {
     const round = !!shot && !isFlying() && feel.turned > (body.contains('going-round') ? .09 : .16); if (round !== body.contains('going-round')) body.toggle('going-round', round);
     updateLabels(dt, id, feel.turned, !!shot && !shot.held && !isFlying() && showing === id);
 };
-// In the open sky there are no words about anything, and the row shows which one you are looking towards
-const ways = Object.fromEntries(order.map(id => [id, figures.framing(id).direction])), seen = new THREE.Vector3(); let towards = null;
+// In the open sky there are no words about anything, and the row shows which one you point at, or else which one you are looking towards
+const ways = Object.fromEntries(order.map(id => [id, figures.framing(id).direction])), seen = new THREE.Vector3(); let towards = null, shown = null;
 function updateSky(sky) {
-    if (!!sky !== body.contains('open-sky')) { body.toggle('open-sky', !!sky); towards = null; } if (!sky) return;
+    if (!!sky !== body.contains('open-sky')) { body.toggle('open-sky', !!sky); towards = shown = null; } if (!sky) return;
     camera.getWorldDirection(seen); const near = id => seen.dot(ways[id]); let best = towards, most = towards ? near(towards) + KEEPS : TOWARDS;
     for (const id of order) { const n = near(id); if (n > most) { most = n; best = id; } } if (best && near(best) < TOWARDS) best = null;
-    if (best !== towards) face(towards = best); looked += sky.went; if (looked > .7) done.look = 1; if (sky.home) exitSelection();
+    towards = best; const one = atlas.inSky() ?? best; if (one !== shown) face(shown = one); looked += sky.went; if (looked > .7) done.look = 1; if (sky.home) exitSelection();
 }
 // Over your fingertips, or a hand's breadth above the arrow; never off the edge of the picture
 function carry(on, dt) {
