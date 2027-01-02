@@ -107,7 +107,7 @@ export default {
         return { sky, ground, dust, wonders, arrive, touch: k => { dust.burst(k); heard.thumps++; heard.force = k; }, heard, draws: ray => !!ground.hit(ray), warm: [() => marks.warm()], update(dt, t, camera) {
             turnSky(dt, t);
             const spot = ground.draw(dt, !held); if (spot) lamp.set(spot.x * .97, spot.y + spot.r * .055, spot.z * .97, Math.min(1, lamp.w + dt * 5)); else lamp.w = Math.max(0, lamp.w - dt * 3);
-            const vx = spot && before.on ? (spot.x - before.x) / dt : 0, vz = spot && before.on ? (spot.z - before.z) / dt : 0; heard.rub = spot && !held ? clamp(Math.hypot(vx, vz) / (spot.r * 1.6)) ** .6 : 0;
+            const vx = spot && before.on ? (spot.x - before.x) / Math.max(dt, 1e-3) : 0, vz = spot && before.on ? (spot.z - before.z) / Math.max(dt, 1e-3) : 0; heard.rub = spot && !held ? clamp(Math.hypot(vx, vz) / (spot.r * 1.6)) ** .6 : 0;
             if (spot && before.on && !held && !reducedMotion) dust.plough(spot, vx, vz, dt);
             if (spot) Object.assign(before, { x: spot.x, z: spot.z }); before.on = !!spot;
             whirl(dt, t, spot); const { at } = devil; heard.whirl = at.w / (1 + (Math.hypot(at.x, at.z) / 15) ** 2); if (devil.sparked) { devil.sparked = false; heard.sparks++; } dust.update(dt); marks.update(dt, 1 + 3 * weather.gust.value); ground.turn(camera);

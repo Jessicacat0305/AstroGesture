@@ -12,10 +12,11 @@ export function keep(name) {
         points = points.slice(from); if (points.length) points.push([0, 0, CAME]);
     } catch { /* a private window, or nothing there yet */ }
     const save = () => {
-        if (!changed) return; changed = false; waited = 0;
-        if (points.length > MOST) { let from = points.length - MOST; while (from < points.length && points[from][2] < 128) from++; points = points.slice(from); }
+        if (!changed) return; waited = 0;
+        // What is left of a line that is cut through begins at the cut
+        if (points.length > MOST) { points = points.slice(-MOST); const first = points[0]; if (first[2] < 128) first[2] = Math.min(CAME - 1, first[2] + 128); }
         let raw = ''; for (const [x, y, deep] of points) { const a = Math.round(x * WIDE) & 65535, b = Math.round(y * HIGH); raw += String.fromCharCode(a >> 8, a & 255, b >> 8, b & 255, deep); }
-        try { localStorage.setItem(name, JSON.stringify({ lines: btoa(raw), ...more })); } catch { /* the same */ }
+        try { localStorage.setItem(name, JSON.stringify({ lines: btoa(raw), ...more })); changed = false; } catch { waited = -10; }   // no room, or a private window: try again later
     };
     addEventListener('pagehide', save);
     return {
@@ -27,9 +28,9 @@ export function keep(name) {
         update(dt, busy) { waited = busy ? 0 : waited + dt; if (waited > .6) save(); },
         // Draws it all again, a few lines at a time
         *again(marks, { Vector2 }) {
-            const start = new Vector2(), last = new Vector2(), pen = new Vector2(), middle = new Vector2(); let was = 0, n = 0;
+            const start = new Vector2(), last = new Vector2(), pen = new Vector2(), middle = new Vector2(); let was = 0, n = 0, begun = false;
             for (const [x, y, deep] of points) {
-                if (deep === CAME) continue; pen.set(x, y); if (deep >= 128) { start.copy(pen); last.copy(pen); was = deep / 127 - 128 / 127; continue; }
+                if (deep === CAME) continue; pen.set(x, y); if (deep >= 128 || !begun) { begun = true; start.copy(pen); last.copy(pen); was = (deep & 127) / 127; continue; }
                 pen.x += Math.round((last.x - x) / TAU) * TAU; marks.line(start, last, middle.copy(last).lerp(pen, .5), was, deep / 127); was = deep / 127; start.copy(middle); last.copy(pen); if (++n % 24 === 0) yield;
             }
         },

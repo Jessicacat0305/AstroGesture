@@ -206,7 +206,7 @@ function regionalStorm(group, weather) {
     });
 }
 
-function passingGrains(group, weather, renderHeight, mars) {
+export function passingGrains(group, weather, renderHeight, mars) {
     const rand = randomFrom(80), count = mars ? 89 : 135;
     const seeds = Float32Array.from({length: count * 3}, rand);
     const geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(seeds, 3));

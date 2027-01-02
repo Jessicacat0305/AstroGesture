@@ -8,7 +8,7 @@ import { NOISE, randomFrom, smooth } from './detail.js';
 export const HITS = 8;                       // craters that are kept. After that the oldest gives way
 const NEAREST = 620, FURTHEST = 1500, WIDE = .118;   // metres; and how wide a crater is, as a share of how far off
 const FALL = .8, OVER = 9;                   // seconds: how long you see it come down, and after how long all of it has come to rest
-const SLICES = 9;                            // the rays reach all round you. They are painted while it is still falling, in so many goes
+const SLICES = 9, COLD = 30;                  // the rays reach all round you. They are painted while it is still falling, in so many goes. COLD: when the melted rock no longer glows, in seconds
 
 // How far what flies that way gets, and so how bright the ground is there afterwards. d: a direction on the ground. seed: every crater's own
 export const SPOKES = `
@@ -71,24 +71,26 @@ export function makeStrike({ group }, ground, { look, kept }) {
         // Something comes down at so far off in the direction of a ray, never nearer than is safe
         call(ray, r) {
             if (it.busy || slice < SLICES) return false; const far = clamp(r, NEAREST, FURTHEST); yaw = Math.atan2(ray.x, -ray.z); const x = Math.sin(yaw) * far, z = -Math.cos(yaw) * far, old = list[next];
-            how.value.set(far * WIDE * mix(.85, 1.1, Math.random()), Math.random(), far); strike.value.set(x, ground.height(x, z), z, -FALL); front.value = 0; old.set(x, z, how.value.x, how.value.y); newest = next; fresh.value.set(newest, 0); next = (next + 1) % HITS; slice = 0; it.busy = true; it.age = -FALL;
+            how.value.set(far * WIDE * mix(.85, 1.1, Math.random()), Math.random(), far); strike.value.set(x, ground.height(x, z), z, -FALL); front.value = 1; old.set(x, z, how.value.x, how.value.y); newest = next; fresh.value.set(newest, 0); next = (next + 1) % HITS; slice = 0; it.busy = true; it.age = -FALL;
             kept.set('hits', list.filter(h => h.z > 0).map((_, i, a) => list[(next + i) % a.length].toArray().map(v => +v.toFixed(4)))); return true;
         },
-        // Everything lies still at once
-        rest() { if (it.busy) it.age = OVER; },
+        // Everything lies still at once, and has gone cold
+        rest() { if (it.busy) it.age = COLD; else if (strike.value.w >= 0) strike.value.w = COLD; },
         update(dt) {
-            if (!it.busy) { if (slice < SLICES) all(); return; }
+            if (!it.busy) { if (slice < SLICES) all(); if (strike.value.w >= 0) strike.value.w += dt; return; }
             it.age += dt; const t = it.age, { z: far } = how.value; strike.value.w = t; for (const p of parts) p.visible = !reducedMotion && t < OVER - 1; parts[2].visible &&= t < 1.6; pixel.value.set(2 / innerWidth, 2 / innerHeight);
             if (slice < SLICES) { do all(); while (t > -.1 && slice < SLICES); }
             if (t > 0) {
-                front.value = far * .10 + far * 1.5 * (1 - Math.exp(-Math.max(0, t - .5) * .42)); const grown = 1 - Math.exp(-t * 4.2);
-                if (fresh.value.y < 1) { fresh.value.y = t > 1.15 ? 1 : grown; if (fresh.value.y < 1) dig(turn = 1 - turn); else { dig(0); dig(1); } }   // its shape and its light take turns, which nobody can tell
-                blast.value.set(strike.value.x, strike.value.y + far * (.012 + .30 * (1 - Math.exp(-t * 2.1))), strike.value.z, (reducedMotion ? .25 : 1) * (Math.exp(-t * 2.5) + .25 * Math.exp(-t * .9)) * smooth(0, .03, t));
+                // With Reduce Motion it is simply there, and its light comes and goes softly
+                front.value = reducedMotion ? 1e6 : far * .10 + far * 1.5 * (1 - Math.exp(-Math.max(0, t - .5) * .42)); const grown = 1 - Math.exp(-t * 4.2);
+                if (fresh.value.y < 1) { fresh.value.y = reducedMotion || t > 1.15 ? 1 : grown; if (fresh.value.y < 1) dig(turn = 1 - turn); else { dig(0); dig(1); } }   // its shape and its light take turns, which nobody can tell
+                blast.value.set(strike.value.x, strike.value.y + far * (.012 + .30 * (reducedMotion ? 1 : 1 - Math.exp(-t * 2.1))), strike.value.z, reducedMotion ? .25 * smooth(0, .6, t) * Math.exp(-t * .9) : (Math.exp(-t * 2.5) + .25 * Math.exp(-t * .9)) * smooth(0, .03, t));
             }
             if (t >= OVER) { it.busy = false; front.value = 1e6; blast.value.w = 0; fresh.value.set(-1, 1); slice = 0; for (const p of parts) p.visible = false; }   // and now its rays belong to the land like all others
         },
     };
     return it;
 }
-// What the shaders know of it from the first. kept: the craters that were made on earlier days
-export const strikeLooks = kept => ({ strike: { value: new THREE.Vector4(0, 0, -1000, -99) }, how: { value: new THREE.Vector3(1, 0, 1000) }, blast: { value: new THREE.Vector4(0, 0, -1000, 0) }, hits: { value: Array.from({ length: HITS }, (_, i) => new THREE.Vector4(...kept.more.hits?.[i] ?? [0, 0, 0, 0])) }, fresh: { value: new THREE.Vector2(-1, 1) }, front: { value: 1e6 } });
+// What the shaders know of it from the first. kept: the craters that were made on earlier days, if they can still be read
+const whole = hit => Array.isArray(hit) && hit.length === 4 && hit.every(Number.isFinite) ? hit : [0, 0, 0, 0];
+export const strikeLooks = kept => ({ strike: { value: new THREE.Vector4(0, 0, -1000, -99) }, how: { value: new THREE.Vector3(1, 0, 1000) }, blast: { value: new THREE.Vector4(0, 0, -1000, 0) }, hits: { value: Array.from({ length: HITS }, (_, i) => new THREE.Vector4(...whole(kept.more.hits?.[i]))) }, fresh: { value: new THREE.Vector2(-1, 1) }, front: { value: 1e6 } });
