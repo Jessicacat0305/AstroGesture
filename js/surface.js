@@ -13,7 +13,7 @@ import { direction, smooth } from './landings/detail.js';
 import { createWeather, updateWeather } from './landings/weather.js';
 import { breathe, CHANGE, fall, glide, makeWay, melt, SECONDS } from './landings/way.js';
 import { closeLens, lean, lens } from './landings/lens.js';
-import { dab, picture } from './landings/bake.js';
+import { dab, listIn, picture } from './landings/bake.js';
 import mercury from './landings/mercury.js';
 import venus from './landings/venus.js';
 import earth from './landings/earth.js';
@@ -57,10 +57,11 @@ export function readSurfaceSound(out) {
 // Building one takes a while, and so does the graphics card's first look at each of its shaders. So it is done bit by bit while you look at that world from
 // space, and if you dive sooner, on the way down. What `build` in the place's own file gives back is added to its world: sky (kept round your eyes),
 // update(dt, time) for every frame that you are there, and warm: a list of brushes, or of functions, that each draw something for the first time
-const BUILD_MS = 3, HURRY_MS = 6, places = new Map(), stamp = picture(1, 1);
+const BUILD_MS = 3, HURRY_MS = 6, places = new Map(), stamp = picture(1, 1); let latest = null;
+const KEPT = matchMedia('(pointer: coarse)').matches ? 1 : 2;   // all nine together would fill more than 800 MB of the graphics card. So only the last ones you were at are kept, and another is made again when you come back
 function* make(site, it) {
     if (!reducedMotion) yield* makeWay();
-    const group = new THREE.Group(), time = { value: 0 }; group.name = site.caption;
+    const group = it.group = new THREE.Group(), time = { value: 0 }; group.name = site.caption;
     const world = { site, group, time, renderHeight, finger, weather: createWeather(site, time), landmarks: [{ name: 'The Sun', note: site.sunNote, direction: site.sun }] };
     const made = site.build(world); Object.assign(world, made?.next ? yield* made : made); yield;
     const was = renderer.getRenderTarget(); renderer.setRenderTarget(composer.renderTarget2); const ready = renderer.compileAsync(group, surfaceCamera); renderer.setRenderTarget(was);
@@ -71,19 +72,23 @@ function* make(site, it) {
     group.visible = false; scene.add(group);
     return world;
 }
-function place(site) {
-    let it = places.get(site);
-    if (!it) { it = { site, world: null, over: false, waits: false, hurry: false }; it.steps = make(site, it); places.set(site, it); }
-    return it;
+function forget(it) {
+    places.delete(it.site); it.world?.leave?.(); it.group?.removeFromParent(); it.group?.traverse(o => { o.geometry?.dispose(); o.dispose?.(); }); for (const thing of it.made) thing.dispose();
 }
+function place(site) {
+    let it = places.get(site); if (it && it === latest) return it;
+    if (!it) { while (places.size >= KEPT) forget(places.values().next().value); it = { site, world: null, group: null, made: [], over: false, waits: false, hurry: false }; it.steps = make(site, it); }
+    places.delete(site); places.set(site, it); return latest = it;   // the one you were at last is at the end
+}
+function step(it) { listIn(it.made); try { return it.steps.next(); } finally { listIn(null); } }
 // Carries on for about so many milliseconds, or as far as it gets without waiting
 function work(it, ms) {
     for (const from = performance.now(); !it.over && !it.waits && performance.now() - from < ms;) {
-        const { value, done } = it.steps.next();
+        const { value, done } = step(it);
         if (done) { it.over = true; it.world = value; } else if (value?.then) { it.waits = true; value.finally(() => { it.waits = false; }); }
     }
 }
-function finish(it) { it.hurry = true; while (!it.over) { const { value, done } = it.steps.next(); if (done) { it.over = true; it.world = value; } } }
+function finish(it) { it.hurry = true; while (!it.over) { const { value, done } = step(it); if (done) { it.over = true; it.world = value; } } }
 
 export function clearDive() { charge = 0; chargePlanet = null; }
 

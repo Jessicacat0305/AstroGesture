@@ -1,6 +1,7 @@
 // Jupiter: you hang in a canyon between towers of cloud, with the wall of the Great Red Spot far off to the right
 import * as THREE from 'three';
 import { clamp, damp, loadColor, reducedMotion } from '../helpers.js';
+import { listed } from './bake.js';
 import { direction, rad, randomFrom } from './detail.js';
 import { COVERED, GLOBE, makeClouds, SHARP } from './clouds.js';
 import { buildSky, ringDirection, RING_OBSERVER } from './sky.js';
@@ -206,7 +207,7 @@ export default {
             { name: 'Europa', note: 'An ocean beneath ice', direction: EUROPA, size: .0078 },
         );
         passingGrains(world.group, world.weather, world.renderHeight); yield;
-        const list = puffs(), data = new THREE.DataTexture(list, list.length / 4, 1, THREE.RGBAFormat, THREE.FloatType); data.needsUpdate = true;
+        const list = puffs(), data = listed(new THREE.DataTexture(list, list.length / 4, 1, THREE.RGBAFormat, THREE.FloatType)); data.needsUpdate = true;
         const clouds = yield* makeClouds(world, { shape: SHAPE, air: AIR, look: LOOK, up: UP, uniforms: { gloom, shade, puffs: { value: data } } }), thunder = storm(world, clouds, list, gloom);
         Object.assign(sky.material.uniforms, clouds.over);   // the sky leaves out what the clouds hide
         return { sky, wonders: [look], heard, draws: ray => ray.y < .11, warm: clouds.warm, arrive() { clouds.arrive(); thunder.arrive(); }, update(dt, time, camera) { near.value = look.near ?? 0; heard.rub = clouds.rub(.3); const way = (time + 52) % 64 - 32; shade.value.set(way * 9, -95 - way * 1.5); thunder.update(dt); clouds.update(dt, time, camera); } };

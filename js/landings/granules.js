@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { camera, renderer } from '../scene.js';
 import { clamp } from '../helpers.js';
+import { listed, picture } from './bake.js';
 
 const SIDE = 512, FINE = 1024;   // the sums are done on a square of this many points, and then drawn out to this many
 const STEP = .014, PACE = 1.7;   // how far one round takes it, and how far it gets in a second. A cell lives for about ten
@@ -43,8 +44,8 @@ export function createGranules(dust) {
     const shader = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: FLAT, fragmentShader, uniforms, depthTest: false, depthWrite: false });
     const was = { value: null }, boil = shader(BOIL, { was, seed: { value: 1 } }), draw = shader(DRAW, { was, dust }), quad = new FullScreenQuad(boil);
     const point = { type: THREE.FloatType, format: THREE.RGFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false };
-    let [now, next] = [0, 1].map(() => new THREE.WebGLRenderTarget(SIDE, SIDE, point)), owed = 0;
-    const relief = new THREE.WebGLRenderTarget(FINE, FINE, { type: THREE.HalfFloatType, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 16, depthBuffer: false });
+    let [now, next] = [0, 1].map(() => listed(new THREE.WebGLRenderTarget(SIDE, SIDE, point))), owed = 0;
+    const relief = picture(FINE, FINE, { wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 16 });
     const paint = (material, target) => { quad.material = material; renderer.setRenderTarget(target); quad.render(renderer); };
     const round = n => { for (let i = 0; i < n; i++) { was.value = now.texture; paint(boil, next); [now, next] = [next, now]; boil.uniforms.seed.value = 0; } };
     const show = () => { was.value = now.texture; paint(draw, relief); };

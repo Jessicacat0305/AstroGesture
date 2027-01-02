@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { renderer } from '../scene.js';
 import { clamp, damp, reducedMotion } from '../helpers.js';
 import { brief } from '../shaders.js';
+import { listed } from './bake.js';
 
 export const KM = .03;   // kilometres to one unit of the scene
 const GRAIN = 128, FORM = [192, 192, 84], DRAWN = [1440, 720];   // the sizes of the noise, of the big forms, and of what your finger drew
@@ -67,7 +68,7 @@ void main(){ vec3 p=found(vec3(at,slice)); vec4 f=texture(raw,vec3(at,slice)); f
   for(int i=0;i<15;i++){ float a=float(i%5)*2.5133+float(i/5), r=3.2*pow(2.1,float(i/5)); vec3 v=normalize(vec3(cos(a),i%5==0?2.:.55,sin(a))); float w=i%5==0?1.6:1.; sky+=w*clamp(.5+d(p+v*r)/(r*.8),0.,1.); all+=w; }
   o=vec4(f.r,exp(-deep*.42),sky/all,f.a); }`;
 function* makeForms(shape, uniforms, sun, up) {
-    const [w, h, d] = FORM, raw = volume(w, h, d, { type: THREE.HalfFloatType }), out = volume(w, h, d, { type: THREE.HalfFloatType });
+    const [w, h, d] = FORM, raw = volume(w, h, d, { type: THREE.HalfFloatType }), out = listed(volume(w, h, d, { type: THREE.HalfFloatType }));
     const first = pass(brief(`${PLACE}\nuniform float slice; uniform sampler3D grains;\n${shape}\nvoid main(){ vec2 s=shape(found(vec3(at,slice))); o=vec4(clamp(s.x,-16.,16.),0.,0.,s.y); }`), { ...uniforms, up: { value: up }, slice: { value: 0 } });
     const then = pass(brief(PLACE + SHADE), { raw: { value: raw.texture }, sun: { value: sun }, up: { value: up }, slice: { value: 0 } });
     const ready = Promise.all([first, then].map(p => renderer.compileAsync(p.scene, still))); yield ready;
@@ -183,7 +184,7 @@ export const GLOBE = `vec4 globe(vec3 ray,vec3 m,float size){ float b=dot(ray,m)
    shear: how unevenly, calm: how soon the air there rests, moving: it only draws while it moves.
    Gives back: drawn and touched (for shaders), noise (round heads in r and g, soft hills in b and a), rub (how loudly your finger goes through cloud, if there is any below that height), arrive (to be called whenever you land), update(dt, time) and warm */
 export function* makeTrace(world, { brush = .058, heal = 13, wind = new THREE.Vector3(), shear = 0, calm = 1.1, moving = false }) {
-    const noise = yield* makeGrains(), map = () => new THREE.WebGLRenderTarget(...DRAWN, { ...half, wrapS: THREE.RepeatWrapping }), maps = [map(), map()], drawn = { value: maps[0].texture }, touched = { value: 0 }, keep = { value: 0 };
+    const noise = yield* makeGrains(), map = () => listed(new THREE.WebGLRenderTarget(...DRAWN, { ...half, wrapS: THREE.RepeatWrapping })), maps = [map(), map()], drawn = { value: maps[0].texture }, touched = { value: 0 }, keep = { value: 0 };
     const pen = pass(DRAW, { from: { value: null }, grains: { value: noise.texture }, tip: { value: new THREE.Vector3(0, 0, -1) }, tail: { value: new THREE.Vector3(0, 0, -1) }, push: { value: new THREE.Vector3() }, brush: { value: new THREE.Vector2(0, brush) }, dt: { value: 0 }, time: { value: 0 }, heal: { value: heal }, keep, wind: { value: wind }, shear: { value: shear }, calm: { value: calm } });
     yield renderer.compileAsync(pen.scene, still);
     const { finger } = world, u = pen.u, tail = new THREE.Vector3(); let pressed = 0, left = 0;
@@ -209,7 +210,7 @@ const OFFSETS = [[0, 0], [1, 1], [1, 0], [0, 1]], LAMPS = 5;   // the order in w
 export function* makeClouds(world, { shape, look, up, uniforms = {}, air = '', reach = 330, deep = [1.2, .085], sharp = .5, steps = 86, lights = 4, dense = 3.8, stride = 1, torn = 0, finger = {} }) {
     const { site, group } = world, trace = yield* makeTrace(world, finger), grains = { value: trace.noise }, forms = yield* makeForms(shape, { ...uniforms, grains }, site.sun, new THREE.Vector2(...up));
     const phone = matchMedia('(pointer: coarse)').matches, scale = phone ? .46 : sharp;
-    const now = new THREE.WebGLRenderTarget(4, 4, half), past = [0, 1].map(() => new THREE.WebGLRenderTarget(8, 8, half));
+    const now = listed(new THREE.WebGLRenderTarget(4, 4, half)), past = [0, 1].map(() => listed(new THREE.WebGLRenderTarget(8, 8, half)));
     const turn = { value: new THREE.Matrix3() }, was = { value: new THREE.Matrix3() }, screen = { value: new THREE.Vector4(8, 8, 0, 0) }, time = { value: 0 };
     const lamps = Array.from({ length: LAMPS }, () => new THREE.Vector4()), hues = Array.from({ length: LAMPS }, () => new THREE.Vector3(1, 1, 1));
     const shared = { ...uniforms, forms: { value: forms.texture }, grains, drawn: trace.drawn, time, sun: { value: site.sun }, eye: { value: new THREE.Vector3() }, touched: trace.touched, lamp: { value: lamps }, lampHue: { value: hues } };

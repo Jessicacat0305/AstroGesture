@@ -108,7 +108,7 @@ export default {
         }
         // The ground trembles, and every grain on it leaps
         function tremble() { shook = 0; heard.thumps++; heard.force = .8; if (!reducedMotion) for (let i = 0; i < 420; i++) { const a = (Math.random() - .5) * 2.2 + strike.yaw, r = mix(3, 26, Math.random() ** 1.4), x = Math.sin(a) * r, z = -Math.cos(a) * r, up = mix(.3, 1.3, Math.random() ** 2) * (.5 + r * .04); dust.grain(x, ground.height(x, z), z, (Math.random() - .5) * .3, up, (Math.random() - .5) * .3, 2 * up / GRAVITY); } }
-        return { sky, ground, wonders, heard, arrive: () => { stood = 0; ready = false; strike.rest(); }, touch: k => { dust.burst(k); heard.thumps++; heard.force = k; }, draws: ray => !!ground.hit(ray), update(dt, t, camera) {
+        return { sky, ground, wonders, heard, leave: kept.close, arrive: () => { stood = 0; ready = false; strike.rest(); }, touch: k => { dust.burst(k); heard.thumps++; heard.force = k; }, draws: ray => !!ground.hit(ray), update(dt, t, camera) {
             turnSky(dt, t);
             const spot = ground.draw(dt), was = strike.age; if (spot) lamp.set(spot.x * .97, spot.y + spot.r * .055, spot.z * .97, Math.min(1, lamp.w + dt * 5)); else lamp.w = Math.max(0, lamp.w - dt * 3);
             const vx = spot && before.on ? (spot.x - before.x) / Math.max(dt, 1e-3) : 0, vz = spot && before.on ? (spot.z - before.z) / Math.max(dt, 1e-3) : 0; if (spot && before.on && !reducedMotion) throwUp(spot, vx, vz, dt);

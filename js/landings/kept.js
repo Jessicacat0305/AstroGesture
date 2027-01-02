@@ -21,6 +21,7 @@ export function keep(name) {
     addEventListener('pagehide', save);
     return {
         more, save,
+        close() { save(); removeEventListener('pagehide', save); },
         set(key, value) { more[key] = value; changed = true; },
         // A line begins at (x, y) on the picture of what is drawn (js/landings/marks.js), or goes on to there
         add(begins, { x, y }, deep) { if (!begins && Math.hypot(x - lastX, y - lastY) < APART) return; lastX = x; lastY = y; points.push([(x % TAU + TAU) % TAU, Math.min(Math.PI, Math.max(0, y)), Math.round(deep * 127) + (begins ? 128 : 0)]); changed = true; },

@@ -5,7 +5,11 @@ import { brief } from '../shaders.js';
 
 const sheet = new THREE.PlaneGeometry(2, 2), leaf = new THREE.Mesh(sheet), page = new THREE.Scene().add(leaf), eye = new THREE.Camera(); leaf.frustumCulled = false;
 
-export const picture = (width, height, more = {}) => new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, ...more });
+// Whatever a place makes for itself goes on its list, so that it can all be given back when the place is forgotten (js/surface.js)
+let list = null;
+export const listIn = made => { list = made; };
+export const listed = thing => { list?.push(thing); return thing; };
+export const picture = (width, height, more = {}) => listed(new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, depthBuffer: false, wrapS: THREE.RepeatWrapping, ...more }));
 export const brush = (glsl, uniforms = {}, more = {}) => new THREE.ShaderMaterial({ uniforms, fragmentShader: brief(glsl), vertexShader: 'void main(){ gl_Position=vec4(position.xy,0.,1.); }', depthTest: false, depthWrite: false, ...more });
 
 // Has the browser build these brushes side by side, each for the picture it will paint. Resolves when they are ready

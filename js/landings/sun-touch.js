@@ -3,6 +3,7 @@
 
 import * as THREE from 'three';
 import { clamp, damp, reducedMotion } from '../helpers.js';
+import { listed } from './bake.js';
 import { smooth } from './detail.js';
 import { DEPTH, groundY, ROUND } from './sun-floor.js';
 import { FIRE, measure, threads } from './sun-plasma.js';
@@ -75,7 +76,7 @@ void main(){ float s=vAt.x, t=how.y, foot=abs(s-.5)*2., cool=smoothstep(1.4,7.,t
     lit*=max(exp(-vSide*vSide*2.2)-.1,0.)*vFaint*vLook.x*smoothstep(0.,4.,vLook.y+2.); gl_FragColor=vec4(fire(.85-cool*.75,lit)*lit*.85,min(lit*.5,.5)); }`;
 
 export function *createTouch(group, floor) {
-    const data = new Float32Array(POINTS * 8), way = new THREE.DataTexture(data, POINTS, 2, THREE.RGBAFormat, THREE.FloatType); way.needsUpdate = true;
+    const data = new Float32Array(POINTS * 8), way = listed(new THREE.DataTexture(data, POINTS, 2, THREE.RGBAFormat, THREE.FloatType)); way.needsUpdate = true;
     const own = { value: 0 }, uniforms = { time: own, way: { value: way } }, field = { time: own, spot: { value: new THREE.Vector4(0, -400, 100, 0) }, how: { value: new THREE.Vector4(0, -1, 0, 0) } };
     const rope = threads(46, POINTS * FINER, ROPE_VERTEX, ROPE_FRAGMENT, uniforms, i => [(i * .618) % 1, i < 2 ? .1 : ((i * 7) % 44 + .5) / 44, (i * .371) % 1, i < 2 ? 1 : 0]);   // the two that are not threads are the gas round them
     const drip = threads(POINTS * 5, 14, DRIP_VERTEX, DRIP_FRAGMENT, uniforms, i => [i % POINTS, THREE.MathUtils.seededRandom(), THREE.MathUtils.seededRandom(), THREE.MathUtils.seededRandom()]);

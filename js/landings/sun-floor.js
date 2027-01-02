@@ -2,6 +2,7 @@
 // Everything is to scale: one grain is 1000 km wide, you hover 5200 km up, and the horizon is where it would be.
 
 import * as THREE from 'three';
+import { listed } from './bake.js';
 import { NOISE } from './detail.js';
 import { createGranules } from './granules.js';
 
@@ -101,7 +102,7 @@ void main(){
 }`;
 
 export function *createFloor(group, time) {
-    const dust = new THREE.DataTexture(new Uint8Array(256 * 256 * 4), 256, 256); yield;
+    const dust = listed(new THREE.DataTexture(new Uint8Array(256 * 256 * 4), 256, 256)); yield;
     dusty(dust.image.data); Object.assign(dust, { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true, anisotropy: 8, needsUpdate: true }); yield;
     const granules = createGranules({ value: dust });
     const uniforms = { time, grains: { value: granules.texture }, dust: { value: dust }, spotAt: { value: SPOT }, quake: { value: new THREE.Vector4() }, pull: { value: new THREE.Vector4(0, 0, 1, 0) }, flare: { value: new THREE.Vector4(0, 0, 1, -1) }, flareWay: { value: new THREE.Vector3(1, 0, 1) }, heat: { value: 0 }, yaw: { value: 0 }, wide: { value: 1 } };

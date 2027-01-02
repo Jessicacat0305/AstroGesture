@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { renderer } from '../scene.js';
 import { clamp } from '../helpers.js';
 import { NOISE, TAU } from './detail.js';
-import { brush, dab, mixPaint, picture } from './bake.js';
+import { brush, dab, listed, mixPaint, picture } from './bake.js';
 
 export const REACH = [1.7, 1.7 * Math.exp(Math.PI)];   // metres: nearer than this is under your feet, and further than that too flat to draw on
 const WIDE = Math.min(renderer.capabilities.maxTextureSize, 16384) >= 16384 && !matchMedia('(pointer: coarse)').matches ? 4096 : 2048, HIGH = WIDE / 2, COPY = WIDE / 8, STRIPS = 32;
@@ -48,7 +48,7 @@ vec2 curve(vec2 p,vec2 a,vec2 b,vec2 c){ vec2 u=b-a, v=a-2.*b+c, w=u*2., d=a-p; 
 // bend: GLSL with a `vec2 bend(vec2 at)`, how far a stroke is pushed aside at a spot, for lines that aren't smooth. settle: null where nothing ever moves. pens: more things than a finger that leave their mark, each a name and its own `dig`. looks: what else `dig` and `settle` need to know here, as uniforms
 export function makeMarks({ dig = SAND, settle = WIND, life = 45, pens = {}, looks = {}, bend = '' } = {}) {
     const map = picture(WIDE, HIGH), before = copyOf(COPY, COPY), row = copyOf(WIDE, HIGH / STRIPS + 2), cells = new Uint8Array(CELLS[0] * CELLS[1]), lives = new Float32Array(cells.length);
-    const drawn = new THREE.DataTexture(cells, ...CELLS, THREE.RedFormat); drawn.magFilter = drawn.minFilter = THREE.LinearFilter; drawn.wrapS = THREE.RepeatWrapping; drawn.unpackAlignment = 1; drawn.needsUpdate = true;
+    const drawn = listed(new THREE.DataTexture(cells, ...CELLS, THREE.RedFormat)); drawn.magFilter = drawn.minFilter = THREE.LinearFilter; drawn.wrapS = THREE.RepeatWrapping; drawn.unpackAlignment = 1; drawn.needsUpdate = true;
     const head = `precision highp sampler2D; ${SIZES} uniform sampler2D before; uniform vec2 from; uniform float life, dt;${NOISE}`;
     const penFor = dig => brush(`${head} uniform vec2 a,b,c,deep; uniform float turn,wide;${CURVE}${bend}${dig}
         void main(){ vec4 m=texelFetch(before,ivec2(gl_FragCoord.xy-from),0); vec2 at=vec2(gl_FragCoord.xy*${(TAU / WIDE).toFixed(9)}+vec2(turn,0.)), q=curve(at${bend && '+bend(at)'},a,b,c); gl_FragColor=dig(m,q.x/wide,q.y,mix(deep.x,deep.y,q.y)*smoothstep(0.,.06,at.y),at); }`,
@@ -107,4 +107,4 @@ export function makeMarks({ dig = SAND, settle = WIND, life = 45, pens = {}, loo
         warm() { for (const b of [pen, rest, ...Object.values(others)]) { map.scissorTest = true; map.scissor.set(0, 0, 1, 1); dab(map, b); map.scissorTest = false; } this.clear(); },   // the card's first use of each takes a moment
     };
 }
-function copyOf(width, height) { const t = new THREE.FramebufferTexture(width, height); t.type = THREE.HalfFloatType; return t; }
+function copyOf(width, height) { const t = listed(new THREE.FramebufferTexture(width, height)); t.type = THREE.HalfFloatType; return t; }
