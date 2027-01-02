@@ -46,19 +46,20 @@ vec3 worldSky(vec3 ray,float angle){
 
 // --- Ripples ---
 // A map of the directions round you. r: how dense the haze is there, more or less than usual, g: how fast that changes, b and a: how it slopes to the east and up. It moves as waves do, and they run through each other. Towards the poles of the map they die down
-const SIZE = [1024, 512], SPEED = .30, WAVES = `uniform sampler2D was; uniform vec3 tip, tail; uniform float push, dt;
-vec4 see(ivec2 p){ return texelFetch(was,ivec2((p.x+${SIZE[0]})%${SIZE[0]},clamp(p.y,0,${SIZE[1] - 1})),0); }
+const SIZE = [1024, 512], SPEED = .30, WAVES = `uniform sampler2D was; uniform vec3 tip, tail; uniform float push, dt, keep;
+vec4 see(ivec2 p){ return texelFetch(was,ivec2((p.x+${SIZE[0]})%${SIZE[0]},clamp(p.y,0,${SIZE[1] - 1})),0)*keep; }
 void main(){ ivec2 p=ivec2(gl_FragCoord.xy); vec2 at=gl_FragCoord.xy/vec2(${SIZE[0]}.,${SIZE[1]}.); float yaw=(at.x-.5)*6.2831853, up=(at.y-.5)*3.14159265, wide=1./max(cos(up),.60); const float STEP=${(Math.PI / SIZE[1]).toFixed(7)};
   vec4 c=see(p), e=see(p+ivec2(1,0)), w=see(p-ivec2(1,0)), n=see(p+ivec2(0,1)), s=see(p-ivec2(0,1)); vec2 lap=((e.rg+w.rg-2.*c.rg)*wide*wide+n.rg+s.rg-2.*c.rg)/(STEP*STEP);
   vec3 v=vec3(sin(yaw)*cos(up),sin(up),-cos(yaw)*cos(up)), a=tip-tail; float k=clamp(dot(v-tail,a)/max(dot(a,a),1e-8),0.,1.), r=length(v-tail-a*k)/.022;
   float speed=c.g+dt*(${(SPEED * SPEED).toFixed(4)}*lap.r+.00012*lap.g-.42*c.g-push*(1.-r*r)*exp(-r*r)), high=(c.r+dt*speed)*(1.-dt*(.30+12.*smoothstep(1.,1.3,abs(up))));
   gl_FragColor=clamp(vec4(high,speed,vec2((e.r-w.r)*wide,n.r-s.r)/(2.*STEP)),-3.,3.); }`;
 function makeRipples({ finger }) {
-    const pages = [0, 1].map(() => picture(...SIZE, { wrapT: THREE.ClampToEdgeWrapping })), u = { was: { value: null }, tip: { value: new THREE.Vector3(0, 0, -1) }, tail: { value: new THREE.Vector3(0, 0, -1) }, push: { value: 0 }, dt: { value: 1 / 120 } }, wave = brush(WAVES, u), seen = { value: pages[0].texture };
+    const pages = [0, 1].map(() => picture(...SIZE, { wrapT: THREE.ClampToEdgeWrapping })), u = { was: { value: null }, tip: { value: new THREE.Vector3(0, 0, -1) }, tail: { value: new THREE.Vector3(0, 0, -1) }, push: { value: 0 }, dt: { value: 1 / 120 }, keep: { value: 1 } }, wave = brush(WAVES, u), seen = { value: pages[0].texture };
     const from = new THREE.Vector3(), to = new THREE.Vector3(); let owed = 0, rest = 0, touched = false, beat = 0;
     const step = () => { u.was.value = pages[0].texture; dab(pages[1], wave); pages.reverse(); seen.value = pages[0].texture; };
     return {
         seen, ready: () => mixPaint([[wave, pages[1]]]), warm: step,
+        arrive() { u.push.value = u.keep.value = rest = owed = 0; touched = false; step(); u.keep.value = 1; },   // the haze lies still again
         update(dt) {
             if (finger.touching && !touched) { from.copy(finger.ray); beat = 0; } touched = finger.touching; rest = touched ? 14 : rest - dt; if (rest <= 0) return;
             // A finger that moves skips over it like a stone over water; one that stays still taps, softer and softer
@@ -111,6 +112,7 @@ function makeDiamonds({ site, group, finger, renderHeight }) {
     const gift = stones[GIFT], at = new THREE.Vector3(), goal = new THREE.Vector3(), quaternion = new THREE.Quaternion(), slow = reducedMotion ? .12 : 1; const heard = { sparks: 0 }; let raining = false, age = 0, held = false, dropping = 0;   // all is silent here, but for the one that lands in your hand
     return {
         heard, get held() { return held; },
+        arrive() { for (const s of stones) s.on = false; raining = held = false; much.value = warm.value = dropping = 0; },
         update(dt, clear, wanted, camera) {
             tall.value = renderHeight.value / 2 / Math.tan(rad(camera.fov / 2)); warm.value = damp(warm.value, finger.touching ? 1 : 0, 6, dt); const ahead = Math.atan2(finger.ray.x, -finger.ray.z);
             if (wanted && !raining) { age = 0; for (const s of stones) if (!s.on && s !== gift) { s.on = true; s.yaw = ahead + (rand() - .5) * (s.d > NEAR ? 2.3 : 1.7); s.y = s.d > NEAR || reducedMotion ? s.d * (rand() * 1.5 - .6) : s.d * (.72 + .9 * rand()); } } raining = wanted; if (wanted) age += dt;
@@ -147,13 +149,13 @@ export default {
         yield; const diamonds = makeDiamonds(world); yield ripples.ready();
         let clear = 0, wide = 0, due = 2.5, yaw = 0, from = 0;
         return {
-            sky, heard: diamonds.heard, draws: ray => ray.y < .06, warm: [ripples.warm], update(dt, time, camera) {
+            sky, heard: diamonds.heard, draws: ray => ray.y < .06, warm: [ripples.warm], arrive() { ripples.arrive(); diamonds.arrive(); clear = wide = warm.value = glint.value.w = 0; due = 2.5; }, update(dt, time, camera) {
                 // It clears from your finger outwards, and comes back everywhere at once
                 const wanted = finger.touching && (finger.still > .3 || diamonds.held); if (wanted && clear < .02) { hole.value.set(...finger.ray, 0); wide = 0; }
                 clear = damp(clear, wanted ? 1 : 0, wanted ? 2.4 : 1.1, dt); wide = wanted ? Math.min(3.8, wide + dt * (.5 + wide * 1.5)) : wide * Math.exp(-dt * .9); hole.value.w = clear < .004 ? 0 : wide;
                 warm.value = damp(warm.value, finger.touching ? 1 : 0, 6, dt); ripples.update(dt);
                 // Now and then, far away in the haze, one catches the Sun as it falls: a promise of what you find when you hold still
-                due -= dt; if (due < -2.6 || clear > .1) due = 4 + 4 * rand(); else if (due < 0) { if (!glint.value.w) { camera.getWorldDirection(ahead); yaw = Math.atan2(ahead.x, -ahead.z) + (rand() - .5) * .8; from = .07 + .16 * rand(); } const t = -due / 2.6; ahead.copy(direction(yaw, from - (reducedMotion ? 0 : .15 * t))); glint.value.set(ahead.x, ahead.y, ahead.z, 1e-4 + Math.sin(Math.PI * t) * (.3 + 4.5 * Math.max(0, Math.sin(t * 19)) ** 6)); } if (due > 0) glint.value.w = 0;
+                if (!reducedMotion) due -= dt; if (due < -2.6 || clear > .1) due = 4 + 4 * rand(); else if (due < 0) { if (!glint.value.w) { camera.getWorldDirection(ahead); yaw = Math.atan2(ahead.x, -ahead.z) + (rand() - .5) * .8; from = .07 + .16 * rand(); } const t = -due / 2.6; direction(yaw, from - .15 * t, ahead); glint.value.set(ahead.x, ahead.y, ahead.z, 1e-4 + Math.sin(Math.PI * t) * (.3 + 4.5 * Math.max(0, Math.sin(t * 19)) ** 6)); } if (due > 0) glint.value.w = 0;
                 diamonds.update(dt, clamp(wide / 1.6), wanted, camera);
             },
         };

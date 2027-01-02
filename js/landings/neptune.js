@@ -51,7 +51,7 @@ vec3 deck(vec2 q){
   float edge=exp(-pow((rolled-1.12)*5.,2.))*smoothstep(.15,.95,dot(o/max(r,.01),normalize(vec2(-.35,.94))))+.8*exp(-dot((o-vec2(-.25,.05))*vec2(3.,8.),(o-vec2(-.25,.05))*vec2(3.,8.)));
   return mix(c,vec3(.62,.76,.92),edge*smoothstep(.40,.62,fine)*.85); }
 vec3 worldSky(vec3 ray,float angle){
-  float flat_=abs(ray.y)<.002?.002:ray.y; vec2 way=ray.xz/flat_, gx=wound(dFdx(way))*.8, gy=wound(dFdy(way))*.8; vec3 air=haze(ray);
+  vec2 way=ray.xz/(abs(ray.y)<.002?.002:ray.y), gx=wound(dFdx(way))*.8, gy=wound(dFdy(way))*.8; vec3 air=haze(ray);
   vec2 own; float star=points(ray,130.,.022,70.,own); vec3 col=vec3(.003,.007,.020)+mix(vec3(1.,.86,.70),vec3(.72,.85,1.),own.y)*star*(.3+1.3*own.y*own.y);
   if(ray.y<-.012){
     float t=(${DECK}.+high)/-ray.y; vec2 q=ray.xz*t, hx=gx*(${DECK}.+high), hy=gy*(${DECK}.+high), o=(q-eyeAt.xy)/max(eyeAt.z,1.); float r=length(o), sunny=1.; vec3 c; vec2 into=normalize(ray.xz)*(ray.y<-.05?1.:0.)*length(ray.xz)/-ray.y;
@@ -95,7 +95,7 @@ export default {
         const sky = buildSky(world, SKY, { from, across, high, grains: { value: trace.noise }, drawn: trace.drawn, eyeAt, spot: { value: SPOT }, triton: { value: TRITON } });
         let open = 0; const heard = { rub: 0, whirl: 0 };
         return {
-            sky, heard, draws: ray => ray.y < -.01, warm: [trace.warm], update(dt, time, camera) {
+            sky, heard, draws: ray => ray.y < -.01, warm: [trace.warm], arrive() { trace.arrive(); open = 0; }, update(dt, time, camera) {
                 // Hold still and the deck opens under your finger. An eye that is still closing elsewhere closes first
                 const { ray } = finger, still = finger.touching ? finger.still : 0, t = DECK / Math.max(.17, -ray.y), flat = t / Math.hypot(ray.x, ray.z) * Math.sqrt(1 - Math.min(ray.y, -.17) ** 2), x = ray.x * flat, z = ray.z * flat, e = eyeAt.value, here = open < .02 || Math.hypot(x - e.x, z - e.y) < t * .09, on = still > .25 && here;
                 if (on && open < .02) e.set(x, z, 0);

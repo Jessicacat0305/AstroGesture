@@ -5,7 +5,7 @@
 // them, with noise that the wind carries. Of each 2x2 points of the picture one is done per frame. Your eyes only turn, so the others can be taken from the last one.
 import * as THREE from 'three';
 import { renderer } from '../scene.js';
-import { clamp, damp } from '../helpers.js';
+import { clamp, damp, reducedMotion } from '../helpers.js';
 import { brief } from '../shaders.js';
 
 export const KM = .03;   // kilometres to one unit of the scene
@@ -91,6 +91,7 @@ void main(){ float yaw=(at.x-.5)*6.2831853, up=(at.y-.5)*3.14159265, c=max(cos(u
   vec2 slope=vec2(ROLL(w+e*h)-ROLL(w-e*h),ROLL(w+n*h)-ROLL(w-n*h))/(2.*h);
   vec2 air=here.gb+vec2(-slope.y,slope.x)*.0105;
   vec3 blown=(wind-v*dot(wind,v))*abs(v.y); if(shear>0.){ float lane=dot(v.xz,normalize(vec2(-wind.z,wind.x)))/max(abs(v.y),.06); blown*=1.+shear*(texture(grains,vec3(lane*1.3,.37,time*.01)).b+.6*texture(grains,vec3(lane*4.1,.81,time*.01)).a-.8); } air+=vec2(dot(blown,e),dot(blown,n));   // and the wind takes it along, faster where the layer of cloud is nearer to you. Some lanes of it run ahead of others, which draws things out into threads
+  ${reducedMotion ? 'air=here.gb;' : ''}   // with Reduce Motion nothing but your finger moves it
   vec2 back=at-air*dt*vec2(1./c,1.)*vec2(.15915494,.31830989); vec4 mild=texture(from,back), low=mild, high=mild;
   for(int i=0;i<4;i++){ vec4 q=texture(from,back+px*1.5*vec2(i%2*2-1,i/2*2-1)); low=min(low,q); high=max(high,q); }
   vec4 s=clamp(mix(sharp(from,back),mild,.25),low,high);   // never more than what was there, or the sharp edges would ring
@@ -177,23 +178,23 @@ export const GLOBE = `vec4 globe(vec3 ray,vec3 m,float size){ float b=dot(ray,m)
 
 /* The map of what your finger draws in the air, by itself. brush: how wide your finger is, in radians, heal: how many seconds it takes to close again. wind: what carries it off (kilometres a second, for each one of height between you and that layer),
    shear: how unevenly, calm: how soon the air there rests, moving: it only draws while it moves.
-   Gives back: drawn and touched (for shaders), noise (round heads in r and g, soft hills in b and a), rub (how loudly your finger goes through cloud, if there is any below that height), update(dt, time) and warm */
+   Gives back: drawn and touched (for shaders), noise (round heads in r and g, soft hills in b and a), rub (how loudly your finger goes through cloud, if there is any below that height), arrive (to be called whenever you land), update(dt, time) and warm */
 export function* makeTrace(world, { brush = .058, heal = 13, wind = new THREE.Vector3(), shear = 0, calm = 1.1, moving = false }) {
     const noise = yield* makeGrains(), map = () => new THREE.WebGLRenderTarget(...DRAWN, { ...half, wrapS: THREE.RepeatWrapping }), maps = [map(), map()], drawn = { value: maps[0].texture }, touched = { value: 0 }, keep = { value: 0 };
     const pen = pass(DRAW, { from: { value: null }, grains: { value: noise.texture }, tip: { value: new THREE.Vector3(0, 0, -1) }, tail: { value: new THREE.Vector3(0, 0, -1) }, push: { value: new THREE.Vector3() }, brush: { value: new THREE.Vector2(0, brush) }, dt: { value: 0 }, time: { value: 0 }, heal: { value: heal }, keep, wind: { value: wind }, shear: { value: shear }, calm: { value: calm } });
     yield renderer.compileAsync(pen.scene, still);
-    const { finger } = world, u = pen.u, tail = new THREE.Vector3(); let pressed = 0, left = 0, last = 0;
+    const { finger } = world, u = pen.u, tail = new THREE.Vector3(); let pressed = 0, left = 0;
     return {
         noise: noise.texture, drawn, touched,
         rub: top => finger.touching && finger.ray.y < top ? .5 * clamp(finger.speed / 1.6) ** .6 : 0,
         warm: () => { u.from.value = maps[0].texture; pen.draw(maps[1]); },
+        arrive() { left = keep.value = pressed = 0; },   // another visit: nothing is drawn yet
         update(dt, time) {
-            if (time < last) left = keep.value = 0; last = time;   // another visit
             pressed = damp(pressed, finger.touching ? 1 : 0, finger.touching ? 16 : 9, dt);
             if (finger.touching && u.brush.value.x === 0) tail.copy(finger.ray);
             u.tail.value.copy(tail); u.tip.value.copy(finger.ray); if (finger.touching) u.push.value.lerp(tail.subVectors(finger.ray, tail).divideScalar(Math.max(dt, 1e-3)).clampLength(0, 3), 1 - Math.exp(-dt * 20)); tail.copy(finger.ray);
             u.brush.value.x = pressed < .02 ? 0 : moving ? pressed * clamp(1.6 - finger.still * 4) : pressed; left = finger.touching ? heal * 4 : Math.max(0, left - dt);
-            touched.value = left > 0 ? 1 : 0; if (!left) return;
+            touched.value = left > 0 ? 1 : 0; if (!left && keep.value) return;
             u.time.value = time; u.dt.value = dt; u.from.value = maps[0].texture; pen.draw(maps[1]); maps.reverse(); drawn.value = maps[0].texture; keep.value = 1;
         },
     };
@@ -221,15 +222,15 @@ export function* makeClouds(world, { shape, look, up, uniforms = {}, air = '', r
         now.setSize(w, h); for (const p of past) p.setSize(w * 2, h * 2); screen.value.set(w * 2, h * 2, 0, 0);
         return true;
     };
-    let frame = 0, last = -1;
+    let frame = 0, landed = true;
     const face = new THREE.Matrix3(), lens = new THREE.Matrix3(), eyeWas = new THREE.Vector3(1e9);
     function update(dt, t, camera) {
-        const fresh = fit() || last < 0 || t < last; last = t; time.value = t; trace.update(dt, t);
+        const fresh = fit() || landed; landed = false; time.value = t; trace.update(dt, t);
         const tall = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)); face.setFromMatrix4(camera.matrixWorld); lens.set(tall * camera.aspect, 0, 0, 0, tall, 0, 0, 0, 1);
         turn.value.multiplyMatrices(face, lens); shared.eye.value.copy(camera.position).multiplyScalar(KM);
         const o = OFFSETS[frame % 4]; screen.value.z = o[0]; screen.value.w = o[1]; march.u.frame.value = frame++; march.draw(now);
         gather.u.before.value = past[0].texture; gather.u.moved.value.subVectors(shared.eye.value, eyeWas); gather.u.fresh.value = fresh ? 1 : clamp(gather.u.moved.value.length() * 1.5); eyeWas.copy(shared.eye.value);
         gather.draw(past[1]); past.reverse(); lay.u.picture.value = past[0].texture; was.value.copy(turn.value).invert();
     }
-    return { ...trace, lamps, hues, update, warm: [() => { fit(); trace.warm(); }, () => march.draw(now), () => { gather.u.before.value = past[0].texture; gather.draw(past[1]); }] };
+    return { ...trace, lamps, hues, update, arrive() { trace.arrive(); landed = true; }, warm: [() => { fit(); trace.warm(); }, () => march.draw(now), () => { gather.u.before.value = past[0].texture; gather.draw(past[1]); }] };
 }

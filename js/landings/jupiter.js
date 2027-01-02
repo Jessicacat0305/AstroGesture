@@ -154,7 +154,7 @@ function storm(world, clouds, list, gloom) {
         for (let i = 0; i < 7; i++) { side.set(rand() - .5, (rand() - .5) * .8, rand() - .5).multiplyScalar(spread * 2).add(finger.ray).normalize(); const t = distance(side); if (t < best) { best = t; way.copy(side); } }
         return at.copy(way).multiplyScalar(best + deep);
     }
-    return dt => {
+    return { arrive() { for (const f of flashes) f.age = 9; glow = next = held = mutter = gloom.value = 0; }, update(dt) {
         const { touching } = finger, still = touching ? finger.still : 0; glow = damp(glow, touching ? 1 : 0, touching ? 9 : 4, dt);
         if (touching) { reach = damp(reach, distance(finger.ray), 14, dt); lamps[FINGER].set(0, 0, 0, 0).copy(at.copy(finger.ray).multiplyScalar(reach * .93 - .6)); }
         lamps[FINGER].w = glow < .01 ? 0 : 2 + reach * .13; hues[FINGER].copy(EMBER).multiplyScalar(glow);
@@ -171,7 +171,7 @@ function storm(world, clouds, list, gloom) {
             const k = f.age > 1.4 ? 0 : e * f.power; if (f === struck) { bolt.light.value = f.age > .5 ? 0 : e; bolt.mesh.visible = f.age < .5; } if (k < .003) lamps[i + 1].w = 0; hues[i + 1].copy(BOLT).multiplyScalar(k); bright = Math.max(bright, k * .8);
         });
         weather.flash.value = Math.min(1, bright);
-    };
+    } };
 }
 
 export default {
@@ -190,6 +190,6 @@ export default {
         passingGrains(world.group, world.weather, world.renderHeight, false); yield;
         const list = puffs(), data = new THREE.DataTexture(list, list.length / 4, 1, THREE.RGBAFormat, THREE.FloatType); data.needsUpdate = true;
         const clouds = yield* makeClouds(world, { shape: SHAPE, air: AIR, look: LOOK, up: UP, uniforms: { gloom, shade, puffs: { value: data } } }), thunder = storm(world, clouds, list, gloom);
-        return { sky, wonders: [look], heard, draws: ray => ray.y < .11, warm: clouds.warm, update(dt, time, camera) { near.value = look.near ?? 0; heard.rub = clouds.rub(.3); const way = (time + 52) % 64 - 32; shade.value.set(way * 9, -95 - way * 1.5); thunder(dt); clouds.update(dt, time, camera); } };
+        return { sky, wonders: [look], heard, draws: ray => ray.y < .11, warm: clouds.warm, arrive() { clouds.arrive(); thunder.arrive(); }, update(dt, time, camera) { near.value = look.near ?? 0; heard.rub = clouds.rub(.3); const way = (time + 52) % 64 - 32; shade.value.set(way * 9, -95 - way * 1.5); thunder.update(dt); clouds.update(dt, time, camera); } };
     },
 };

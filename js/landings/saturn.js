@@ -1,7 +1,7 @@
 // Saturn: you hang between thin decks of honey-coloured cloud, in the shadow of the rings, with the Sun low behind them
 import * as THREE from 'three';
 import { planets } from '../bodies.js';
-import { damp } from '../helpers.js';
+import { damp, reducedMotion } from '../helpers.js';
 import { direction, rad, randomFrom } from './detail.js';
 import { GLOBE, makeClouds, POINTS } from './clouds.js';
 import { buildSky, ringDirection, RING_OBSERVER } from './sky.js';
@@ -106,17 +106,17 @@ function makeHalo({ group, site, finger, weather }, veil) {
     const much = { value: new THREE.Vector3() }, mesh = new THREE.Mesh(new THREE.SphereGeometry(9000, 24, 16), new THREE.ShaderMaterial({ uniforms: { sun: { value: site.sun }, much, time: weather.time }, side: THREE.BackSide, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
         vertexShader: 'varying vec3 vRay; void main(){ vRay=position; gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.); }', fragmentShader: ICE }));
     mesh.frustumCulled = false; mesh.renderOrder = 3; group.add(mesh);
-    return dt => {
+    return { arrive() { much.value.set(0, 0, 0); }, update(dt) {
         const t = finger.touching ? finger.still : 0, m = much.value, to = (v, after, up, down) => damp(v, t > after ? 1 : 0, t > after ? up : down, dt);
         m.set(to(m.x, .2, 1.7, .7), to(m.y, .7, 1.5, .8), to(m.z, .9, 1.5, .9)); veil.value = m.x; mesh.visible = m.x > .004;
-    };
+    } };
 }
 
 // --- Stroke the rings ---
-// Ice falls from where you touch them, as it really does: grains that turn as they fall, and flash when a face meets the Sun
+// Ice falls from where you touch them, as it really does: grains that turn as they fall, and flash when a face meets the Sun. With Reduce Motion they hang where they came loose, and go out
 const GRAINS = 700, FALL = `attribute float born, seed; uniform float clock, tall; varying vec3 vCol;
-void main(){ float age=clock-born, life=3.4+1.8*seed, k=age/life; vec3 ray=normalize(position+vec3(.012*sin(seed*80.+age*.9),-.020*age-.017*age*age,0.)*(.6+.8*fract(seed*17.)));
-  float flash=pow(abs(sin(age*(2.2+5.*fract(seed*7.))+seed*40.)),9.), on=step(0.,age)*smoothstep(0.,.10,k)*(1.-smoothstep(.55,1.,k))*smoothstep(-.03,.06,ray.y);
+void main(){ float age=clock-born, life=3.4+1.8*seed, k=age/life, fall=${reducedMotion ? '0.' : 'age'}; vec3 ray=normalize(position+vec3(.012*sin(seed*80.+fall*.9),-.020*fall-.017*fall*fall,0.)*(.6+.8*fract(seed*17.)));
+  float flash=pow(abs(sin(fall*(2.2+5.*fract(seed*7.))+seed*40.)),9.), on=step(0.,age)*smoothstep(0.,.10,k)*(1.-smoothstep(.55,1.,k))*smoothstep(-.03,.06,ray.y);
   vCol=mix(vec3(1.,.80,.52),vec3(.82,.92,1.),fract(seed*29.))*(.34+5.*flash)*on; gl_Position=on<=0.?vec4(9.,9.,9.,1.):projectionMatrix*viewMatrix*vec4(cameraPosition+ray*8000.,1.); gl_PointSize=(1.5+1.5*fract(seed*3.)+1.3*flash)*tall/982.; }`;
 function makeRain({ group, finger, renderHeight }) {
     const rand = randomFrom(31), place = new Float32Array(GRAINS * 3), born = new Float32Array(GRAINS).fill(-99), geometry = new THREE.BufferGeometry(), clock = { value: 0 }; let next = 0, owed = 0;
@@ -124,7 +124,7 @@ function makeRain({ group, finger, renderHeight }) {
     const points = new THREE.Points(geometry, new THREE.ShaderMaterial({ uniforms: { clock, tall: renderHeight }, vertexShader: FALL, fragmentShader: 'varying vec3 vCol; void main(){ vec2 p=gl_PointCoord*2.-1.; gl_FragColor=vec4(vCol*max(0.,1.-dot(p,p)),1.); }', transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending }));
     points.frustumCulled = false; points.renderOrder = 0; group.add(points); const was = new THREE.Vector3(), at = new THREE.Vector3();
     const inRings = ray => { const along = ray.dot(RING_NORMAL); if (along > -.02 || ray.y < .03) return false; const r = at.copy(RING_OBSERVER).addScaledVector(ray, -RING_OBSERVER.dot(RING_NORMAL) / along).length(); return r > 1.26 && r < 2.27; };
-    return { inRings, rain(dt) {
+    return { inRings, arrive() { clock.value += 9; owed = 0; }, update(dt) {   // after 9 seconds they have all gone out
         clock.value += dt; if (!finger.touching || !inRings(finger.ray)) { owed = 0; was.copy(finger.ray); return; }
         owed = Math.min(owed + dt * (30 + 520 * Math.min(1, was.distanceTo(finger.ray) / Math.max(dt, .001))), 24);
         for (; owed > 1; owed--) { at.lerpVectors(was, finger.ray, rand()); for (let k = 0; k < 3; k++) place[next * 3 + k] = at.getComponent(k) + (rand() - .5) * .07; born[next] = clock.value - rand() * dt; next = (next + 1) % GRAINS; }
@@ -148,11 +148,11 @@ export default {
             { name: 'Storm clouds', note: 'High clouds rise above Saturn’s deeper belts', direction: direction(.42, .035) },
         );
         passingGrains(world.group, world.weather, world.renderHeight, false); yield;
-        const clouds = yield* makeClouds(world, { torn: .11, shape: SHAPE, air: AIR, look: LOOK, up: UP, uniforms: { across: { value: SHADOW }, veil }, finger: { brush: .046, heal: 24 }, dense: 2.6, deep: [1.1, .038], stride: 1.6, lights: 3, sharp: .47, steps: 76 }), halo = makeHalo(world, veil), { inRings, rain } = makeRain(world);
+        const clouds = yield* makeClouds(world, { torn: .11, shape: SHAPE, air: AIR, look: LOOK, up: UP, uniforms: { across: { value: SHADOW }, veil }, finger: { brush: .046, heal: 24 }, dense: 2.6, deep: [1.1, .038], stride: 1.6, lights: 3, sharp: .47, steps: 76 }), halo = makeHalo(world, veil), rain = makeRain(world), { inRings } = rain;
         const { flash } = world.weather, { lamps: [, storm], hues: [, glow] } = clouds;   // lightning inside the storm, which you hear as well
         let ringing = 0;   // the falling ice tinkles, now and then
-        return { sky, wonders: [look], heard, draws: ray => ray.y < -.01 || inRings(ray), warm: clouds.warm, update(dt, time, camera) {
+        return { sky, wonders: [look], heard, draws: ray => ray.y < -.01 || inRings(ray), warm: clouds.warm, arrive() { clouds.arrive(); halo.arrive(); rain.arrive(); }, update(dt, time, camera) {
             near.value = look.near ?? 0; heard.rub = clouds.rub(-.01); ringing += world.finger.touching && inRings(world.finger.ray) ? dt * Math.min(world.finger.speed, 1.5) * 4 : 0; if (ringing > 1) { ringing = 0; heard.sparks++; }
-            storm.set(84, -2, -136, flash.value > .01 ? 20 : 0); glow.set(.72, .82, 1).multiplyScalar(flash.value * 2); halo(dt); rain(dt); clouds.update(dt, time, camera); map.value = clouds.drawn.value; } };
+            storm.set(84, -2, -136, flash.value > .01 ? 20 : 0); glow.set(.72, .82, 1).multiplyScalar(flash.value * 2); halo.update(dt); rain.update(dt); clouds.update(dt, time, camera); map.value = clouds.drawn.value; } };
     },
 };
