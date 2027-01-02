@@ -155,7 +155,7 @@ function see(l, now, world) {
         back = Math.hypot(mx, my) > 0.3 ? { x: Math.sign(mx), y: my > 0.3 ? 1 : 0, until: now + DRAG_RETURN_MS } : null;
         const chose = held.fresh && held.parting > 0, opened = held.partedAt; held = null;
         release(false, chose, opened); }
-    if (clear && !closed) fresh = true; known ||= clear && !fist;
+    if (clear && !closed) fresh = true; known ||= hand.tracked && open || clear && !fist;   // a smear makes open fingers look folded, and not the other way round. Only the first picture can look like anything
     const settled = now - releasedAt > SETTLE_AFTER_MS;
 
     // While holding, decide early whether you mean to turn or to zoom, and stick with it until you clearly do the other,
