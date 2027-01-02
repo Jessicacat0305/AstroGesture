@@ -44,7 +44,7 @@ const HAND = [
     { title: 'Land on Mars', say: 'Pinch Mars again to land. Or pinch, hold and push in, like zooming.', demo: 'land', allow: { land: true, zoom: true, turn: true }, planet: true, world: 3,
       goal: () => (landing() ? 1 : 0), stuck: () => eye() || (L.idle > STUCK_S ? 'Point at Mars and do a quick pinch. Or hold the pinch and push towards the camera.' : '') },
     { title: 'Go back', say: 'Tap your thumb to your middle finger, once, to lift off. Keep your first finger up.', demo: 'back', allow: { back: true, turn: true, land: true }, planet: true, world: 3, surface: true,
-      goal: () => (L.landed && surfaceMode() !== 'landed' ? 1 : 0), stuck: () => eye() || (pointer.pressed && pointer.over?.type !== 'ui' ? 'That’s your first finger. Let go, and use your middle finger instead.' : state.hand.pose === 'nearly a back tap' && L.idle > 1.5 ? 'Nearly. Let the tips touch.' : L.idle > STUCK_S ? 'Thumb tip to middle fingertip, like a quiet snap. Or flick your open hand up and back down.' : '') },
+      goal: () => (L.landed && surfaceMode() !== 'landed' ? 1 : 0), stuck: () => eye() || (pointer.pressed && pointer.over?.type !== 'ui' ? 'That’s your first finger. Let go, and use your middle finger instead.' : state.hand.pose === 'nearly a back tap' && L.idle > 1.5 ? 'Nearly. Let the tips touch.' : L.idle > STUCK_S ? 'Thumb tip to middle fingertip, like a quiet snap, with your other fingers open. Or flick your open hand up and back down.' : '') },
 ];
 const MOUSE = [
     { title: 'Click to choose', say: 'Click each light.', demo: 'mclick', allow: {}, orbs: 'choose', goal: () => L.orbs / 3, stuck: () => '' },
