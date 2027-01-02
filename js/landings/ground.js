@@ -104,7 +104,7 @@ void main(){ vec2 g=vAt.xz, uv=around(g); gx=dFdx(g); gy=dFdy(g); vec3 sight=vAt
 
 // Tells where a place's soil, light and stones come from, and builds it all. Gives back { height(x, z), hit(ray), draw(dt), marks, lamp, ... }
 // No wind: then there are no ripples either. wide, sharp: how soft its shadows are far from what throws them, and how much crisper than the picture of them. high, lit, across: more dots and a finer mesh, for a place without haze.
-// keeps: the land may change later on, with ground.again(x, z, near, far)
+// keeps: the land may change later on, with ground.again(which, yaw, wide, near, far)
 export function* layGround(world, { land, look, soil, looks = {}, wind, steep = .07, things, marks: how, wide = .016, sharp = 1, high: tall = HIGH, lit = LIGHT, across = ACROSS, keeps = false }) {
     const { group, site, finger } = world, { sun } = site, flat = Math.hypot(sun.x, sun.z), w = new THREE.Vector2(...wind ?? [1, 0]).normalize(), RIPPLED = wind ? RIPPLES : 1;
     const along = new THREE.Vector3((sun.x * w.x + sun.z * w.y) / flat, (-sun.x * w.y + sun.z * w.x) / flat, sun.y / flat);   // the Sun, as the ripples see it

@@ -23,7 +23,7 @@ const GRAVITY = 3.7, HOLD = .55, QUAKE = 2.5;   // metres a second, each second;
 const LAND = `${SPOKES}${HIT_LAND}
 vec4 hash4(vec2 p){ vec4 q=fract(p.xyxy*vec4(.1031,.1030,.0973,.1099)); q+=dot(q,q.wzxy+33.33); return fract((q.xxyz+q.yzzw)*q.zywx); }
 // A crater, u radii from its middle: how high the ground is (in radii), and how much of what was thrown out lies there. fresh: old ones are worn down by all that fell on them since
-vec2 crater(float u,float fresh){ if(u>2.6) return vec2(0.); float out_=exp((1.-u)*3.1)*(1.-smoothstep(1.7,2.6,u)), sharp=u<1.?-.36+.45*pow(u,2.3):.09*out_, worn=-.15*(1.-smoothstep(.1,1.12,u))+.030*exp(-pow((u-1.08)/.26,2.)); return vec2(mix(worn,sharp,fresh),fresh*(u<1.?.25*smoothstep(.5,1.,u):out_)); }
+vec2 crater(float u,float fresh){ if(u>2.6) return vec2(0.); float out_=exp((1.-u)*3.1)*(1.-smoothstep(1.7,2.6,u)), sharp=u<1.?-.36+.45*pow(u,2.3):.09*out_, w=(u-1.08)/.26, worn=-.15*(1.-smoothstep(.1,1.12,u))+.030*exp(-w*w); return vec2(mix(worn,sharp,fresh),fresh*(u<1.?.25*smoothstep(.5,1.,u):out_)); }
 vec3 field(vec2 p,float cell,float seed,float many){ float a=seed*2.4; vec2 q=mat2(cos(a),sin(a),-sin(a),cos(a))*p/cell+seed*17.3, base=floor(q-.5); vec3 sum=vec3(0.);
   for(int i=0;i<4;i++){ vec2 c=base+vec2(i&1,i>>1); vec4 h=hash4(c+seed*91.); if(h.x>many) continue; vec2 d=q-c-.5-(h.yz-.5)*.5; float R=mix(.07,.285,h.w*h.w*h.w), u=length(d)/R; if(u>2.6) continue; u*=1.+.05*sin(atan(d.y,d.x)*3.+h.x*40.)+.03*sin(atan(d.y,d.x)*7.+h.y*50.);
     float fresh=fract(h.x*37.7); fresh=fresh>.80?1.:fresh*.55; vec2 k=crater(u,fresh); sum+=vec3(k.x*R*cell,k.y*step(.99,fresh),0.); }
@@ -34,7 +34,7 @@ const vec4 CRATERS[OWN]=vec4[OWN](vec4(96.,-262.,64.,1.),vec4(-330.,-1020.,330.,
 const vec4 CHAINS[2]=vec4[2](vec4(20.,-84.,-.80,6.5),vec4(-150.,-250.,-2.05,15.)), HOLLOWS[3]=vec4[3](vec4(-42.,-132.,30.,3.),vec4(190.,-420.,95.,8.),vec4(-330.,-1020.,210.,5.));   // x, z, which way and how far apart; x, z, how wide
 const float SCARP=.40;   // which way it runs off
 vec4 land(vec2 p){ float r=length(p), y=42.*exp(-r*r/17000.)-r*r/4879400., bright=0., late=0., old=1.;
-  for(int i=0;i<${HITS};i++){ vec4 c=hits[i]; if(c.z<=0.) continue; vec2 d=p-c.xy; float u=length(d)/c.z; old=min(old,smoothstep(.8,2.2,u)); }
+  for(int i=0;i<${HITS};i++){ vec4 c=hits[i]; if(c.z<=0.) continue; vec2 d=p-c.xy; float u=length(d)/c.z; old=min(old,mix(1.,smoothstep(.8,2.2,u),i==int(fresh.x)?fresh.y:1.)); }
   float cell=.42; for(int i=0;i<14;i++){ float big=cell/max(r,2.), seen=smoothstep(.010,.030,big)*(1.-.92*smoothstep(1.2,5.,big)); if(seen>0.){ vec3 f=field(p,cell,float(i)+1.,.10+.75*smoothstep(.30,.72,noise2(p/(cell*5.)+float(i)*7.3))); y+=f.x*seen*mix(1.-.9*smoothstep(9000.,15000.,r),old,step(cell,300.)); bright+=f.y*seen*old; } cell*=2.25; }
   for(int i=0;i<OWN;i++){ vec4 c=CRATERS[i]; vec2 d=p-c.xy; float u=length(d)/c.z; if(u<16.){ float a=atan(d.y,d.x); u*=1.+.035*sin(a*3.+c.x)+.025*sin(a*8.+c.y)+.02*sin(a*13.+c.z); vec2 k=crater(u,c.w); y+=k.x*c.z; if(c.w==1.) bright+=strewn(d,u,c.z)*.45; } }
   // What a great impact throws out comes down again in rows
@@ -50,14 +50,14 @@ vec4 land(vec2 p){ float r=length(p), y=42.*exp(-r*r/17000.)-r*r/4879400., brigh
   float tall=1950.*(.72+.50*noise2(vec2(s/12000.+7.,2.))), t=n/2600.; if(t>0.){ float up=min(t,1.), cut=abs(noise2(vec2(s/610.+1.1*noise2(p/900.),n/3900.))-.5)*2., most=up*(1.-up)*4.;
     float face=pow(up,1.25); face+=.05*sin(up*9.4+4.*noise2(vec2(s/1900.,3.)))*up*(1.-up)*4.; y+=tall*face-130.*(1.-cut)*(1.-cut)*most+(190.*(hills(p/820.+5.)-.5)+70.*(hills(p/210.)-.5))*smoothstep(0.,.25,up)*smoothstep(-.1,.3,1.-t+.1)-max(0.,n-2600.)*.030; }
   // The rim of a basin, far off on the other side
-  float range=smoothstep(15000.,21000.,r)*(1.-smoothstep(29000.,39000.,r))*smoothstep(.25,.85,abs(atan(p.x,-p.y)-SCARP)), crag=1.-abs(2.*hills(p*.00021+11.)-1.); y+=range*(200.+1500.*crag*crag);
+  if(r>15000.){ float range=smoothstep(15000.,21000.,r)*(1.-smoothstep(29000.,39000.,r))*smoothstep(.25,.85,abs(atan(p.x,-p.y)-SCARP)), crag=1.-abs(2.*hills(p*.00021+11.)-1.); y+=range*(200.+1500.*crag*crag); }
   return vec4(y,bright,late,0.); }`;
 
 const SOIL = `uniform vec4 strike; uniform vec3 how; uniform float front; uniform sampler2D pocks;
 Soil soil(Soil s,vec2 g,float r,float far,vec2 kind,vec4 trace){
   float broad=noise2(g*.0021+5.)*.40+noise2(g*.017)*.35+noise2(g*.11)*.25, fresh=trace.y;
   // Pocked and rough all over, as finely as you can just make out from here
-  float size=log2(far*.42), k=floor(size), f=size-k, n_=exp2(-k), calm=1.-smoothstep(0.,.4,fresh); float plain=1.-.85*fresh*abs(dot(normalize(gx),normalize(gy))); vec2 hx=gx*n_, hy=gy*n_, h=g*n_+k*.37; vec4 grain=mix(textureGrad(pocks,h,hx,hy),textureGrad(pocks,h*.5+.13,hx*.5,hy*.5),f);
+  float size=log2(far*.42), k=floor(size), f=size-k, n_=exp2(-k), calm=1.-smoothstep(0.,.4,fresh); float plain=1.; if(fresh>.01) plain-=.85*fresh*abs(dot(normalize(gx),normalize(gy))); vec2 hx=gx*n_, hy=gy*n_, h=g*n_+k*.37; vec4 grain=mix(textureGrad(pocks,h,hx,hy),textureGrad(pocks,h*.5+.13,hx*.5,hy*.5),f);
   s.lean+=grain.xy*mix(.35,1.,calm)*plain;
   s.color=mix(vec3(.060,.050,.042),vec3(.122,.104,.088),smoothstep(.28,.72,broad)); s.color=mix(s.color,vec3(.50,.47,.435),clamp(1.25*kind.x,0.,1.)*.92); s.color=mix(s.color,vec3(.245,.268,.300),clamp(-kind.x,0.,1.)*.9); s.color=mix(s.color,vec3(.50,.47,.435),clamp(1.25*kind.y*(1.-smoothstep(front*.8,front,length(g-strike.xz))),0.,1.)*.92); s.color*=.60+.80*grain.z;
   s.color*=1.-.30*fresh;
@@ -90,9 +90,9 @@ void rock(inout vec3 n,inout vec3 color,inout float open,float far){ vec3 p=vLoc
 export default {
     kind: 1, caption: 'On Mercury', detail: 'The Sun looks 2.6 times as wide as it does from Earth.', tint: 0x211f24,
     readings: ['430 °C in sunlight, −180 °C at night', '38% of your Earth weight', 'No air at all', '176 Earth days from one sunrise to the next'],
-    sunNote: '2.6 times as wide as from Earth', sun: direction(0.47, 0.172), sunSize: rad(0.69), pitch: -0.10, height: 2.8, near: .6, way: { from: 2200, glide: 1.9 }, fov: 50,
+    sunNote: '2.6 times as wide as from Earth', sun: direction(0.47, 0.172), sunSize: rad(0.69), pitch: -0.10, height: 2.8, near: .6, far: 42000, way: { from: 2200, glide: 1.9 }, fov: 50,
     *build(world) {
-        const { landmarks } = world, kept = keep('astrogesture-mercury'), { sky, wonders, update: turnSky } = yield* mercurySky(world);
+        const kept = keep('astrogesture-mercury'), { sky, wonders, update: turnSky } = yield* mercurySky(world);
         const pocks = picture(1024, 1024, { wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8 }), ink = brush(POCKS, { dots: { value: pocks.width } }); yield* paint(pocks, ink, 8); ink.dispose();
         const ground = yield* layGround(world, { land: LAND, look: LOOK, soil: SOIL, looks: { ...strikeLooks(kept), pocks: { value: pocks.texture } }, high: [2048, 1024], lit: [3072, 1792], across: 156, wide: .024, sharp: 2, keeps: true, marks: { dig: CUT, settle: null }, *things(ground) {
             const stone = rockFace({ look: LOOK, skin: ROCK }, ground);
@@ -100,7 +100,7 @@ export default {
         } });
         const { lamp, marks } = ground, dust = makeDust(world, ground, { look: LOOK, wind: [0, 0], tint: [.42, .39, .35], puffs: 0 }), strike = makeStrike(world, ground, { look: LOOK, kept }), heard = { rub: 0, whirl: 0, sparks: 0, thumps: 0, force: 0 };
         yield marks.ready(); marks.warm(); yield; yield* kept.again(marks, THREE); ground.kept = (begins, pen, deep) => kept.add(begins, pen, deep);
-        const before = { x: 0, z: 0, on: false }, { finger } = world; let stood = 0, ready = false, shook = 9, owed = 0;
+        const before = { x: 0, z: 0, on: false }, { finger } = world; let stood = 0, ready = false, touched = false, shook = 9, owed = 0;
         // What a cut throws up. Nothing holds it up: each grain flies its own arc and lies still again
         function throwUp(spot, x, z, dt) {
             const fast = Math.hypot(x, z), push = Math.min(1, fast / (spot.r * 1.2)), wide = spot.r * .016; if (fast < spot.r * .05) return;
@@ -111,9 +111,9 @@ export default {
         return { sky, ground, wonders, heard, arrive: () => { stood = 0; ready = false; strike.rest(); }, touch: k => { dust.burst(k); heard.thumps++; heard.force = k; }, draws: ray => !!ground.hit(ray), update(dt, t, camera) {
             turnSky(dt, t);
             const spot = ground.draw(dt), was = strike.age; if (spot) lamp.set(spot.x * .97, spot.y + spot.r * .055, spot.z * .97, Math.min(1, lamp.w + dt * 5)); else lamp.w = Math.max(0, lamp.w - dt * 3);
-            const vx = spot && before.on ? (spot.x - before.x) / dt : 0, vz = spot && before.on ? (spot.z - before.z) / dt : 0; if (spot && before.on && !reducedMotion) throwUp(spot, vx, vz, dt);
+            const vx = spot && before.on ? (spot.x - before.x) / Math.max(dt, 1e-3) : 0, vz = spot && before.on ? (spot.z - before.z) / Math.max(dt, 1e-3) : 0; if (spot && before.on && !reducedMotion) throwUp(spot, vx, vz, dt);
             // It comes where you hold still, once you have moved: not because a mouse happens to lie there when you land
-            stood += dt; if (finger.speed > .12 || finger.touching && !before.on && stood > .5) ready = true;
+            stood += dt; if (finger.speed > .12 || finger.touching && !touched && stood > 2) ready = true; touched = finger.touching;
             if (ready && finger.touching && finger.still > HOLD && finger.ray.y < .03) { const far = ground.hit(finger.ray, 2.8, 6000); if (strike.call(finger.ray, far?.r ?? 6000)) ready = false; }
             if (spot) Object.assign(before, { x: spot.x, z: spot.z }); before.on = !!spot; strike.update(dt); if (strike.busy && was < QUAKE && strike.age >= QUAKE) tremble();
             shook += dt; if (shook < 2 && !reducedMotion) { const k = .035 * Math.exp(-shook * 2.1) * Math.min(1, shook * 9); camera.position.y += k * Math.sin(shook * 47); camera.position.x += k * .6 * Math.sin(shook * 39 + 1); camera.updateMatrixWorld(); }
