@@ -22,8 +22,10 @@ vec4 dig(vec4 m,float q,float t,float deep,vec2 at){ vec2 p=piece(at*17.+bend(at
   m.w=max(m.w,(1.-smoothstep(.02,.085,p.x))*smoothstep(.1,.5,near)*(1.-in_)); return m; }`;
 // And before the lava there is only a hair, which runs on ahead of your finger
 export const HAIR = `uniform float now; vec4 dig(vec4 m,float q,float t,float deep,vec2 at){ float c=(1.-smoothstep(.045,.10,q))*(1.-m.z); if(c>.3&&m.w<.2) m.y=now; m.w=max(m.w,c*deep); m.x=min(m.x,mix(m.x,-DUG*.16,c*deep)); return m; }`;
+// How long ago that was. A dot keeps its moment only roughly, so the newest may seem to be still to come
+const SINCE = `float since(float y){ return max(0.,mod(now-y+1.,${ROUND}.)-1.); }`;
 // It stays for a minute, and then grit fills it
-export const HEAL = `uniform float now; vec4 settle(vec4 m,vec4 around,float dt){ float age=mod(now-m.y,${ROUND}.); if(age>70.) m.xzw*=exp(-dt*.085); return m; }`;
+export const HEAL = `uniform float now; ${SINCE} vec4 settle(vec4 m,vec4 around,float dt){ if(since(m.y)>70.) m.xzw*=exp(-dt*.085); return m; }`;
 
 // How rock glows, from dull red to white-gold. k: 0 to about 1.5
 export const EMBER = 'vec3 ember(float k){ k=max(k,0.); return vec3(6.4,2.35,.52)*vec3(k*k,k*k*k,k*k*k*k); }';
@@ -31,8 +33,8 @@ export const EMBER = 'vec3 ember(float k){ k=max(k,0.); return vec3(6.4,2.35,.52
 export const LAVALIGHT = `uniform vec4 lava[${LAMPS}]; uniform float molten;
 vec3 lavalight(vec3 p,vec3 n){ if(molten<.01||dot(p.xz,p.xz)>4900.) return vec3(0.); vec3 sum=vec3(0.); for(int i=0;i<${LAMPS};i++){ vec4 l=lava[i]; if(l.w<.01) continue; vec3 d=l.xyz-p; float q=dot(d,d), size=.0021*dot(l.xz,l.xz), k=1.+q/size; sum+=vec3(1.,.30+.14*l.w,.05+.05*l.w)*l.w*(max(0.,dot(n,d)/sqrt(q+1e-6))+.10)/(k*sqrt(k)); } return sum*5.5; }`;
 // What you see of it. s.glow: its light
-export const MOLTEN = `
-void molten_(inout Soil s,vec2 g,float r,vec4 trace){ float in_=smoothstep(.24,.70,trace.z), split=clamp(trace.w,0.,1.)*(1.-in_), age=mod(now-trace.y,${ROUND}.); if(in_<.01&&split<.01) return;
+export const MOLTEN = `${SINCE}
+void molten_(inout Soil s,vec2 g,float r,vec4 trace){ float in_=smoothstep(.24,.70,trace.z), split=clamp(trace.w,0.,1.)*(1.-in_), age=since(trace.y); if(in_<.01&&split<.01) return;
   vec2 at=vec2(atan(g.x,-g.y),log(r))*vec2(1.,.8); float deep_=exp(-age*.11);
   s.color*=1.-.90*split; s.open*=1.-.6*split; s.glow+=ember(.62*deep_)*split*split*step(age,60.);
   if(in_<.01) return;

@@ -15,12 +15,12 @@ export const OVER = 26;                      // seconds, until all of it is dark
 export const MOUNTAIN = `
 const vec2 MAAT=vec2(${AT[0].toFixed(1)},${AT[1].toFixed(1)});
 float mountain(vec2 p){ vec2 d=p-MAAT; float r=length(d); if(r>${MAAT.wide * 1.2}.) return 0.; float a=atan(d.y,d.x), R=r*(1.+.10*(noise2(vec2(a*2.6+9.,1.))-.5)+.05*(noise2(vec2(a*9.,r*.0004))-.5)), k=max(0.,1.-R/${MAAT.wide}.), y=${MAAT.tall}.*pow(k,${STEEP});
-  float gully=abs(noise2(vec2(a*17.+2.*noise2(vec2(r*.0011,a*3.)),r*.00035))-.5)*2., rough=hills(p*.0021); y-=(1.-gully)*(1.-gully)*170.*smoothstep(0.,.25,k)*smoothstep(1.,.75,k); y+=(rough-.5)*150.*smoothstep(0.,.2,k);
+  float gully=abs(noise2(vec2(a*17.+2.*noise2(vec2(r*.0011,a*3.)),r*.00035))-.5)*2., rough=hills(p*.0021); y-=(1.-gully)*(1.-gully)*170.*smoothstep(0.,.25,k)*(1.-smoothstep(.75,1.,k)); y+=(rough-.5)*150.*smoothstep(0.,.2,k);
   float rim=r+190.*(noise2(vec2(a*3.,7.))-.5)+70.*(noise2(vec2(a*11.,2.))-.5); return min(y,2960.+.10*rim+120.*noise2(vec2(a*5.,4.)))-420.*(1.-smoothstep(560.,820.,rim)); }`;
 // Its rivers lie on a picture that hangs upright behind it: u to the side, v up. In each dot: x how near the middle of a river, y how far along it, z the warm rock beside it, w the one that never stops
 export const RIVERS = `uniform sampler2D rivers; uniform vec4 flow;   // flow: how far the lava has got, how hot it is, and a clock
-vec3 running(vec3 p){ vec2 side=vec2(${Math.cos(MAAT.yaw).toFixed(5)},${Math.sin(MAAT.yaw).toFixed(5)}), uv=vec2(dot(p.xz-MAAT,side)/${2 * ACROSS}.+.5,p.y/${MAAT.tall}.); if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.) return vec3(0.); vec4 l=texture2D(rivers,uv);
-  float here=smoothstep(0.,.05,flow.x-l.y)*flow.y, tip=exp(-pow((flow.x-l.y-.03)*16.,2.))*flow.y, beat=.55+.75*noise2(vec2(l.y*46.-flow.z*.9,uv.x*40.)); float thread=l.w*(.42+.16*noise2(vec2(l.y*30.-flow.z*.35,2.)));
+vec3 running(vec3 p){ if(dot(p.xz,MAAT)<0.) return vec3(0.); vec2 side=vec2(${Math.cos(MAAT.yaw).toFixed(5)},${Math.sin(MAAT.yaw).toFixed(5)}), uv=vec2(dot(p.xz-MAAT,side)/${2 * ACROSS}.+.5,p.y/${MAAT.tall}.); if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.) return vec3(0.); vec4 l=texture2D(rivers,uv);
+  float here=smoothstep(0.,.05,flow.x-l.y)*flow.y, front=(flow.x-l.y-.03)*16., tip=exp(-front*front)*flow.y, beat=.55+.75*noise2(vec2(l.y*46.-flow.z*.9,uv.x*40.)); float thread=l.w*(.42+.16*noise2(vec2(l.y*30.-flow.z*.35,2.)));
   return ember(l.x*(.80*here*beat+.45*tip+thread))+vec3(1.25,.20,.022)*l.z*l.z*(here*.8+tip+thread*.55); }`;
 const RIVER = {
     vertexShader: 'attribute vec4 how; varying vec4 vHow; void main(){ vHow=how; gl_Position=vec4(position.xy,0.,1.); }',
@@ -51,17 +51,19 @@ function drawRivers() {
 const COLUMN = look => ({
     vertexShader: 'varying vec3 vAt; varying vec2 vKm; void main(){ vKm=position.xy; vec4 w=modelMatrix*vec4(position,1.); vAt=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
     fragmentShader: brief(`varying vec3 vAt; varying vec2 vKm; uniform vec3 sun, how; uniform float time; ${NOISE}${look}
+        // Smoke this thick is made of lumps, which melt into each other. xy: which way it is turned here, z: how far it bulges
+        vec3 lump(vec2 q){ vec2 c=floor(q); vec3 sum=vec3(0.,0.,1e-4); for(int i=0;i<9;i++){ vec2 o=c+vec2(i%3-1,i/3-1); float one=hash21(o); vec2 d=q-o-.5-.7*(vec2(one,hash21(o+17.3))-.5); float h=1.-dot(d,d)*mix(.9,2.1,fract(one*13.7)); float w=exp(5.*h); sum+=vec3(d*w,w); } return vec3(sum.xy/sum.z,clamp(log(sum.z)*.2-.12,0.,1.)); }
         void main(){ float t=how.x; vec2 p=vKm; vec3 ray=normalize(vAt-cameraPosition); float tall=2.7*(1.-exp(-t*.36))*(.35+.65*how.y);
         // Smoke: up in a column, and out as a flat roof once the air is as warm as it is
         float roof=min(2.7,.55*t), y=p.y+.35, wide=.20+.16*max(y,0.)+.05*t*smoothstep(0.,1.5,y), x=p.x-.10*y*y; vec2 q=vec2(p.x*1.15-y*.12,y*1.15-t*.16);
-        float column=exp(-x*x/(wide*wide))*smoothstep(roof+.3,roof-.5,y), out_=min(5.,.5+.40*max(0.,t-3.)), flat_=exp(-pow((y-roof+.12*abs(x)/out_)/(.30+.05*min(t,9.)),2.))*(1.-smoothstep(out_*.55,out_*1.25,abs(x)))*smoothstep(3.,7.,t);
-        float some=max(column,flat_), n=.5, m=.5; if(some>.08){ vec2 w_=vec2(noise2(q*1.1+3.),noise2(q*1.1+vec2(9.,1.+t*.02))); n=hills(q*1.5+w_*.5); m=hills((q+vec2(.05,-.09))*1.5+w_*.5); }
-        float thick=clamp(some*2.3-(1.-n)*1.25,0.,1.)*how.z*smoothstep(-.2,.15,p.y);
-        float fireNear=exp(-length(vec2(x*.9,max(0.,y-tall*.55)))*1.15), relief=clamp(.5+(n-m)*3.2,0.,1.); vec3 smoke=mix(vec3(.026,.011,.005),vec3(.130,.054,.018),relief*.9)+vec3(2.0,.22,.016)*how.y*fireNear*(.20+1.0*(1.-relief))+vec3(.10,.015,.002)*how.y;
+        float column=exp(-x*x/(wide*wide))*(1.-smoothstep(roof-.5,roof+.3,y)), out_=min(5.,.5+.40*max(0.,t-3.)), lie=(y-roof+.12*abs(x)/out_)/(.30+.05*min(t,9.)), flat_=exp(-lie*lie)*(1.-smoothstep(out_*.55,out_*1.25,abs(x)))*smoothstep(3.,7.,t);
+        float some=max(column,flat_), body=.5; vec2 face=vec2(0.,1.); if(some>.04){ vec2 w_=vec2(noise2(q*1.3+3.),noise2(q*1.3+vec2(9.,1.+t*.02)))-.5; vec3 a_=lump(q*2.1+w_*1.3), b_=lump(q*4.9+w_*2.6+7.), c_=lump(q*11.+w_*5.+3.); body=a_.z*.50+b_.z*.32+c_.z*.18; face=a_.xy*1.3+b_.xy*.85+c_.xy*.35; }
+        float thick=smoothstep(.0,.34,some*1.55-(1.-body)*.95)*how.z*smoothstep(-.2,.15,p.y);
+        float crease=.25+.75*smoothstep(.15,.80,body); vec2 to=vec2(0.,tall*.55)-p; float off=length(to); to/=max(off,.05); float lit=max(0.,dot(face,to)+.18); vec3 smoke=(mix(vec3(.014,.007,.005),vec3(.105,.046,.018),clamp(.45+.75*face.y,0.,1.))+vec3(2.1,.21,.014)*how.y*(lit*exp(-off*.75)*1.3+.25*exp(-off*1.3)))*crease;
         // Fire
-        float u=p.y/max(tall,.05), core=(.055+.10*u+.20*u*u)*(.6+.4*how.y), s=p.x/core, strand=noise2(vec2(s*3.2+2.*noise2(vec2(s,p.y*2.-t*1.1)),p.y*3.2-t*1.9))*.6+noise2(vec2(s*8.,p.y*6.-t*3.1))*.4, jet=exp(-s*s*1.5)*smoothstep(1.06,.62,u+.38*(strand-.5))*smoothstep(-.12,.02,p.y)*smoothstep(0.,.35,u+.3);
+        float u=p.y/max(tall,.05), core=(.055+.10*u+.20*u*u)*(.6+.4*how.y), s=p.x/core, strand=noise2(vec2(s*3.2+2.*noise2(vec2(s,p.y*2.-t*1.1)),p.y*3.2-t*1.9))*.6+noise2(vec2(s*8.,p.y*6.-t*3.1))*.4, jet=exp(-s*s*1.5)*(1.-smoothstep(.62,1.06,u+.38*(strand-.5)))*smoothstep(-.12,.02,p.y)*smoothstep(0.,.35,u+.3);
         float k=how.y*jet*(.55+1.05*strand); vec3 col=smoke*thick, fire_=ember(k*.74)+vec3(1.2,.13,.009)*how.y*exp(-length(vec2(p.x,(p.y-tall*.4)*.55))*2.3)*.55;
-        float a=thick*.95; col=haze(col/max(a,1e-3),ray,length(vAt-cameraPosition)*.22)*a; gl_FragColor=vec4(col+fire_*(1.-a*.45)*min(1.,how.y*3.),a); }`),
+        float a=thick*.95; col=haze(col/max(a,1e-3),ray,length(vAt-cameraPosition)*.13)*a; gl_FragColor=vec4(col+fire_*(1.-a*.45)*min(1.,how.y*3.),a); }`),
 });
 // What flies out of it, each clot a short stroke along its way. The air holds it back, and it sinks more than it falls
 const CLOTS = {
