@@ -17,7 +17,7 @@ const flat = new THREE.PlaneGeometry(2, 2), still = new THREE.Camera();
 const FLAT = 'out vec2 at; void main(){ at=position.xy*.5+.5; gl_Position=vec4(position.xy,0.,1.); }';
 function pass(fragmentShader, uniforms, more = {}) {
     const scene = new THREE.Scene(), material = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms, vertexShader: FLAT, depthTest: false, depthWrite: false, blending: THREE.NoBlending, ...more,
-        fragmentShader: `precision highp sampler3D;\nin vec2 at; out vec4 o;\n${fragmentShader}` });
+        fragmentShader: `precision highp sampler2D; precision highp sampler3D;\nin vec2 at; out vec4 o;\n${fragmentShader}` });
     const mesh = new THREE.Mesh(flat, material); mesh.frustumCulled = false; scene.add(mesh);
     return { scene, material, u: uniforms, draw(target, layer = 0) { const was = renderer.getRenderTarget(); renderer.setRenderTarget(target, layer); renderer.render(scene, still); renderer.setRenderTarget(was); } };
 }
@@ -28,7 +28,7 @@ function volume(w, h, d, how) {
 
 // A picture looked up along a curve that keeps its edges sharp (Catmull-Rom), however often it is done
 export const SHARP = `vec4 sharp(sampler2D m,vec2 uv){ vec2 size=vec2(textureSize(m,0)), s=uv*size, t=floor(s-.5)+.5, f=s-t, a=f*(-.5+f*(1.-.5*f)), b=1.+f*f*(-2.5+1.5*f), c=f*(.5+f*(2.-1.5*f)), e=f*f*(-.5+.5*f), g=b+c; vec2 l=(t-1.)/size, k=(t+c/g)/size, r=(t+2.)/size;
-  return (texture(m,vec2(k.x,l.y))*g.x*a.y+texture(m,vec2(l.x,k.y))*a.x*g.y+texture(m,k)*g.x*g.y+texture(m,vec2(r.x,k.y))*e.x*g.y+texture(m,vec2(k.x,r.y))*g.x*e.y)/(g.x*a.y+a.x*g.y+g.x*g.y+e.x*g.y+g.x*e.y); }`;
+  return (textureLod(m,vec2(k.x,l.y),0.)*g.x*a.y+textureLod(m,vec2(l.x,k.y),0.)*a.x*g.y+textureLod(m,k,0.)*g.x*g.y+textureLod(m,vec2(r.x,k.y),0.)*e.x*g.y+textureLod(m,vec2(k.x,r.y),0.)*g.x*e.y)/(g.x*a.y+a.x*g.y+g.x*g.y+e.x*g.y+g.x*e.y); }`;
 
 // --- Noise ---
 // Round heads with creases between them, small ones on big ones (r: big, g: finer), and two smooth ones. It repeats without a seam
@@ -61,7 +61,7 @@ const PLACE = `uniform vec2 up; const float NEAR=12., WIDE=3.75;
 vec3 placed(vec3 p){ vec2 q=p.xz/NEAR, s=log(abs(q)+sqrt(q*q+1.))*sign(q)/WIDE; return vec3(s*.5+.5,(p.y-up.x)/(up.y-up.x)); }
 vec3 found(vec3 s){ vec2 q=(s.xy*2.-1.)*WIDE; q=.5*(exp(q)-exp(-q))*NEAR; return vec3(q.x,mix(up.x,up.y,s.z),q.y); }`;
 const SHADE = `uniform sampler3D raw; uniform vec3 sun; uniform float slice;
-float d(vec3 p){ return texture(raw,placed(p)).r; }
+float d(vec3 p){ return textureLod(raw,placed(p),0.).r; }
 void main(){ vec3 p=found(vec3(at,slice)); vec4 f=texture(raw,vec3(at,slice)); float deep=0., t=2.6, sky=0., all=0.;
   for(int i=0;i<30;i++){ vec3 q=p+sun*t; if(q.y>up.y) break; float h=.9+t*.055; deep+=clamp(.35-d(q)/(1.+t*.03),0.,1.)*h; t+=h; }
   for(int i=0;i<15;i++){ float a=float(i%5)*2.5133+float(i/5), r=3.2*pow(2.1,float(i/5)); vec3 v=normalize(vec3(cos(a),i%5==0?2.:.55,sin(a))); float w=i%5==0?1.6:1.; sky+=w*clamp(.5+d(p+v*r)/(r*.8),0.,1.); all+=w; }
@@ -87,17 +87,17 @@ void main(){ float yaw=(at.x-.5)*6.2831853, up=(at.y-.5)*3.14159265, c=max(cos(u
   vec3 a=tip-tail; float k=clamp(dot(v-tail,a)/max(dot(a,a),1e-8),0.,1.), r=length(v-tail-a*k)/brush.y; if(max(max(most.r,most.a),max(most.g,most.b))<.003&&(brush.x<=0.||r>3.5)){ o=vec4(0.); return; }
   // Air runs round the hills of a slowly changing landscape, so that it curls and never piles up. It does so everywhere: if it stood still outside what you drew, the edges would be stuck and turn square
   float h=.032; vec3 w=v*1.1+vec3(0.,time*.006,0.);
-  #define ROLL(q) (texture(grains,ASLANT*(q)).b+.5*texture(grains,(q)*ASLANT*2.3+.3).a)
+  #define ROLL(q) (textureLod(grains,ASLANT*(q),0.).b+.5*textureLod(grains,(q)*ASLANT*2.3+.3,0.).a)
   vec2 slope=vec2(ROLL(w+e*h)-ROLL(w-e*h),ROLL(w+n*h)-ROLL(w-n*h))/(2.*h);
   vec2 air=here.gb+vec2(-slope.y,slope.x)*.0105;
-  vec3 blown=(wind-v*dot(wind,v))*abs(v.y); if(shear>0.){ float lane=dot(v.xz,normalize(vec2(-wind.z,wind.x)))/max(abs(v.y),.06); blown*=1.+shear*(texture(grains,vec3(lane*1.3,.37,time*.01)).b+.6*texture(grains,vec3(lane*4.1,.81,time*.01)).a-.8); } air+=vec2(dot(blown,e),dot(blown,n));   // and the wind takes it along, faster where the layer of cloud is nearer to you. Some lanes of it run ahead of others, which draws things out into threads
+  vec3 blown=(wind-v*dot(wind,v))*abs(v.y); if(shear>0.){ float lane=dot(v.xz,normalize(vec2(-wind.z,wind.x)))/max(abs(v.y),.06); blown*=1.+shear*(textureLod(grains,vec3(lane*1.3,.37,time*.01),0.).b+.6*textureLod(grains,vec3(lane*4.1,.81,time*.01),0.).a-.8); } air+=vec2(dot(blown,e),dot(blown,n));   // and the wind takes it along, faster where the layer of cloud is nearer to you. Some lanes of it run ahead of others, which draws things out into threads
   ${reducedMotion ? 'air=here.gb;' : ''}   // with Reduce Motion nothing but your finger moves it
-  vec2 back=at-air*dt*vec2(1./c,1.)*vec2(.15915494,.31830989); vec4 mild=texture(from,back), low=mild, high=mild;
-  for(int i=0;i<4;i++){ vec4 q=texture(from,back+px*1.5*vec2(i%2*2-1,i/2*2-1)); low=min(low,q); high=max(high,q); }
+  vec2 back=at-air*dt*vec2(1./c,1.)*vec2(.15915494,.31830989); vec4 mild=textureLod(from,back,0.), low=mild, high=mild;
+  for(int i=0;i<4;i++){ vec4 q=textureLod(from,back+px*1.5*vec2(i%2*2-1,i/2*2-1),0.); low=min(low,q); high=max(high,q); }
   vec4 s=clamp(mix(sharp(from,back),mild,.25),low,high);   // never more than what was there, or the sharp edges would ring
-  vec2 soft=vec2(0.); for(int i=0;i<4;i++) soft+=texture(from,back+px*3.*vec2(i%2*2-1,i/2*2-1)).gb*.25; s.gb=mix(s.gb,soft,.5);   // air drags along the air beside it
+  vec2 soft=vec2(0.); for(int i=0;i<4;i++) soft+=textureLod(from,back+px*3.*vec2(i%2*2-1,i/2*2-1),0.).gb*.25; s.gb=mix(s.gb,soft,.5);   // air drags along the air beside it
   s*=keep; s.r*=exp(-dt/heal); s.r-=sign(s.r)*min(abs(s.r),dt*.005); s.gb*=exp(-dt*calm); s.a*=exp(-dt/3.2);
-  if(brush.x>0.){ r*=.58+.5*texture(grains,v*2.9).b+.35*texture(grains,v*5.3+.4).a; float fast=length(push);
+  if(brush.x>0.){ r*=.58+.5*textureLod(grains,v*2.9,0.).b+.35*textureLod(grains,v*5.3+.4,0.).a; float fast=length(push);
     float hole=exp(-r*r*r*r*.9)*brush.x, rim=exp(-(r-1.5)*(r-1.5)*8.)*.5*brush.x*(1.-smoothstep(-.1,.25,s.r));
     s.r=max(s.r-rim*min(1.,dt*16.),mix(s.r,max(s.r,hole),1.-exp(-dt*70.)));
     vec3 o=v-tip; vec2 q=vec2(dot(o,e),dot(o,n)), m=vec2(dot(push,e),dot(push,n)); float l=length(q)/brush.y;
@@ -116,15 +116,15 @@ ${PLACE}${WAY}
 void further(vec3 p,inout vec4 f);
 vec4 opening(vec3 v){ return touched>0.?textureLod(drawn,mapped(v),0.):vec4(0.); }
 float cloud(vec3 p,float far,float base,vec4 f,int fine);
-// Light from the lamps, with one look towards each for what stands in between. The first is at your finger, in front of the cloud; the others are inside it and shine through
+// Light from the lamps, with one look towards each for what stands in between. The first is at your finger, in front of the cloud; the others are inside it and shine through, held back where they are brightest so that the folds of the cloud still show
 vec3 lamplight(vec3 p,float far,float base,vec4 f){ vec3 sum=vec3(0.); for(int i=0;i<LAMPS;i++){ vec4 a=lamp[i]; if(a.w<=0.) continue; vec3 v=a.xyz-p; float r=length(v), k=r/a.w; if(k>2.6) continue;
-  float h=min(a.w*.16,r*.6); sum+=lampHue[i]*exp(-k*k*.9)/(.16+k*k)*.16*(i==0?.12+.88*exp(-max(0.,-cloud(p+v/r*h,far,base,f,1))*1.3):.4+2.*exp(-max(0.,-cloud(p+v/r*h*.6,far,base,f,1))*.7))*smoothstep(2.6,2.,k); } return sum/(1.+.16*max(sum.r,sum.b)); }
+  float h=min(a.w*.16,r*.6); vec3 light=lampHue[i]*exp(-k*k*.9)/(.16+k*k)*.16; if(i>0) light/=1.+.4*light.b; sum+=light*(i==0?.12+.88*exp(-max(0.,-cloud(p+v/r*h,far,base,f,1))*1.3):.4+2.*exp(-max(0.,-cloud(p+v/r*h*.6,far,base,f,1))*.7))*smoothstep(2.6,2.,k); } return sum/(1.+.16*max(sum.r,sum.b)); }
 // Sunlight scattered towards you: once, and what is left of it after many times. tau: how much cloud it came through, c: the cosine of how far you look from the Sun
 float lobe(float c,float g){ float q=1.+g*g-2.*g*c; return (1.-g*g)/(q*sqrt(q)); }
 float scatter(float tau,float c){ float s=0., a=1., b=1., e=1.; for(int i=0;i<3;i++){ s+=a*exp(-tau*b)*(.62*lobe(c,.78*e)+.38*lobe(c,-.22*e)); a*=.56; b*=.30; e*=.5; } return s; }
 // How open the cloud is that way, for the light that comes from everywhere
 float openness(vec3 p,vec3 way,float far,float base,vec4 f){ return exp(-max(0.,-cloud(p+way*(.7+far*.008),far,base+way.y*.5,f,1))*1.15); }
-vec4 form(vec3 p){ vec4 f=texture(forms,placed(p)); further(p,f); return f; }`;
+vec4 form(vec3 p){ vec4 f=textureLod(forms,placed(p),0.); further(p,f); return f; }`;
 const WALK = `
 // Your hole: the first so many kilometres of cloud along your sight are gone, or it bulges towards you. What sticks out of the big forms belongs to them, so it is measured from HULL outside them
 const float HULL=4.5;
