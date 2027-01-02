@@ -5,12 +5,13 @@
 // and moves the pointer and the hand you see. Both are passed to interaction.js.
 
 import * as THREE from 'three';
-import { state } from './state.js';
+import { openSky, state } from './state.js';
 import { pointTo, press, release, zoomBy, hidePointer, pointer, choosing, holdingSun } from './interaction.js';
 import { surfaceMode } from './surface.js';
 import { cyclePlanet, goBack, setCamera, showHold } from './ui.js';
 import { openCamera, closeCamera, pictures } from './webcam.js';
 import { follower, shaper } from './follow.js';
+import { steering } from './steer.js';
 import { tap } from './answers.js';
 import { clamp, damp, mix, spring } from './helpers.js';
 
@@ -169,11 +170,12 @@ function see(l, now) {
     // Open-hand flick sideways: next / previous planet
     if (wasUnseen && smear / late * SWIPE_MS > SWIPE_TRAVEL) for (const p of path) p.t += clamp(late - pictures.each * 1.5, 0, SWIPE_UNSEEN_MS);
     const loose = raised && !holding && !fist && up.filter(Boolean).length >= 3;
+    if (steering()) { path = []; flick = null; }   // held at the side to turn the view: neither its way there nor its way back is a flick
     path = path.filter(p => now - p.t < SWIPE_MS); path.push({ ax, ay, t: now, loose });
     const start = path[0], sx = (ax - start.ax) * aspect / size, sy = (ay - start.ay) / size;
     const dir = Math.sign(sx), since = now - lastSwipe;
     if (pointer.over?.type === 'ui') uiAt = now;
-    const free = loose && start.loose && settled && state.isSelectionMode && pointer.over?.type !== 'ui' && now - foundAt > SWIPE_REST_MS;
+    const free = loose && start.loose && settled && state.isSelectionMode && !openSky() && pointer.over?.type !== 'ui' && now - foundAt > SWIPE_REST_MS;   // among the stars your hand goes all over the sky
     // Standing on a planet, a sideways flick would yank you off it, so only the back tap or a flick up leaves
     const returning = back && now < back.until;
     if (!flick && free && !surfaceMode() && !(returning && dir === -back.x) && Math.abs(sx) > SWIPE_TRAVEL && Math.abs(sx) > Math.abs(sy) * 2.5 && since > (dir === lastDir ? SWIPE_COOLDOWN_MS : SWIPE_RETURN_MS)) flick = { go: () => cyclePlanet(dir), t: now, dir, up: false, start, far: 0 };
