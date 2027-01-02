@@ -19,7 +19,7 @@ const WAIT = { free: .28, near: .45, right: 1.1 };   // how many seconds at the 
 const OPEN = [.5, .65];                             // no more closed than this your hand turns the view, and then goes on turning it: a relaxed hand is never quite open, nor quite still
 const SPEED = { home: .62, world: .8, stars: .5, ground: .6 }, BACK = 1.8;   // in radians a second; and from the stars down to the worlds so many times as quick
 const STARTS = 3.4, STOPS = 12, FALLS = 4.5;        // how gently it gets going, how soon it stands still, and how quickly your eyes come down again when you didn't reach up far enough, per second
-const LOWERED = -.35, STANDS = .5;                  // on the ground your eyes come down again when your hand is lower than this. And in the open sky, how long your hand has to stand still below the row
+const LOWERED = -.35, STANDS = .5, STILL = .25, CORNER = .15;   // on the ground your eyes come down again when your hand is lower than this. How long your hand has to stand still below the row in the open sky, and at the top before you go up: a hand on its way to the side often passes along the top. And from how much turning on you are in a corner
 const AWAY_S = 1.5;                                 // gone for longer than this, it is a hand that has only just come up
 const CLEAR = 4, LINGERS = .9, RETURNS = 1.6;       // how quickly everything in front of the stars steps back, how many seconds it stays away after you have looked, and how quickly it comes again
 
@@ -33,7 +33,7 @@ function place() {
     if (!state.started || state.film || state.sheet || isFlying() || !state.allow.turn) return null;
     const down = surfaceMode(); return down ? down === 'landed' ? 'ground' : null : state.figure ? 'stars' : state.isSelectionMode ? 'world' : 'home';
 }
-let armed = false, last = null, stoodAt = 0, stood = 0, gone = 0, waited = 0, on = false, vx = 0, vy = 0, lingers = 0;   // on: you have been at the edge for long enough
+let armed = false, last = null, stoodAt = 0, stood = 0, gone = 0, waited = 0, on = false, vx = 0, vy = 0, lingers = 0, rising = false;   // on: you have been at the edge for long enough
 export const steering = () => Math.abs(vx) + Math.abs(vy) > .05;
 
 // --- What you can do here, one thing at a time, until you have done it ---
@@ -62,9 +62,10 @@ export function updateSteer(dt) {
     if (Math.abs(pointer.x - stoodAt) > .05) { stoodAt = pointer.x; stood = 0; } else stood += dt; const buttons = onControls(), below = free && openSky() && pointer.y < -FULL && stood > STANDS;
     // On the ground your eyes come back down with your hand, for that is where it draws. Not while it points at something in the sky that you can lean in to
     const low = free && where === 'ground' && pointer.y < LOWERED && raised() > .01 && !lens.near, x = free && !buttons && pointer.y > -BEGINS ? out(pointer.x) : 0, up = free && !buttons ? out(pointer.y) : 0;
-    const y = up > 0 ? where === 'ground' || state.allow.stars && atlas.has('Ori') ? up : 0 : below || low ? -1 : 0;
+    // At the top you go up, but not from a corner, where you are turning, nor while your hand still goes sideways. Once you are on your way it may do both
+    const top = up > 0 && (where === 'ground' || state.allow.stars && atlas.has('Ori')), y = top ? rising || where === 'ground' || openSky() || Math.abs(x) < CORNER && stood > STILL ? up : 0 : below || low ? -1 : 0;
     // And once the view turns, whatever passes under your hand doesn't stop it
-    waited = x || y ? waited + dt : 0; const wait = !over || below || furthest ? WAIT.free : over.type === 'planet' && !over.loose && worlds[over.index] !== state.targetPlanet ? WAIT.right : WAIT.near, speed = SPEED[where] * (reducedMotion ? .6 : 1); on = waited > 0 && (on || waited > wait);
+    waited = x || y || top ? waited + dt : 0; const wait = !over || below || furthest ? WAIT.free : over.type === 'planet' && !over.loose && worlds[over.index] !== state.targetPlanet ? WAIT.right : WAIT.near, speed = SPEED[where] * (reducedMotion ? .6 : 1); on = !!(x || y) && (on || waited > wait); rising = on && y > 0;
     if (!where) vx = vy = 0;
     vx = damp(vx, on ? x : 0, on && x ? STARTS : STOPS, dt); vy = damp(vy, on ? y : 0, on && y ? STARTS : STOPS, dt); if (Math.abs(vx) + Math.abs(vy) < .002) vx = vy = 0;
     went += Math.abs(vx) * speed * dt || 0; if (went > .5) have('side'); if (openSky()) have('top');
@@ -72,7 +73,7 @@ export function updateSteer(dt) {
     if (vy < .05 && state.reach) { state.reach *= Math.exp(-FALLS * dt); if (state.reach < 3e-4) state.reach = 0; }
 
     const level = v => v ? on ? .4 + .6 * Math.abs(v) : .34 * clamp(waited / wait) : 0, w = innerWidth, h = innerHeight;
-    shine(side, level(x), x > 0 ? w : 0, (1 - pointer.y) / 2 * h, dt); shine(end, low ? 0 : level(y), (pointer.x + 1) / 2 * w, y > 0 ? 0 : h, dt);
+    shine(side, level(x), x > 0 ? w : 0, (1 - pointer.y) / 2 * h, dt); shine(end, low ? 0 : y || !top || Math.abs(x) >= CORNER ? level(y) : .34 * clamp(waited / wait), (pointer.x + 1) / 2 * w, top || y > 0 ? 0 : h, dt);
 
     // What lies between you and the stars steps back while you look at them
     const look = openSky() ? 1 : where !== 'home' ? 0 : Math.max(lit() ? 1 : 0, pointer.dragging || Math.abs(vx) > .1 || y > 0 ? .8 : 0, clamp(state.reach / REACH)), { gaze } = shared;

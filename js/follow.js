@@ -110,3 +110,27 @@ export function shaper() {
         reset() { q = now = was = old = null; },
     };
 }
+
+// A camera takes its pictures on a beat, but the dates they come with can be up to a whole picture's time late, now and then, and never early. A hand would seem to leap each time.
+// So this listens for the beat, and answers when the picture that says it was taken at `date` must have been. It may miss pictures in between. Where most of them are off the beat it has changed, or there is none: then the dates stay as they are until it is found again
+const BEAT = { early: 0.5, late: 0.04, learn: 0.006, room: 0.25, near: 0.15, lost: 0.6, hears: 10 };   // how much of what a picture is off by moves the beat, if it is early and if it is late, and how much of it changes its pace; how early one may be, as a share of the beat; within how much of it one is on it; how many may be off it; and how many pictures it takes to find it
+export function beat() {
+    const { early, late, learn, room, near, lost, hears } = BEAT; let last = -1e9, given = -1e9, steps = [], each = 0, at = 0, off = 0;
+    const listen = date => {
+        const step = date - last; last = date; if (step <= 0 || step > 500) { steps = []; each = 0; return date; }
+        steps.push(step); if (steps.length > hears) steps.shift();
+        if (!each) {
+            if (steps.length < hears) return date;
+            const usual = [...steps].sort((a, b) => a - b)[hears >> 1], sum = list => list.reduce((a, b) => a + b);
+            each = sum(steps) / sum(steps.map(s => Math.max(1, Math.round(s / usual)))); at = date; off = 0; return date;
+        }
+        // A camera that slows down in the dark may go on at a pace that only now and then falls in with the old one. The last few then agree with each other, and not with the beat
+        const few = steps.slice(-4), mean = few.reduce((a, b) => a + b) / few.length, many = mean / each; if (few.every(s => Math.abs(s - mean) < near * each) && Math.abs(many - Math.max(1, Math.round(many))) > near) { each = 0; steps = few; return date; }
+        const n = Math.max(1, Math.floor((date - at) / each + room)), by = date - at - n * each;
+        off += ((Math.abs(by) > near * each) - off) * 0.07; if (off > lost) { each = 0; steps = []; return date; }
+        if (by < -0.5 * each) return at = date;   // the one before was later than it seemed
+        at += n * each + by * (by < 0 ? early : late); each += clamp(by, -0.2 * each, 0.2 * each) * learn / n;
+        return Math.min(at, date);
+    };
+    return date => given = Math.max(date < given - 200 ? 0 : given + 1, listen(date));
+}

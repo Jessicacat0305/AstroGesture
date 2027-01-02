@@ -4,6 +4,7 @@
 // picture, as they are in the picture and in metres. Nothing is uploaded. What the points mean is worked out in gestures.js.
 
 import { state } from './state.js';
+import { beat } from './follow.js';
 
 const CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.9';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
@@ -171,17 +172,17 @@ function watch(from, seen, changed) {
     };
     let count = 0;   // how many the camera has sent. A page that draws slowly doesn't get to see all of them
     const came = (now, about) => { if (stream !== from) return; const at = performance.now(), sent = Math.max(1, (about?.presentedFrames ?? 0) - count); count = about?.presentedFrames ?? 0; pictures.each += (Math.min((at - pictures.last) / sent, 200) - pictures.each) * 0.04; pictures.last = at; fresh = dated(now, about); look(); };
-    clock = null; before = -1; pictures.last = performance.now(); pictures.each = 33;
+    clock = null; before = -1; steady = beat(); pictures.last = performance.now(); pictures.each = 33;
     if (video.requestVideoFrameCallback) { const next = (now, about) => { came(now, about); if (stream === from) video.requestVideoFrameCallback(next); }; video.requestVideoFrameCallback(next); }
     else { let shown = -1; const next = now => { if (stream !== from) return; if (video.currentTime !== shown) { shown = video.currentTime; came(now); } requestAnimationFrame(next); }; next(performance.now()); }
 }
 
 // When a picture was taken. They arrive a little early or late, and if they were dated by that your hand would seem to speed up and slow down.
-// So the camera's own clock says how far they are apart, and the picture that came through quickest says how that clock runs against ours
-let clock = null, before = -1;
+// So the camera's own clock says how far they are apart, and the picture that came through quickest says how that clock runs against ours. That clock can be late as well, so the dates are put on the beat of the camera
+let clock = null, before = -1, steady = beat();
 function dated(now, { captureTime, mediaTime, presentationTime = now } = {}) {
     const own = captureTime ?? mediaTime * 1000, late = presentationTime - own, ticks = own > before; before = own;
-    if (!ticks) return now;   // it has no clock, or one that stands still
+    if (!ticks) return steady(now);   // it has no clock, or one that stands still
     clock = clock === null || Math.abs(late - clock) > 100 ? late : Math.min(late, clock + 0.05);
-    return own + clock;
+    return steady(own + clock);
 }
