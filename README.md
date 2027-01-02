@@ -148,6 +148,8 @@ While the film plays, Go back leaves it at once, and so does pressing the words 
 
 ![Standing on Mercury under a black sky. Far out on the plain something has just struck, and everything it threw up stands over the horizon as a cone](screenshots/landed-mercury.jpg)
 
+![Standing on Venus under a red sky. The rock has split open behind a hand made of night sky, lava glows in the crack, and on the horizon a volcano throws up fire](screenshots/landed-venus.jpg)
+
 ![Standing on Mars, a star drawn in the sand, and a dust devil winding up under a hand made of night sky](screenshots/landed-mars.jpg)
 
 ![Standing on Earth's coast at golden hour. A wave has just washed away half of a heart that was drawn in the wet sand](screenshots/landed-earth.jpg)
