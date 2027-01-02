@@ -27,6 +27,7 @@ body:not(.ready) > :not(#title, picture, #night, #spark, #film_caption, canvas, 
 .trying, .trying .tip { opacity: .004 !important; pointer-events: none !important; transition: none !important; }
 .trying, .trying * { visibility: visible !important; }
 .trying .hoop, .trying.glass::before, .trying .glass::before { opacity: 1 !important; transition: none !important; }
+#card.rising > * { animation: rise 290ms var(--out) -100ms both; } #card.rising .disc i { background-image: radial-gradient(#fff, #000); scale: .61; }   /* just as it comes in, with two worlds to compare */
 
 /* ---- Title ---- */
 #title { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; text-align: center; padding: clamp(28px, 7.2vh, 120px) 24px clamp(20px, 3.6vh, 48px); opacity: 1; transition: opacity 280ms var(--out), visibility 0s 280ms; }

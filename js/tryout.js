@@ -19,11 +19,12 @@ const tries = ['#tools', '#shade', '#cursor', '#notice'].map(part).concat(name('
 // The numbers on the cards roll through a mask with soft edges, and only in the card itself is that drawn as you will see it. This has to wait until what
 // makes them roll is here. Until it has been tried the numbers just change (js/ui.js)
 export const tried = { numbers: false };
-const roll = (from, to) => () => {
-    const card = document.getElementById('card'), el = document.createElement('number-flow'); if (!el.update || inUse(card)) return null;
-    card.classList.add('trying'); card.querySelector('dd').append(el); el.update(from); el.update(to); return () => { el.remove(); card.classList.remove('trying'); tried.numbers = true; };
+const roll = (from, to, how = 'trying') => () => {
+    const card = document.getElementById('card'), el = document.createElement('number-flow'), line = document.createElement('p'); if (!el.update || inUse(card)) return null;
+    line.textContent = 'Mars'; card.classList.add('trying', how); card.append(line); card.querySelector('dd').append(el); el.update(from); el.update(to);
+    return () => { el.remove(); line.remove(); card.classList.remove('trying', how); tried.numbers = true; };
 };
-const later = reducedMotion ? [] : [roll(26, 12), roll(12, 1475)];
+const later = reducedMotion ? [] : [roll(26, 12), roll(12, 1475), roll(1475, 12756, 'rising')];   // the last: a comma that stays, on a card that is just coming in
 
 const frame = () => new Promise(done => { requestAnimationFrame(done); setTimeout(done, LONGEST_FRAME_MS); });
 let going = false;
