@@ -127,7 +127,7 @@ number-flow { --number-flow-mask-height: .12em; --number-flow-char-height: 1.1em
 [data-mode=planet][data-surface] #card { visibility: hidden; transition: opacity 200ms var(--out), visibility 0s 200ms; }
 [data-surface] #names { visibility: hidden; }
 [data-surface].idle #back_btn { opacity: 1; }
-#surface_caption { position: fixed; left: var(--edge); bottom: 104px; width: min(450px, calc(100vw - 2 * var(--edge))); pointer-events: none; visibility: hidden; opacity: 0; text-shadow: 0 1px 5px #100905, 0 0 20px #100905; transition: opacity 160ms var(--out), visibility 0s 160ms; }
+#surface_caption { position: fixed; left: var(--edge); bottom: 104px; width: min(450px, calc(100vw - 2 * var(--edge))); pointer-events: none; visibility: hidden; opacity: 0; text-shadow: 0 0 2px rgba(16, 9, 5, .5), 0 1px 5px #100905, 0 0 20px #100905; transition: opacity 160ms var(--out), visibility 0s 160ms; }
 [data-surface=landed] #surface_caption { opacity: 1; visibility: visible; transition: opacity 220ms var(--out); }
 #lander_readings, #surface_summary { position: absolute; left: 0; bottom: 0; opacity: 0; transition: opacity 160ms var(--out); }
 #surface_caption.reading #lander_readings { opacity: 1; }

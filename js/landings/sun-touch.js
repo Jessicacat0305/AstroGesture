@@ -8,7 +8,7 @@ import { DEPTH, groundY, ROUND } from './sun-floor.js';
 import { FIRE, measure, threads } from './sun-plasma.js';
 
 const POINTS = 192, FINER = 3;               // how many places of your finger's way it remembers, and how many pieces of thread there are between two
-const APART = .016, FAR = 1000;              // how far apart they are, as a share of their distance; and how far away you draw at the most, which is where you draw in the sky
+const APART = .016, OFTEN = 60, FAR = 1000;  // how far apart they are at least, as a share of their distance, and how many there are in a second at most, on any screen; and how far away you draw at the most, which is where you draw in the sky
 const LIFT = .075;                           // how high it rises, as a share of its distance
 const KEEP = 9, FALL = 3.4;                  // seconds before a thread rains down by itself, and how long that takes
 const REST = .22, WIND = 1.15, FLARE = 11, AGAIN = 7;   // seconds: held still until it starts to wind, how long it winds, how long the flare lasts, and how long until the next can start
@@ -83,7 +83,7 @@ export function *createTouch(group, floor) {
     [arcade, crown, drip, rope].forEach((m, i) => { m.renderOrder = 5 + i; m.onBeforeRender = (r, s, camera) => measure(camera); group.add(m); }); yield;
 
     const points = Array.from({ length: POINTS }, () => ({ at: new THREE.Vector3(), age: 99, stroke: -1, rise: 0, far: 0, near: 0 })), tip = new THREE.Vector3(), last = new THREE.Vector3(), g = new THREE.Vector3();
-    let head = 0, stroke = 0, drawing = false, wound = 0, since = 99, touch = 0;
+    let head = 0, stroke = 0, drawing = false, owed = 0, wound = 0, since = 99, touch = 0;
     // Where you draw: on the ground, or as far off as FAR, if it is further or you point at the sky. Between the two it lifts off little by little
     const reach = (ray, out) => { const a = (ray.x * ray.x + ray.z * ray.z) / (2 * ROUND), b = -ray.y, under = b * b - 4 * a * DEPTH, d = b > 0 && under > 0 ? (b - Math.sqrt(under)) / (2 * a) : 1e6; return out.copy(ray).multiplyScalar(1 / (d ** -4 + FAR ** -4) ** .25 * .93); };
     const start = at => { stroke++; for (let i = 0; i < 2; i++) put(at); };
@@ -94,7 +94,7 @@ export function *createTouch(group, floor) {
         // --- The thread ---
         if (touching) {
             reach(ray, tip); if (!drawing) { last.copy(tip); start(tip); drawing = true; } last.lerp(tip, 1 - Math.exp(-26 * dt));
-            points[head].at.copy(last); const before = points[(head + POINTS - 1) % POINTS].at; if (before.distanceTo(last) > APART * last.length()) put(last);
+            points[head].at.copy(last); const before = points[(head + POINTS - 1) % POINTS].at; owed = Math.min(owed + dt * OFTEN, 2); if (owed >= .99 && before.distanceTo(last) > APART * last.length()) { put(last); owed = Math.max(0, owed - 1); }
         } else if (drawing) { drawing = false; for (const p of points) if (p.stroke === stroke) p.age = Math.max(p.age, KEEP - .25); }   // let go, and all of it falls together
         // Magnetism lifts it off the surface, except where it is rooted: at the first place and under your finger. near and far are how long the thread is to each side
         for (let k = 1, run = 0; k <= POINTS; k++) { const p = points[(head + k) % POINTS], q = points[(head + k - 1) % POINTS]; run = p.stroke >= 0 && p.stroke === q.stroke ? run + p.at.distanceTo(q.at) / p.at.length() : 0; p.near = run; }
@@ -111,17 +111,14 @@ export function *createTouch(group, floor) {
         way.needsUpdate = true;
 
         // --- The field ---
-        const { spot, how } = field, s = spot.value, h = how.value, flaring = since < FLARE, free = since > AGAIN;
-        touch = damp(touch, touching ? 1 : 0, touching ? 7 : 3, dt); since += dt * pace;
-        if (!flaring || free) {
-            if (flaring && still > REST) since = FLARE;
-            if (since >= FLARE) {
-                h.y = -1; reach(ray, g); const k = 1 - Math.exp(-(s.w < .02 ? 99 : 9) * dt);
-                if (touching && wound < .5) { s.x += (g.x - s.x) * k; s.y += (g.z - s.y) * k; s.z = clamp(.40 * Math.hypot(s.x, s.y), 70, 380); }
-                if (wound === 0) h.w = Math.atan2(s.y, s.x) + .7;   // the ribbons run away from you, a little to one side, so you look into the tunnel between them
-                wound = touching && still > REST ? Math.min(1, wound + dt / WIND) : Math.max(0, wound - dt * 2.2); h.x = smooth(0, 1, wound) * .9 + wound * .1; s.w = touch;
-                if (wound >= 1) { since = 0; wound = 0; }
-            }
+        const { spot, how } = field, s = spot.value, h = how.value;
+        touch = damp(touch, touching ? 1 : 0, touching ? 7 : 3, dt); since += dt * pace * (since > AGAIN && since < FLARE && still > REST ? 6 : 1);   // hold still again, and what is left of the last one is soon gone
+        if (since >= FLARE) {
+            h.y = -1; reach(ray, g); const k = 1 - Math.exp(-(s.w < .02 ? 99 : 9) * dt);
+            if (touching && wound < .5) { s.x += (g.x - s.x) * k; s.y += (g.z - s.y) * k; s.z = clamp(.40 * Math.hypot(s.x, s.y), 70, 380); }
+            if (wound === 0) h.w = Math.atan2(s.y, s.x) + .7;   // the ribbons run away from you, a little to one side, so you look into the tunnel between them
+            wound = touching && still > REST ? Math.min(1, wound + dt / WIND) : Math.max(0, wound - dt * 2.2); h.x = smooth(0, 1, wound) * .9 + wound * .1; s.w = touch;
+            if (wound >= 1) { since = 0; wound = 0; }
         }
         if (since < FLARE) {
             const t = since; h.x = 1; h.y = t; h.z = s.z * (.05 + .62 * (1 - Math.exp(-t * .75))); s.w = 1 - smooth(FLARE - 2, FLARE, t);

@@ -1,7 +1,7 @@
 // dust.js — dust and sand in the air over solid ground: what your finger throws up, what a landing blows away, and the dust devil that winds itself up where you hold still
 import * as THREE from 'three';
 import { brief } from '../shaders.js';
-import { mix } from '../helpers.js';
+import { mix, reducedMotion } from '../helpers.js';
 import { NOISE, TAU } from './detail.js';
 
 // --- Puffs and grains ---
@@ -38,7 +38,7 @@ export function makeDust({ group, renderHeight }, ground, { look, tint = [.66, .
     let last = -99, owed = 0;
     const dust = {
         clock,
-        puff(x, y, z, vx, vy, vz, size, life, thick) { clouds.add([x, y, z, clock.value], [vx, vy, vz, life], [size, thick, rand() * 60, y]); last = clock.value + life; },
+        puff(x, y, z, vx, vy, vz, size, life, thick) { clouds.add([x, y, z, clock.value], [vx, vy, vz, life], [size, thick, rand() * 60, y]); last = Math.max(last, clock.value + life); },
         grain(x, y, z, vx, vy, vz, life) { sand.add([x, y, z, clock.value - rand() * .016], [vx, vy, vz, life]); last = Math.max(last, clock.value + life); },
         // What a finger throws up as it ploughs through: (x, z) is how fast it goes over the ground, in metres a second
         plough(spot, x, z, dt) {
@@ -48,6 +48,7 @@ export function makeDust({ group, renderHeight }, ground, { look, tint = [.66, .
         },
         // A landing blows it away on every side
         burst(strength = 1) {
+            if (reducedMotion) return;
             for (let i = 0; i < 44; i++) { const a = (i + rand()) / 44 * TAU, r = mix(2.6, 4.6, rand()), fast = mix(7, 15, rand()) * strength, x = Math.sin(a) * r, z = -Math.cos(a) * r; this.puff(x, ground.height(x, z), z, Math.sin(a) * fast, mix(.2, 1.1, rand()), -Math.cos(a) * fast, mix(.7, 1.5, rand()), mix(1.5, 3.1, rand()), mix(.30, .62, rand()) * strength); }
             for (let i = 0; i < 300; i++) { const a = rand() * TAU, r = mix(1.8, 4, rand()), fast = mix(3, 13, rand()) * strength, x = Math.sin(a) * r, z = -Math.cos(a) * r; this.grain(x, ground.height(x, z), z, Math.sin(a) * fast, mix(.4, 3.2, rand() ** 2), -Math.cos(a) * fast, mix(.5, 1.5, rand())); }
         },

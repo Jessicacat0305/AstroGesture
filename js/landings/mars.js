@@ -95,15 +95,15 @@ export default {
             if (held && away > .6 * spot?.r || !spot) held = false;
             if (!held && spot && finger.still > .32 && (d.w < .04 || away < .25 * spot.r)) { held = true; if (d.w < .04) { d.set(spot.x, spot.y, spot.z, .02); size = mix(.72, 1.5, clamp(spot.r / 34)); swept = false; } }
             if (held) { const k = 1 - Math.exp(-2.6 * dt), most = .9 * spot.r * dt / Math.max(away, 1e-3); d.x += (spot.x - d.x) * Math.min(k, most); d.z += (spot.z - d.z) * Math.min(k, most); d.w = damp(d.w, 1, 1.55, dt); left = 3.2; }
-            else if (d.w > 0) { left -= dt; d.x += (WIND[0] * 1.5 + Math.sin(t * .9) * .9) * dt; d.z += (WIND[1] * 1.5 + Math.cos(t * .7) * .9) * dt; d.w = Math.max(0, d.w - dt * (spot && finger.still > .32 ? 2.4 : left < 0 ? .34 : .03)); }
+            else if (d.w > 0) { left -= reducedMotion ? 9 : dt; if (!reducedMotion) { d.x += (WIND[0] * 1.5 + Math.sin(t * .9) * .9) * dt; d.z += (WIND[1] * 1.5 + Math.cos(t * .7) * .9) * dt; } d.w = Math.max(0, d.w - dt * (spot && finger.still > .32 ? 2.4 : left < 0 ? .34 : .03)); }
             devil.update(dt, size, held && d.w > .62, clamp(lens.open * 3)); if (d.w < .02) return;
             d.y = ground.height(d.x, d.z); const r = Math.hypot(d.x, d.z);
             if (Math.random() < dt * 26 * d.w) { const a = Math.random() * 7, R = size * mix(.35, 1, Math.random()), v = mix(2, 4.5, Math.random()), x = d.x + Math.cos(a) * R, z = d.z + Math.sin(a) * R; for (let i = 0; i < 5; i++) dust.grain(x, d.y, z, -Math.sin(a) * v, mix(.6, 3.4, Math.random()), Math.cos(a) * v, mix(.4, 1.2, Math.random())); if (Math.random() < .5) dust.puff(x, d.y, z, -Math.sin(a) * v * .6, .3, Math.cos(a) * v * .6, size * mix(.35, .8, Math.random()), mix(.9, 1.8, Math.random()), .20 * d.w); }
-            if (r > 2.2 && r < 36) { ground.onMap({ x: d.x, z: d.z, r }, swept && from, here); if (!swept) from.copy(here); const wide = Math.max(.03, .62 * size / r); if (!swept || here.distanceTo(from) > wide * .12) { marks.line(from, middle.copy(from).lerp(here, .5), here, .9 * d.w, .9 * d.w, marks.pens.sweep, wide); from.copy(here); swept = true; } }
+            if (r > 2.2 && r < 36) { ground.onMap({ x: d.x, z: d.z, r }, swept && from, here); if (!swept) from.copy(here); const wide = clamp(.62 * size / r, .03, .12); if (!swept || here.distanceTo(from) > wide * .12) { marks.line(from, middle.copy(from).lerp(here, .5), here, .9 * d.w, .9 * d.w, marks.pens.sweep, wide); from.copy(here); swept = true; } }
         }
         const heard = { rub: 0, whirl: 0, sparks: 0, thumps: 0, force: 0 };
         // There is one out there when you come, so that you know of them
-        const arrive = () => { devil.at.set(2, 0, -56, .9); size = 1.8; left = 4.2; swept = false; };
+        const arrive = () => { if (reducedMotion) return; devil.at.set(2, 0, -56, .9); size = 1.8; left = 4.2; swept = false; };
         return { sky, ground, dust, wonders, arrive, touch: k => { dust.burst(k); heard.thumps++; heard.force = k; }, heard, draws: ray => !!ground.hit(ray), warm: [() => marks.warm()], update(dt, t, camera) {
             turnSky(dt, t);
             const spot = ground.draw(dt, !held); if (spot) lamp.set(spot.x * .97, spot.y + spot.r * .055, spot.z * .97, Math.min(1, lamp.w + dt * 5)); else lamp.w = Math.max(0, lamp.w - dt * 3);

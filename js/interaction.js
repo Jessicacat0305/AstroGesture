@@ -16,6 +16,7 @@ import { planetAt, behindSun, isFlying } from './camera.js';
 import { selectPlanet, exitSelection, cyclePlanet, goBack, onUI } from './ui.js';
 import { clamp, damp, mix } from './helpers.js';
 import { FOCUS_NEAR, clearDive, pushDive, beginDive, canLand, surfaceMode, takesFinger, turnSurface, recentreSurface } from './surface.js';
+import { lens } from './landings/lens.js';
 import { GIVES } from './finale/timeline.js';
 
 const { smoothstep } = THREE.MathUtils;
@@ -25,7 +26,7 @@ const PITCH_MIN = -1.2, PITCH_MAX = 1.3, FOCUS_PITCH = 0.9;
 const SPIN_FRICTION = 2.4;                 // how quickly a thrown view comes to rest
 const THROW = 1.1;                         // fastest you can throw it, in screen halves per second
 const TAP_MS = { mouse: 700, hand: 2000 };         // a hand takes its time
-const TAP_SLOP = { mouse: 0.014, hand: 0.06 };   // how far you may drift before it counts as moving the view
+const TAP_SLOP = { mouse: 0.014, touch: 0.03, hand: 0.06 };   // how far you may drift before it counts as moving the view
 const PLANET_PX = { mouse: 22, hand: 46 };       // how close to its edge counts as pointing at a planet
 const PLANET_REACH = { alone: 0.4, starry: 0.25 };   // with your hand, in the whole-system view: the nearest planet within this much of the screen's height is yours, so you only have to point roughly. Less of it once the constellations are out: they need room too
 const PLANET_SLOP = 0.16, GRAB_MS = 300, GRAB_SLOP = 0.26;   // a hand choosing a planet may drift this far; in the first moments, while the fingers are still closing, further
@@ -34,7 +35,7 @@ const CHOICE_MS = 700;                           // how long closing fingers kee
 const MAGNET_PX = 30, DOCK_PX = 55;              // buttons pull the hand cursor in from this far; the row of worlds from further
 const PINCH_MEMORY_MS = 160, CLOSING_MEMORY_MS = 450;   // closing your fingers nudges the cursor, so a pinch counts for what you were just pointing at, and for longer if you'd already started closing
 
-export const pointer = { x: 0, y: 0, source: 'mouse', touch: false, draws: false, visible: false, pressed: false, dragging: false, zooming: false, touchPinch: false, strength: 0, over: null, crush: 0, shut: false, owed: [0, 0], lastInput: performance.now() };   // touch = the 'mouse' is a finger on the screen; crush = how far you've squeezed the Sun, 0 to 1; shut = the film closes the stand-in hand for you; owed = how far the view still is from where a holding hand has led it while the camera couldn't see it, in screen halves
+export const pointer = { x: 0, y: 0, source: 'mouse', touch: false, draws: false, visible: false, pressed: false, dragging: false, zooming: false, touchPinch: false, strength: 0, over: null, crush: 0, shut: false, owed: [0, 0], lastInput: performance.now() };   // touch = the 'mouse' is a finger on the screen; draws = and it began on the ground where you have landed, so it draws there; crush = how far you've squeezed the Sun, 0 to 1; shut = the film closes the stand-in hand for you; owed = how far the view still is from where a holding hand has led it while the camera couldn't see it, in screen halves
 const events = new EventTarget();
 export const on = (type, fn) => events.addEventListener(type, e => { if (fn(e.detail) === true) e.preventDefault(); });
 const emit = (type, detail) => !events.dispatchEvent(new CustomEvent(type, { detail, cancelable: true }));   // true if a listener claimed it
@@ -58,7 +59,8 @@ const isVisited = i => state.isSelectionMode && !state.figure && i === state.cur
 const CRUSH_SLOP = { mouse: 0.12, hand: 0.36 };
 // a planet you could choose or land on gets the same allowance for the drift of closing fingers
 // While a constellation is in your hand you carry it about, and the view stays
-const slop = (source, now) => state.figure?.held ? Infinity : pointer.crush > 0 ? CRUSH_SLOP[source] : (source === 'hand' && drag.over && drag.over.type !== 'ui' && (!isVisited(drag.over.index) || canLand()) ? (now - drag.t0 < GRAB_MS ? GRAB_SLOP : PLANET_SLOP) : TAP_SLOP[source]);
+// While a finger on glass holds the telescope, that decides when it has gone too far (js/landings/lens.js)
+const slop = (source, now) => state.figure?.held || pointer.touch && lens.held ? Infinity : pointer.crush > 0 ? CRUSH_SLOP[source] : (source === 'hand' && drag.over && drag.over.type !== 'ui' && (!isVisited(drag.over.index) || canLand()) ? (now - drag.t0 < GRAB_MS ? GRAB_SLOP : PLANET_SLOP) : TAP_SLOP[pointer.touch ? 'touch' : source]);
 
 export function wake() { pointer.lastInput = performance.now(); }
 export const onControls = () => pointer.source === 'mouse' ? overUI : pointer.over?.type === 'ui';   // it's on a button, not on what is behind it

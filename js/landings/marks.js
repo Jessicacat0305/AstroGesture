@@ -51,7 +51,7 @@ export function makeMarks({ dig = SAND, settle = WIND, life = 45, pens = {}, loo
     const drawn = new THREE.DataTexture(cells, ...CELLS, THREE.RedFormat); drawn.magFilter = drawn.minFilter = THREE.LinearFilter; drawn.wrapS = THREE.RepeatWrapping; drawn.unpackAlignment = 1; drawn.needsUpdate = true;
     const head = `precision highp sampler2D; ${SIZES} uniform sampler2D before; uniform vec2 from; uniform float life, dt;${NOISE}`;
     const penFor = dig => brush(`${head} uniform vec2 a,b,c,deep; uniform float turn,wide;${CURVE}${dig}
-        void main(){ vec4 m=texelFetch(before,ivec2(gl_FragCoord.xy-from),0); vec2 at=vec2(gl_FragCoord.xy*${(TAU / WIDE).toFixed(9)}+vec2(turn,0.)), q=curve(at,a,b,c); gl_FragColor=dig(m,q.x/wide,q.y,mix(deep.x,deep.y,q.y),at); }`,
+        void main(){ vec4 m=texelFetch(before,ivec2(gl_FragCoord.xy-from),0); vec2 at=vec2(gl_FragCoord.xy*${(TAU / WIDE).toFixed(9)}+vec2(turn,0.)), q=curve(at,a,b,c); gl_FragColor=dig(m,q.x/wide,q.y,mix(deep.x,deep.y,q.y)*smoothstep(0.,.06,at.y),at); }`,
     { before: { value: before }, from: { value: new THREE.Vector2() }, a: { value: new THREE.Vector2() }, b: { value: new THREE.Vector2() }, c: { value: new THREE.Vector2() }, deep: { value: new THREE.Vector2() }, turn: { value: 0 }, wide: { value: LINE }, life: { value: life }, dt: { value: 0 }, ...looks });
     const pen = penFor(dig), others = Object.fromEntries(Object.entries(pens).map(([name, dig]) => [name, penFor(dig)]));
     const rest = brush(`${head}${settle}

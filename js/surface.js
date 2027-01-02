@@ -72,17 +72,17 @@ function* make(site, it) {
 }
 function place(site) {
     let it = places.get(site);
-    if (!it) { it = { site, world: null, waits: false, hurry: false }; it.steps = make(site, it); places.set(site, it); }
+    if (!it) { it = { site, world: null, over: false, waits: false, hurry: false }; it.steps = make(site, it); places.set(site, it); }
     return it;
 }
 // Carries on for about so many milliseconds, or as far as it gets without waiting
 function work(it, ms) {
-    for (const from = performance.now(); !it.world && !it.waits && performance.now() - from < ms;) {
+    for (const from = performance.now(); !it.over && !it.waits && performance.now() - from < ms;) {
         const { value, done } = it.steps.next();
-        if (done) it.world = value; else if (value?.then) { it.waits = true; value.finally(() => { it.waits = false; }); }
+        if (done) { it.over = true; it.world = value; } else if (value?.then) { it.waits = true; value.finally(() => { it.waits = false; }); }
     }
 }
-function finish(it) { it.hurry = true; while (!it.world) { const { value, done } = it.steps.next(); if (done) it.world = value; } return it.world; }
+function finish(it) { it.hurry = true; while (!it.over) { const { value, done } = it.steps.next(); if (done) { it.over = true; it.world = value; } } }
 
 export function clearDive() { charge = 0; chargePlanet = null; }
 
@@ -136,19 +136,22 @@ export function surfaceMoved() {
 // free: it points at the place, and not at a button. touching: and nothing else is going on. ray: which way it points. still: for how many seconds it has pointed the same way. speed: how fast it goes, in radians a second
 export const finger = { free: false, touching: false, ray: new THREE.Vector3(0, 0, -1), still: 0, speed: 0 };
 const TREMOR = { mouse: .008, hand: .05 };   // how far a finger held still wanders, in radians: a hand in the air is never quite still
-const rested = new THREE.Vector3(), pointed = new THREE.Vector3();
+const rested = new THREE.Vector3(), pointed = new THREE.Vector3(); let pinched = false;
 const aimed = () => pointed.set(pointer.x, pointer.y, .5).unproject(surfaceCamera).sub(surfaceCamera.position).normalize();
 export const takesFinger = () => surfaceMode() === 'landed' && !lens.held && !!visit.world.draws?.(aimed());
 function feel(dt) {
     const free = surfaceMode() === 'landed' && pointer.visible && !onControls() && !state.sheet && (pointer.touch ? pointer.draws || pointer.pressed && !pointer.dragging : !pointer.dragging);
+    // A pinch may be the beginning of looking round. Until that is clear your finger stays where it was: what you hold, you go on holding, but it draws nothing and begins nothing
+    const was = pinched; pinched = pointer.pressed && !pointer.touch; const over = was && !pinched;
     aimed();
-    if (!free || !finger.free) { finger.still = finger.speed = 0; rested.copy(pointed); }
+    if (!free || !finger.free || over) { finger.still = finger.speed = 0; rested.copy(pointed); }
+    else if (pinched) { finger.speed = 0; pointed.copy(finger.ray); }
     else {
         finger.speed = damp(finger.speed, pointed.angleTo(finger.ray) / Math.max(dt, 1e-3), 14, dt);
         if (pointed.angleTo(rested) < TREMOR[pointer.source]) finger.still += dt; else { finger.still = 0; rested.copy(pointed); }
         rested.lerp(pointed, 1 - Math.exp(-1.2 * dt)).normalize();
     }
-    finger.free = free; finger.touching = free && !lens.held && lens.open < .1; finger.ray.copy(pointed);
+    finger.free = free; finger.touching = free && !over && !lens.held && lens.open < .1; finger.ray.copy(pointed);
 }
 
 export function updateSurface(dt) {
@@ -172,6 +175,7 @@ export function updateSurface(dt) {
     let p = clamp(was + visit.pace * dt);
     if (!visit.world) {   // not there yet: slower and slower, until it is
         const it = place(site); visit.waited += Math.max(0, was - CHANGE * .9) && dt; if (visit.waited > PATIENCE || reducedMotion && p >= CHANGE) finish(it); else work(it, HURRY_MS);
+        if (it.over && !it.world) visit.back = true;   // it could not be built, so you come back up
         if (it.world) { visit.world = it.world; visit.world.weather.reset(); } else p = Math.min(p, was + (CHANGE - was) * (1 - Math.exp(-7 * dt)));
     }
     visit.progress = p;

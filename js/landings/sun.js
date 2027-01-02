@@ -37,7 +37,7 @@ export default {
         );
         const heard = { rub: 0, thumps: 0, force: 0 }; let flare = 0;
         return { sky, heard, draws: ray => ray.y < -.1, update(dt) {
-            floor.granules.update(dt * (reducedMotion ? .2 : 1));
+            if (!reducedMotion) floor.granules.update(dt);
             const was = flare, { touching, speed } = world.finger; flare = touch(dt, world.finger); world.weather.flash.value = Math.max(0, flare); world.weather.gust.value = Math.max(0, -flare);   // for the sound: the flare, and the field winding up
             if (flare > 0 && was <= 0) { heard.thumps++; heard.force = 1; } heard.rub = touching ? .6 * clamp(speed / 1.6) ** .6 : 0;
         } };
