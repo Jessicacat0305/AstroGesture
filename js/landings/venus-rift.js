@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { reducedMotion } from '../helpers.js';
 
-const ROUND = 256, LAMPS = 9;
+const ROUND = 256, LAMPS = 9, SIZE = .046;   // SIZE: how large a lamp is, as a share of how far off it stands
 const COOLS = 20;   // seconds until the lava is dark
 
 // A crack doesn't run smoothly: it goes in straight steps, from one weak spot to the next
@@ -29,9 +29,9 @@ export const HEAL = `uniform float now; ${SINCE} vec4 settle(vec4 m,vec4 around,
 
 // How rock glows, from dull red to white-gold. k: 0 to about 1.5
 export const EMBER = 'vec3 ember(float k){ k=max(k,0.); return vec3(6.4,2.35,.52)*vec3(k*k,k*k*k,k*k*k*k); }';
-// The light of the newest lava on everything round it. lava: where the last few lamps are, and how brightly each still shines
-export const LAVALIGHT = `uniform vec4 lava[${LAMPS}]; uniform float molten;
-vec3 lavalight(vec3 p,vec3 n){ if(molten<.01||dot(p.xz,p.xz)>4900.) return vec3(0.); vec3 sum=vec3(0.); for(int i=0;i<${LAMPS};i++){ vec4 l=lava[i]; if(l.w<.01) continue; vec3 d=l.xyz-p; float q=dot(d,d), size=.0021*dot(l.xz,l.xz), k=1.+q/size; sum+=vec3(1.,.30+.14*l.w,.05+.05*l.w)*l.w*(max(0.,dot(n,d)/sqrt(q+1e-6))+.10)/(k*sqrt(k)); } return sum*5.5; }`;
+// The light of the newest lava on everything round it. lava: where the last few lamps are, and how brightly each still shines. molten: a circle on the ground (x, z and how wide) that none of that light gets out of
+export const LAVALIGHT = `uniform vec4 lava[${LAMPS}]; uniform vec3 molten;
+vec3 lavalight(vec3 p,vec3 n){ vec2 off=p.xz-molten.xy; if(dot(off,off)>=molten.z*molten.z) return vec3(0.); vec3 sum=vec3(0.); for(int i=0;i<${LAMPS};i++){ vec4 l=lava[i]; if(l.w<.01) continue; vec3 d=l.xyz-p; float q=dot(d,d), size=${SIZE ** 2}*dot(l.xz,l.xz), k=1.+q/size; sum+=vec3(1.,.30+.14*l.w,.05+.05*l.w)*l.w*(max(0.,dot(n,d)/sqrt(q+1e-6))+.10)/(k*sqrt(k)); } return sum*5.5; }`;
 // What you see of it. s.glow: its light
 export const MOLTEN = `${SINCE}
 void molten_(inout Soil s,vec2 g,float r,vec4 trace){ float in_=smoothstep(.24,.70,trace.z), split=clamp(trace.w,0.,1.)*(1.-in_), age=since(trace.y); if(in_<.01&&split<.01) return;
@@ -52,7 +52,11 @@ export function makeLamps({ lava, molten, now }) {
         at({ x, y, z, r }, deep) { if (Math.hypot(x - lastX, z - lastZ) < r * .07) return; lastX = x; lastZ = z; list[next].set(x, y + r * .012, z, 0); born[next] = clock; full[next] = .45 + .55 * deep; next = (next + 1) % LAMPS; },
         lift() { lastX = 1e6; },
         rest() { born.fill(-99); },
-        update(dt) { clock += dt; now.value = clock % ROUND; let all = 0; for (let i = 0; i < LAMPS; i++) { const age = clock - born[i]; all += list[i].w = age > 24 ? 0 : full[i] * Math.min(1, age * 7) * Math.exp(-age * .20) * (reducedMotion ? 1 : .93 + .07 * Math.sin(clock * 9 + i * 2)); } molten.value = all; },
+        update(dt) {
+            clock += dt; now.value = clock % ROUND; let n = 0, x = 0, z = 0, wide = 0;
+            list.forEach((l, i) => { const age = clock - born[i]; l.w = age > 24 ? 0 : full[i] * Math.min(1, age * 7) * Math.exp(-age * .20) * (reducedMotion ? 1 : .93 + .07 * Math.sin(clock * 9 + i * 2)); if (l.w > .01) { n++; x += l.x; z += l.z; } });
+            if (n) { x /= n; z /= n; for (const l of list) if (l.w > .01) wide = Math.max(wide, Math.hypot(l.x - x, l.z - z) + 14 * SIZE * Math.hypot(l.x, l.z)); } molten.value.set(x, z, wide);
+        },
     };
 }
-export const riftLooks = () => ({ now: { value: 0 }, molten: { value: 0 }, lava: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -99, 0, 0)) } });
+export const riftLooks = () => ({ now: { value: 0 }, molten: { value: new THREE.Vector3() }, lava: { value: Array.from({ length: LAMPS }, () => new THREE.Vector4(0, -99, 0, 0)) } });
