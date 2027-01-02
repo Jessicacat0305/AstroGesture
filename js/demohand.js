@@ -36,6 +36,9 @@ const LOOPS = {
     point: k => { const m = seg(k, .08, .45); return { x: mix(-.75, .28, m) - .95 * seg(k, .8, 1), y: mix(-.35, .18, m) - .5 * seg(k, .8, 1), px: .28, py: .18, ring: bump(k, .38, .46, .8, .86) }; },
     pinch: k => ({ x: .0, y: .12, pinch: bump(k, .25, .42, .5, .62), ring: 1 - bump(k, .46, .52, .88, 1), squeeze: bump(k, .25, .42, .5, .62), px: 0, py: .12, grow: bump(k, .5, .68, .88, 1) }),
     visit: k => { const m = seg(k, .04, .24), on = bump(k, .16, .24, .88, .96); return { x: mix(-.85, -.42, m), y: mix(-.3, -.12, m), pinch: bump(k, .34, .46, .54, .64), ring: on * (1 - seg(k, .54, .6)), tether: on * (1 - seg(k, .5, .56)), shot: clamp((k - .47) / .08), squeeze: bump(k, .34, .46, .54, .64), px: .38, py: .2, grow: bump(k, .54, .72, .88, 1) }; },
+    // at the edge of the picture the view goes on by itself: sideways, and up to the stars. This is the same way round for both hands
+    edge: k => { const m = seg(k, .05, .25), back = seg(k, .85, .97), on = bump(k, .22, .32, .82, .9); return { same: 1, x: mix(.1, 1.06, m) - .96 * back, y: mix(-.05, .1, m) - .15 * back, px: -.3, py: .2, big: 1, spin: -3.4 * clamp((k - .3) / .54), right: on }; },
+    reach: k => { const m = seg(k, .05, .25), back = seg(k, .86, .98), on = bump(k, .22, .32, .7, .8), up = seg(k, .3, .72), out = 1 - seg(k, .9, .99); return { x: mix(.45, .5, m), y: mix(-.35, .74, m) - 1.09 * back, px: -.45, py: mix(.2, -1.9, up), big: 1, top: on, lion: up * out, lines: seg(k, .5, .76), lx: -.45, ly: mix(1.7, .28, up), ls: .52 }; },
     turn: k => { const h = bump(k, .12, .24, .78, .88), m = seg(k, .28, .72); return { x: mix(-.5, .5, m) * (1 - seg(k, .88, 1)) - .5 * seg(k, .88, 1), y: -.1, pinch: h, px: 0, py: .22, spin: m * 2.4, big: 1 }; },
     zoom: k => { const h = bump(k, .1, .2, .84, .92), m = bump(k, .26, .48, .56, .78); return { x: 0, y: -.12, pinch: h, s: mix(.8, 1.35, m), px: 0, py: .22, scale: mix(.75, 1.7, m), big: 1 }; },
     flick: k => { const m = seg(k, .34, .48); return { x: mix(.6, -.6, m) + 1.2 * seg(k, .55, .72), y: -.12, slide: m, blur: bump(k, .34, .4, .44, .5) }; },
@@ -56,7 +59,7 @@ const LOOPS = {
     mcrush: k => ({ mouse: 1, ...LOOPS.crush(k), x: .03, y: .07 }),
     mstars: k => ({ mouse: 1, ...LOOPS.stars(k), x: mix(-.8, .1, seg(k, .04, .26)), y: mix(-.42, .06, seg(k, .04, .26)) }),
 };
-const SECONDS = { land: 3.4, mland: 3.4, visit: 3.4, turn: 3.6, zoom: 3.8, mdrag: 3.6, mscroll: 3.8, back: 3.2, crush: 4.4, mcrush: 4.4, stars: 4, mstars: 4, grasp: 4.4 }, STILL = { stars: .8, mstars: .8, grasp: .6, crush: .66, mcrush: .66, land: .36, mland: .36, back: .44, visit: .46, show: .6, point: .6, pinch: .46, turn: .5, zoom: .5, flick: .42, sun: .6, mclick: .46, mdrag: .5, mscroll: .5, mdock: .5, msun: .5 };
+const SECONDS = { edge: 4, reach: 4.6, land: 3.4, mland: 3.4, visit: 3.4, turn: 3.6, zoom: 3.8, mdrag: 3.6, mscroll: 3.8, back: 3.2, crush: 4.4, mcrush: 4.4, stars: 4, mstars: 4, grasp: 4.4 }, STILL = { edge: .5, reach: .78, stars: .8, mstars: .8, grasp: .6, crush: .66, mcrush: .66, land: .36, mland: .36, back: .44, visit: .46, show: .6, point: .6, pinch: .46, turn: .5, zoom: .5, flick: .42, sun: .6, mclick: .46, mdrag: .5, mscroll: .5, mdock: .5, msun: .5 };
 
 const STAR = '#f5efe6', EMBER = '#ffb066', EARTH = 2, MARS = 3, TURN = Math.PI * 2;
 const canvasOf = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
@@ -89,10 +92,18 @@ export function drawDemo(canvas, name, time) {
     const ctx = canvas.getContext('2d'), u = Math.min(w, h * 1.5) / 2 * .78, cx = w / 2, cy = h * .4;   // u = one unit of the loops above, in px
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
     const f = LOOPS[name](reducedMotion ? STILL[name] : (time / (SECONDS[name] || 2.8)) % 1);
-    over = f.mouse ? 1 : whose(); const X = x => cx + x * u * over, Y = y => cy - y * u * .8, t = reducedMotion ? 0 : time;
-    if (f.lion !== undefined) lion(ctx, f, X, Y, u, t); else if (f.planet !== 0) planet(ctx, f, X, Y, u, t);
+    over = f.mouse ? 1 : whose(); const X = x => cx + x * u * (f.same ? 1 : over), Y = y => cy - y * u * .8, t = reducedMotion ? 0 : time;
+    if (f.lion !== undefined) lion(ctx, f, X, Y, u, t); if (f.planet !== 0 && (f.lion === undefined || f.top !== undefined)) planet(ctx, f, X, Y, u, t);
+    if (f.right || f.top) rimLight(ctx, f.right ? w : X(f.x), f.right ? Y(f.y) : 0, f.right ? [w * .2, h * .46] : [w * .36, h * .3], f.right || f.top);
     if (f.scroll !== undefined) return wheel(ctx, f, X, Y, time);
     f.mouse ? arrow(ctx, f, X, Y) : hand(ctx, f, X, Y, u, dpr, w, h, t);
+}
+
+// The glow at the edge, beside your hand (#edges in css/app.css)
+function rimLight(ctx, x, y, [wide, high], a) {
+    for (const [sx, sy, color, k] of [[wide, high, '255, 158, 84', .34], [wide > high ? wide * .7 : 2.2, wide > high ? 2.2 : high * .7, '255, 236, 208', .95]]) {
+        ctx.save(); ctx.translate(x, y); ctx.scale(sx, sy); const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, `rgba(${color}, ${(k * a).toFixed(3)})`); g.addColorStop(1, `rgba(${color}, 0)`); ctx.fillStyle = g; ctx.fillRect(-1, -1, 2, 2); ctx.restore();
+    }
 }
 
 // --- The planet ------------------------------------------------------------------------

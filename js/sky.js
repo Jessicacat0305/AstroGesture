@@ -65,6 +65,9 @@ vec3 skyAt(vec3 fine,vec3 soft,vec3 d,float pixel){ float light=dot(soft,vec3(.3
   return skyLook(mix(soft,fine,smoothstep(.015,.09,light)))+(1.+3.*light)*min(1.3,2.2e-7/(pixel*pixel))   // a star is one pixel, so where pixels are big it has to be dimmer
     *(faint(d,1700.,.02+1.8*light,pixel)*.6+faint(d,800.,.04+1.4*light,pixel)*1.2+faint(d,280.,.2+light,pixel)*2.); }`;
 
+// How far your eyes have got used to the dark: 1 = as usual. Everything in the sky is this many times as bright, and the brighter a star is the more it stands out (js/constellations.js)
+export const eyes = { value: 1 };
+
 export function buildSky() {
     const sky = new THREE.Group();
     const sphere = new THREE.SphereGeometry(MAP_RADIUS, 192, 96);
@@ -76,8 +79,9 @@ export function buildSky() {
         side: THREE.BackSide, color: new THREE.Color().setScalar(MAP_LIGHT), depthWrite: false,
     }));
     milkyWay.material.onBeforeCompile = shader => {
+        shader.uniforms.eyes = eyes;
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSky;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSky = position;');
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSky;${SKY_LOOK}`).replace('#include <map_fragment>', 'vec3 d = normalize(vSky); diffuseColor.rgb *= skyAt(texture2D(map, vMapUv).rgb, texture2D(map, vMapUv, 2.2).rgb, d, length(fwidth(d)) * .75);');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSky; uniform float eyes;${SKY_LOOK}`).replace('#include <map_fragment>', 'vec3 d = normalize(vSky); diffuseColor.rgb *= mix(1., eyes, .75) * skyAt(texture2D(map, vMapUv).rgb, texture2D(map, vMapUv, 2.2).rgb, d, length(fwidth(d)) * .75);');
     };
     milkyWay.quaternion.copy(toEcliptic);
     milkyWay.renderOrder = -10;
@@ -105,21 +109,21 @@ export function buildSky() {
     const resize = () => pixel.set(2 / innerWidth, 2 / innerHeight);
     addEventListener('resize', resize); resize();
     const stars = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-        uniforms: { pixel: { value: pixel } },
+        uniforms: { pixel: { value: pixel }, eyes },
         blending: THREE.AdditiveBlending, transparent: true, depthWrite: false,
-        vertexShader: `uniform vec2 pixel; attribute float size, glow; attribute vec3 centre, starColor;
-            varying vec3 vColor; varying vec2 vOffset; varying float vGlow, vWidth;
+        vertexShader: `uniform vec2 pixel; uniform float eyes; attribute float size, glow; attribute vec3 centre, starColor;
+            varying vec3 vColor; varying vec2 vOffset; varying float vGlow, vWidth, vGrown;
             void main() {
-                vColor = starColor; vGlow = glow; vWidth = size;
+                float b = size / .39 - 1.; vColor = starColor * pow(eyes, 1. / (1. + b)); vGlow = glow; vWidth = size;   // b: how bright a star is. The faint ones gain the most light, the bright ones size, and so they keep their colour
                 vOffset = position.xy * (glow > 0. ? 4.5 : 2.);
                 gl_Position = projectionMatrix * modelViewMatrix * vec4(centre, 1.);
-                gl_Position.xy += vOffset * pixel * gl_Position.w;
+                vGrown = 1. + (eyes - 1.) * 3.4 * b / (1. + .9 * b); gl_Position.xy += vOffset * vGrown * pixel * gl_Position.w;
             }`,
-        fragmentShader: `varying vec3 vColor; varying vec2 vOffset; varying float vGlow, vWidth;
+        fragmentShader: `varying vec3 vColor; varying vec2 vOffset; varying float vGlow, vWidth, vGrown;
             void main() {
                 float r2 = dot(vOffset, vOffset);
                 float core = exp(-.5 * r2 / (vWidth * vWidth)) * (1. - smoothstep(1.5, 2., sqrt(r2)));
-                float halo = vGlow * exp(-r2 * .23) * (1. - smoothstep(3.4, 4.5, sqrt(r2)));
+                float halo = vGlow * exp(-r2 * .23 * sqrt(vGrown)) * (1. - smoothstep(3.4, 4.5, sqrt(r2)));
                 gl_FragColor = vec4(vColor * (core + halo), 1.);
             }`,
     }));

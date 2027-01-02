@@ -18,6 +18,7 @@ import { updateLock } from './lock.js';
 import { updateFabric } from './fabric.js';
 import { updateFlight } from './flight.js';
 import { initInteraction, updateInteraction, pointer, on } from './interaction.js';
+import { invite, updateSteer } from './steer.js';
 import { updateTouch } from './worlds/touch.js';
 import { updateUI, updateCard, updateStatus, begin, onUI, say } from './ui.js';
 import { drawDock, updateDock, portraits } from './dock.js';
@@ -73,7 +74,7 @@ function animate(now) {
     keepUp(gap);
     grade.time.value = time; grade.fade.value = 1;
 
-    followHand(now, dt); updateInteraction(dt);
+    followHand(now, dt); updateInteraction(dt); updateSteer(dt);
     // The film that starts when you crush the Sun runs instead of the app until it's over
     const film = playFinale(dt, time);
     if (!film) {
@@ -94,7 +95,7 @@ function animate(now) {
 
     const free = !film; updateLock(dt, time, free); updateFabric(dt, time, free); updateFlight(dt, time, free);
     if (free) updateDock(dt);
-    updateCard(dt, portraits); updateStatus(dt, pointer.source); updateOverlay(dt, view); updateTutorial(dt);
+    updateCard(dt, portraits); updateStatus(dt, pointer.source, invite(dt)); updateOverlay(dt, view); updateTutorial(dt);
     updateConstellations(dt);
     // Controls step back when nobody is using them, and return on any movement
     document.body.classList.toggle('idle', state.started && !film && !tutoring() && !controlsOpen() && !pointer.pressed && performance.now() - pointer.lastInput > IDLE_MS);

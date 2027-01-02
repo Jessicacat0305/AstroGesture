@@ -1,8 +1,6 @@
-// What hangs over every landing: the dome of its sky, the Sun in it, moons, other planets, and where rings cross it
+// What hangs over every landing: the dome of its sky, the Sun in it, and where rings cross it
 import * as THREE from 'three';
-import { makeDotTexture } from '../helpers.js';
-import { direction, NOISE, rad } from './detail.js';
-import { rockGeometry } from './land.js';
+import { NOISE } from './detail.js';
 
 const SKY_RADIUS = 14500;
 export const SKY_OBJECT_DISTANCE = 9800;
@@ -71,50 +69,6 @@ export function buildSky({ site, weather, group }, glsl, more = {}, disc = SKY_S
     }));
     sky.renderOrder = -10; sky.frustumCulled = false; group.add(sky);
     return sky;
-}
-
-export function addMoon({ group, site }, yaw, pitch, radius, seed, tint) {
-    const mars = site.kind === 0;
-    const moon = new THREE.Mesh(mars ? rockGeometry(seed, 2) : new THREE.SphereGeometry(1, 20, 14), new THREE.ShaderMaterial({
-        uniforms: { sunDir: { value: site.sun }, seed: { value: seed }, mars: { value: Number(mars) }, moonTint: { value: tint === undefined ? new THREE.Color(.84,.75,.57) : new THREE.Color(tint).multiplyScalar(1.85) } },
-        transparent: true,
-        vertexShader: `
-            varying vec3 vNormal;
-            varying vec3 vLocal;
-            void main() {
-                vLocal=position;
-                vNormal=normalize(mat3(modelMatrix)*normal);
-                gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
-            }
-        `,
-        fragmentShader: `
-            uniform vec3 sunDir,moonTint;
-            uniform float seed,mars;
-            varying vec3 vNormal,vLocal;
-            ${NOISE}
-            void main() {
-                float lit=max(0.,dot(normalize(vNormal),sunDir));
-                float rock=.58+hills(vLocal.xz*8.+vLocal.y*4.+seed)*.42;
-                vec3 col=mix(moonTint,vec3(.62,.49,.36),mars)*lit*rock;
-                gl_FragColor=vec4(col,mix(smoothstep(.0,.31,lit)*.98,.63,mars));
-            }
-        `,
-    }));
-    moon.scale.setScalar(Math.tan(rad(radius)) * SKY_OBJECT_DISTANCE);
-    moon.position.copy(direction(yaw, pitch)).multiplyScalar(SKY_OBJECT_DISTANCE); group.add(moon);
-    return moon;
-}
-
-let planetGlow;
-export function addSkyPlanet(group, yaw, pitch, color) {
-    planetGlow ??= makeDotTexture();
-    const point = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: planetGlow, color, blending: THREE.AdditiveBlending, depthWrite: false,
-    }));
-    point.position.copy(direction(yaw, pitch)).multiplyScalar(SKY_OBJECT_DISTANCE);
-    point.scale.setScalar(60);
-    group.add(point);
-    return point.position;
 }
 
 // The rings are drawn in the sky shader. Use its plane and observer for the same line of sight.

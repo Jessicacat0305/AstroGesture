@@ -5,17 +5,18 @@
 //   move   = drag, or pinch (or make a fist) and move
 //   zoom   = wheel, or push and pull while holding
 //
+// An open hand held at the edge of the window turns the view too (js/steer.js).
 // Mouse, touch and hand all call pointTo / press / release / zoomBy, so they always behave
 // the same. What's under the pointer is kept in `pointer.over`.
 
 import * as THREE from 'three';
-import { atlas, state, resetView, ZOOM_MIN, ZOOM_MAX } from './state.js';
+import { atlas, openSky, state, resetView, ZOOM_MIN, ZOOM_MAX } from './state.js';
 import { grade } from './scene.js';
 import { planets, SUN_INDEX } from './bodies.js';
 import { planetAt, behindSun, isFlying } from './camera.js';
 import { selectPlanet, exitSelection, cyclePlanet, goBack, onUI } from './ui.js';
 import { clamp, damp, mix } from './helpers.js';
-import { FOCUS_NEAR, clearDive, pushDive, beginDive, canLand, surfaceMode, takesFinger, turnSurface, recentreSurface } from './surface.js';
+import { FOCUS_NEAR, clearDive, pushDive, beginDive, canLand, surfaceMode, lookSurface, takesFinger, turnSurface, recentreSurface } from './surface.js';
 import { lens } from './landings/lens.js';
 import { GIVES } from './finale/timeline.js';
 
@@ -33,6 +34,7 @@ const PLANET_SLOP = 0.16, GRAB_MS = 300, GRAB_SLOP = 0.26;   // a hand choosing 
 const MAKE_UP = 4;                               // how soon the view makes up for what it held back until it was sure, for every half screen your hand goes on
 const CHOICE_MS = 700;                           // how long closing fingers keep their planet before it counts as a resting, half-closed hand
 const MAGNET_PX = 30, DOCK_PX = 55;              // buttons pull the hand cursor in from this far; the row of worlds from further
+const STICKY_PX = 8;                             // the one you point at lets go only this far past its edge, or a hand that trembles would flicker between two in a row
 const PINCH_MEMORY_MS = 160, CLOSING_MEMORY_MS = 450;   // closing your fingers nudges the cursor, so a pinch counts for what you were just pointing at, and for longer if you'd already started closing
 
 export const pointer = { x: 0, y: 0, source: 'mouse', touch: false, draws: false, visible: false, pressed: false, dragging: false, zooming: false, touchPinch: false, strength: 0, over: null, crush: 0, shut: false, owed: [0, 0], lastInput: performance.now() };   // touch = the 'mouse' is a finger on the screen; draws = and it began on the ground where you have landed, so it draws there; crush = how far you've squeezed the Sun, 0 to 1; shut = the film closes the stand-in hand for you; owed = how far the view still is from where a holding hand has led it while the camera couldn't see it, in screen halves
@@ -48,6 +50,15 @@ const turn = (dx, dy) => {
     else if (state.isSelectionMode) { state.focusYaw -= dx * TURN_X * 0.7; state.focusPitch = soft(state.focusPitch, -dy * TURN_Y, -FOCUS_PITCH, FOCUS_PITCH); }
     else { state.cameraAngleY -= dx * TURN_X; state.cameraAngleX = soft(state.cameraAngleX, -dy * TURN_Y, PITCH_MIN, PITCH_MAX); }
 };
+// What your hand does at the edge of the window: how far your eyes go to the right and up, in radians. Raise them this far, and they go on up to the stars
+export const REACH = .2;
+export function steer(right, up) {
+    spin.x = spin.y = 0; state.follow = TIGHT.hand; emit('steer', Math.hypot(right, up));
+    if (lookSurface(right, up)) return;
+    if (state.figure) return atlas.look(right, up);
+    if (state.isSelectionMode) state.focusYaw -= right; else state.cameraAngleY -= right;
+    if (up > 0 && (state.reach += up) > REACH) { atlas.open(); if (openSky()) atlas.look(right, up); }   // and on from there as quickly as they were going
+}
 // Past the limit the view resists more and more instead of stopping dead
 function soft(v, d, lo, hi) {
     const past = v > hi ? v - hi : v < lo ? lo - v : 0;
@@ -131,7 +142,7 @@ export function release(cancelled = false, chose = !cancelled, opened = Infinity
     if (chose && d.began > opened) pointer.dragging = false;
     if (pointer.dragging) {
         pointer.dragging = false;
-        if (!cancelled && !still && !state.figure) { const [x, y] = surfaceMode() ? [0, 0] : thrown(d), [ox, oy] = pointer.source === 'hand' ? pointer.owed : [0, 0]; spin.x = clamp(x + ox * SPIN_FRICTION, -THROW, THROW); spin.y = clamp(clamp(y, -THROW, THROW) * 0.6 + oy * SPIN_FRICTION, -THROW, THROW); }   // let go while moving and it keeps turning. Your head doesn't, when you stand somewhere, and a constellation goes back by itself
+        if (!cancelled && !still && !state.figure?.id) { const [x, y] = surfaceMode() ? [0, 0] : thrown(d), [ox, oy] = pointer.source === 'hand' ? pointer.owed : [0, 0]; spin.x = clamp(x + ox * SPIN_FRICTION, -THROW, THROW); spin.y = clamp(clamp(y, -THROW, THROW) * 0.6 + oy * SPIN_FRICTION, -THROW, THROW); }   // let go while moving and it keeps turning. Your head doesn't, when you stand somewhere, and a constellation goes back by itself
     } else if (pointer.crush > GIVES[0] && d.over?.index === SUN_INDEX) {   // the Sun had begun to give way, and you let it go: that wasn't a tap
         answered = true;
     } else if (state.figure?.held) {   // you had it in your hand, and it flies back out
@@ -178,7 +189,7 @@ export function zoomBy(k) {
             if (surfaceMode()) { spin.x = spin.y = 0; release(true); }
         }
         // A hold that started by turning the view only zooms out to the limit: your hand drifting back while you look around mustn't leave
-        if (pulled > LEAVE_PULL && state.allow.back && !pointer.dragging) { pulled = 0; leftAt = performance.now(); release(true); exitSelection(); }
+        if (pulled > LEAVE_PULL && state.allow.back && !pointer.dragging) { pulled = 0; leftAt = performance.now(); release(true); if (state.figure?.id) atlas.open(); else exitSelection(); }   // back from a constellation there is the whole sky first
     } else state.freeZoom = clamp(state.freeZoom * k, ZOOM_MIN, ZOOM_MAX);
     emit('zoom', k);
 }
@@ -201,11 +212,13 @@ export function setHits(root) { hitRoot = root; }
 const shows = (el, opacity = false) => el.checkVisibility ? el.checkVisibility({ opacityProperty: opacity, visibilityProperty: true })
     : el.getClientRects().length > 0 && (s => s.visibility !== 'hidden' && !(opacity && +s.opacity === 0))(getComputedStyle(el));
 function buttonNear(px, py) {
+    const within = hitRoot || document, mine = pointer.over?.type === 'ui' && pointer.over.el, works = el => !el.disabled && !el.closest('[inert]') && shows(el);
+    const away = el => { const r = el.getBoundingClientRect(); return Math.hypot(Math.max(r.left - px, 0, px - r.right), Math.max(r.top - py, 0, py - r.bottom)); };
+    if (mine && within.contains(mine) && works(mine) && away(mine) < STICKY_PX) return mine;
     let best = null, bd = 1;
-    for (const el of (hitRoot || document).querySelectorAll('[data-hit]')) {
-        if (el.disabled || el.closest('[inert]') || !shows(el)) continue;
-        const r = el.getBoundingClientRect();
-        const d = Math.hypot(Math.max(r.left - px, 0, px - r.right), Math.max(r.top - py, 0, py - r.bottom)) / (el.classList.contains('world') ? DOCK_PX : MAGNET_PX);
+    for (const el of within.querySelectorAll('[data-hit]')) {
+        if (!works(el)) continue;
+        const d = away(el) / (el.classList.contains('world') ? DOCK_PX : MAGNET_PX);
         if (d < bd) { bd = d; best = el; if (d === 0) break; }
     }
     return best;
@@ -222,7 +235,7 @@ function look() {
         if (el) return setOver({ type: 'ui', el });
     } else if (overUI) return setOver(null);   // the browser handles the mouse over buttons
     if (surfaceMode() || !state.started || isFlying() || !(state.allow.planets || canLand()) || state.sheet) return setOver(null);   // in the tutorial's landing lesson, only the planet you're visiting
-    if (state.figure) { const id = atlas.under(pointer); return setOver(id ? { type: 'figure', id } : null); }
+    if (state.figure) { const id = atlas.under(pointer); if (id || !openSky()) return setOver(id ? { type: 'figure', id } : null); }
     const held = pointer.over?.type === 'planet' ? pointer.over.index : -1;   // hold on a little past the edge, so it doesn't flicker
     const roughly = pointer.source === 'hand' && !state.isSelectionMode;
     const nearest = reach => planetAt(pointer.x, pointer.y, reach, held, hidden), on = nearest(PLANET_PX[pointer.source]);
@@ -248,7 +261,7 @@ export function pointerOnSky() {
 // --- Mouse, touch and keyboard ---
 export function initInteraction(element) {
     canvas = element;
-    for (const type of ['select', 'stars', 'leave']) onUI(type, () => { if (drag) drag.over = null; });   // you went away while you held it, so letting go no longer chooses it
+    for (const type of ['select', 'stars', 'leave']) onUI(type, () => { spin.x = spin.y = 0; if (drag) drag.over = null; });   // a throw doesn't come along. And what you went away from while you held it isn't chosen any more when you let go
     const at = e => [e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2];
     const touches = new Map(); let pinch = 0;
     const handBusy = () => state.hand.tracked;
@@ -282,12 +295,13 @@ export function initInteraction(element) {
         if (k === 'Escape' && emit('escape')) return;
         if (state.film) { if (k === 'Escape') goBack(); return; }   // the only thing to press during the film is skip
         if (state.sheet) return;
-        if (k === 'ArrowLeft') state.isSelectionMode ? cyclePlanet(-1) : turn(0.12, 0);
-        else if (k === 'ArrowRight') state.isSelectionMode ? cyclePlanet(1) : turn(-0.12, 0);
-        else if (k === 'ArrowUp') state.figure ? atlas.peek(1) : turn(0, -0.12);
-        else if (k === 'ArrowDown') state.figure ? atlas.peek(-1) : turn(0, 0.12);
+        const round = state.isSelectionMode && !openSky();   // here the arrows go from one to the next, and everywhere else they turn the view
+        if (k === 'ArrowLeft') round ? cyclePlanet(-1) : turn(0.12, 0);
+        else if (k === 'ArrowRight') round ? cyclePlanet(1) : turn(-0.12, 0);
+        else if (k === 'ArrowUp') state.figure?.id ? atlas.peek(1) : turn(0, -0.12);
+        else if (k === 'ArrowDown') state.figure?.id ? atlas.peek(-1) : turn(0, 0.12);
         else if (k === 'Escape') goBack();
-        else if (k === 'Enter' && (state.figure || pointer.over?.type === 'figure')) atlas.tap(pointer.over?.id ?? state.figure.id);
+        else if (k === 'Enter' && (state.figure?.id || pointer.over?.type === 'figure')) atlas.tap(pointer.over?.id ?? state.figure.id);
         else if (k === 'Enter' && !surfaceMode()) {   // like a click: the planet you're visiting lands you, any other is chosen (Esc lifts off)
             const i = pointer.over?.type === 'planet' ? pointer.over.index : state.currentIdx;
             if (isVisited(i)) beginDive(); else if (state.allow.planets) selectPlanet(i);
@@ -296,7 +310,7 @@ export function initInteraction(element) {
         else if (n === 0) { if (state.allow.back) exitSelection(); }
         else if (k === 'r' && !recentreSurface()) resetView();
         else if (k === 'o') state.orbits = !state.orbits;
-        else if (k === 's') atlas.visit();
+        else if (k === 's') state.figure?.id ? atlas.open() : atlas.visit();
     });
 }
 

@@ -65,7 +65,7 @@ export function hang(mesh, among) { mesh.layers.set(among ? STAR : THREAD); mesh
 // The same for something that comes when the rest is already on show: its shader is built first, on another thread
 export async function hangLater(mesh, among) {
     const apart = new THREE.Scene(), was = renderer.getRenderTarget(); apart.add(mesh);
-    renderer.setRenderTarget(buffer); const ready = renderer.compileAsync(apart, thread); renderer.setRenderTarget(was); await ready; hang(mesh, among);
+    renderer.setRenderTarget(buffer); const ready = renderer.compileAsync(apart, thread); renderer.setRenderTarget(was); await ready; await caughtUp(); hang(mesh, among);
 }
 
 export const view = { value: new THREE.Vector3(1, 1, 0) };   // how wide and high the picture of the row is, and how far in it starts: that is less than a pixel, so that its pixels are the canvas's

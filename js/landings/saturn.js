@@ -64,22 +64,23 @@ const RINGS = `uniform vec3 ringNormal,ringObserver; uniform sampler2D rings;
 vec4 ringAt(float r){ return textureLod(rings,vec2(r<${CASSINI_INNER}?(r-1.24)*.67/(${CASSINI_INNER}-1.24):r<${CASSINI_OUTER}?.67+(r-${CASSINI_INNER})*.07/(${CASSINI_OUTER}-${CASSINI_INNER}):.74+(r-${CASSINI_OUTER})*.26/(2.27-${CASSINI_OUTER}),.5),0.); }`;
 const SKY = AIR.replaceAll('sun)', 'sunDir)') + RINGS + GLOBE + POINTS + `
 uniform vec3 titan,enceladus; uniform sampler2D drawn; uniform float near;   // near: how close you have come to Titan
+float hump(float x){ return exp(-x*x); }
 vec3 worldSky(vec3 ray,float angle){
-  vec2 own; float star=points(ray,130.,.022,70.,own); vec3 col=vec3(.006,.010,.018)+mix(vec3(1.,.82,.62),vec3(.75,.86,1.),own.y)*star*(.25+own.y*own.y)*pow(1.-near,4.);
+  vec2 own; float star=points(ray,130.,.022,70.,own); vec3 col=vec3(.006,.010,.018)+mix(vec3(1.,.82,.62),vec3(.75,.86,1.),own.y)*star*(.25+own.y*own.y)*pow(max(0.,1.-near),4.);
   float along=dot(ray,ringNormal); vec3 ring=ringObserver-ray*dot(ringObserver,ringNormal)/min(along,-.00001); float r=length(ring), fine=fwidth(r);
   // Ice blows from the south pole of Enceladus, and shows because the Sun is behind it
   float far=acos(clamp(dot(ray,enceladus),-1.,1.))/.0055, plume=max(0.,dot(normalize(ray-enceladus),-ringNormal)); col+=vec3(.55,.62,.72)*.16*pow(plume,9.)*exp(-max(far-1.,0.)*.42)*step(1.,far);
   vec4 e=globe(ray,enceladus,.0055); col=mix(col,vec3(1.,1.02,1.05)*(smoothstep(-.1,.7,dot(e.xyz,sunDir))*1.6+.16),e.a);
   // Titan is lit from behind as well, and its air carries the sunlight right round it
   vec4 g=globe(ray,titan,.0105); float off=length(ray-titan)/.0105, side=dot(normalize(ray-titan),normalize(sunDir-titan));
-  col=mix(col,vec3(.95,.52,.19)*(smoothstep(-.35,.35,dot(g.xyz,sunDir))*1.3+.10),g.a); vec3 lit=vec3(1.,.60,.26)*(exp(-pow((off-1.)*9.,2.))*(.22+.9*smoothstep(-.3,1.,side))+.12*exp(-max(off-1.,0.)*2.4)*step(1.,off));
+  col=mix(col,vec3(.95,.52,.19)*(smoothstep(-.35,.35,dot(g.xyz,sunDir))*1.3+.10),g.a); vec3 lit=vec3(1.,.60,.26)*(hump((off-1.)*9.)*(.22+.9*smoothstep(-.3,1.,side))+.12*exp(-max(off-1.,0.)*2.4)*step(1.,off));
   // Close to: a thick orange haze that reaches higher on the side of the Sun, and over it a thin blue one that floats free, as Cassini saw them
-  if(near>0.){ float sunny=.10+.90*smoothstep(-1.1,1.,side), x=off-1., low=x<0.?exp(x*16.):exp(-x*(44.-14.*side)), free=exp(-pow((x-.082)*90.,2.))+.28*exp(-pow((x-.050)*60.,2.)), band=.9+.2*noise2(vec2(x*130.,3.+side)); lit=mix(lit,(vec3(1.5,.74,.27)*low*band+vec3(.26,.36,.85)*free)*sunny,near); }
+  if(near>0.){ float sunny=.10+.90*smoothstep(-1.1,1.,side), x=off-1., low=x<0.?exp(x*16.):exp(-x*(44.-14.*side)), free=hump((x-.082)*90.)+.28*hump((x-.050)*60.), band=.9+.2*noise2(vec2(x*130.,3.+side)); lit=mix(lit,(vec3(1.5,.74,.27)*low*band+vec3(.26,.36,.85)*free)*sunny,near); }
   col+=lit;
   if(along<0.&&r>1.24&&r<2.28){
     vec4 band=(ringAt(r)*2.+ringAt(r-fine*.6)+ringAt(r+fine*.6))*.25; float grain=noise2(vec2(r*420.,3.))*.5+noise2(vec2(r*1300.,7.))*.5; grain=mix(.5,grain,1.-smoothstep(.0006,.003,fine));
     float thick=band.a*(.60+.80*grain), through=1.-exp(-thick*2.6/max(.3,-along)), shine=through*exp(-thick*2.5)*3.4;
-    float behind=dot(ring,sunDir), day=behind<0.?smoothstep(.992,1.012,length(ring-sunDir*behind)):1., hand=texture2D(drawn,vec2(atan(ray.x,-ray.z)*.15915494+.5,asin(ray.y)*.31830989+.5)).a;
+    float behind=dot(ring,sunDir), day=behind<0.?smoothstep(.992,1.012,length(ring-sunDir*behind)):1., hand=texture2D(drawn,vec2(atan(ray.x,-ray.z)*.15915494+.5,asin(clamp(ray.y,-1.,1.))*.31830989+.5)).a;
     vec3 ice=vec3(1.,.85,.60)*(shine*(.30+.9*exp(-angle*2.2)+2.2*exp(-angle*20.))*day+through*band.rgb*.07)*(1.-.0042/(.0042+fine)*(1.-smoothstep(.0012,.0026+fine,abs(r-2.214))));
     ice*=1.+hand*3.*smoothstep(.35,.8,noise2(vec2(r*260.-time*.4,11.)));   // where you stroke them, one ringlet after another lights up
     float edge=smoothstep(1.24,1.25,r)*(1.-smoothstep(2.272-max(.003,fine),2.272+max(.003,fine),r)); col=mix(col,col*(1.-through),edge)+ice*edge;
@@ -89,8 +90,8 @@ vec3 worldSky(vec3 ray,float angle){
 }`;
 
 // --- Hold still: what ice does with the Sun ---
-// Crystals of ammonia ice are octahedra, not the six-sided columns and plates of water ice. Light bent through two faces that meet at 70.5° comes out 42° from the Sun; through a face and a cut corner, 28°. Those that float flat on a face
-// gather it into four mock suns instead of our two, each 35° above or below the level of the Sun. Red is bent least, so it is on the inside. Single crystals glint before the whole ring is there
+// If Saturn's ammonia ice forms eight-sided crystals, sunlight should make a ring about 40° from the Sun with four mock suns on it, where water ice gives us two. Nobody has seen it yet. The fainter inner ring is our own calculation: light through a face and a cut corner.
+// The mock suns stand where crystals that float flat on a face would put them, 35° round the ring from the level of the Sun. Red is bent least, so it is on the inside. Single crystals glint before the whole ring is there
 const ICE = `uniform vec3 sun; uniform vec3 much; uniform float time; varying vec3 vRay;
 float hash21(vec2 p){ p=fract(p*vec2(234.34,435.345)); p+=dot(p,p+34.23); return fract(p.x*p.y); }
 ${POINTS}
@@ -113,7 +114,7 @@ function makeHalo({ group, site, finger, weather }, veil) {
 }
 
 // --- Stroke the rings ---
-// Ice falls from where you touch them, as it really does: grains that turn as they fall, and flash when a face meets the Sun. With Reduce Motion they hang where they came loose, and go out
+// Ice falls from where you touch them. It really does rain from the rings on to Saturn, though in grains far too fine to see. Here they turn as they fall, and flash when a face meets the Sun. With Reduce Motion they hang where they came loose, and go out
 const GRAINS = 700, FALL = `attribute float born, seed; uniform float clock, tall; varying vec3 vCol;
 void main(){ float age=clock-born, life=3.4+1.8*seed, k=age/life, fall=${reducedMotion ? '0.' : 'age'}; vec3 ray=normalize(position+vec3(.012*sin(seed*80.+fall*.9),-.020*fall-.017*fall*fall,0.)*(.6+.8*fract(seed*17.)));
   float flash=pow(abs(sin(fall*(2.2+5.*fract(seed*7.))+seed*40.)),9.), on=step(0.,age)*smoothstep(0.,.10,k)*(1.-smoothstep(.55,1.,k))*smoothstep(-.03,.06,ray.y);

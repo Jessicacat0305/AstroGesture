@@ -3,7 +3,7 @@
 
 import * as THREE from 'three';
 import { camera, grade, BASE_FOV } from './scene.js';
-import { state, HOME } from './state.js';
+import { openSky, state, HOME } from './state.js';
 import { planets, worlds } from './bodies.js';
 import { clamp, damp, mix, easeInOut, narrow, reducedMotion } from './helpers.js';
 import { CUES, howLong } from './finale/timeline.js';
@@ -11,7 +11,7 @@ import { titleShot } from './title.js';
 
 // The opening shot. The planets are born while it plays (js/finale/genesis.js), and it lands just after they settle
 export const INTRO_SECONDS = howLong('opening', CUES.genesis.bang, CUES.genesis.settled + .5);
-const FLY_IN_SECONDS = 2.5, FLY_OUT_SECONDS = 2.3;
+const FLY_IN_SECONDS = 2.5, FLY_OUT_SECONDS = 2.3, LOOK_DOWN_SECONDS = 1.3;   // the last: from the open sky, when you have hardly gone anywhere
 const FULL_SPEED = 2600;       // how fast counts as flat out
 const CARRY = 0.22;            // seconds it takes to lose the way it was already moving, when you change your mind
 const SUN_BERTH = 330, BERTH = 2.1;   // how wide a flight passes the Sun, and any other world in its way (in radii)
@@ -35,6 +35,7 @@ const facing = { yaw: 0, pitch: 0, dy: 0, dp: 0 }, began = { yaw: 0, pitch: 0, d
 let bank = 0, round = null, heading = null;   // round, heading: angles that have to run on past half a turn without a jump
 // What js/flight.js and the sound need to know: how fast (0..1), how far along (0 all through the opening shot), and where to (null = the whole system)
 export const flight = { rush: 0, t: 1, to: null, figure: null };
+export { move, carried };   // how it moves and turns, in units and radians a second: the open sky goes on with that (js/atlas/shot.js)
 
 export const isFlying = () => t < 0.75;
 
@@ -63,11 +64,12 @@ function aim(time) {
         const y = yaw + sway * Math.sin(time * 0.05) * 0.12;
         end.set(Math.sin(y) * Math.cos(pitch), Math.sin(pitch), Math.cos(y) * Math.cos(pitch)).multiplyScalar(dist); endLook.set(0, 0, 0);
     }
+    if (state.reach && !figure) { a.subVectors(endLook, end); const far = a.length(); a.normalize(); b.crossVectors(a, UP).normalize().cross(a); endLook.copy(end).addScaledVector(a, far * Math.cos(state.reach)).addScaledVector(b, far * Math.sin(state.reach)); }   // on your way up to the stars
 }
 
 // The home view as it will be at `time`, for the film's last shot to land on without a jump
 export function homeShot(time, position, lookAt) {
-    target = figure = flight.figure = null; free = false; lens = BASE_FOV; t = 1; intro = false; yaw = HOME.cameraAngleY; pitch = HOME.cameraAngleX; dist = HOME.freeZoom; bars = bank = flight.rush = 0; flight.t = 1; flight.to = null;
+    target = figure = flight.figure = null; free = false; lens = BASE_FOV; state.reach = 0; t = 1; intro = false; yaw = HOME.cameraAngleY; pitch = HOME.cameraAngleX; dist = HOME.freeZoom; bars = bank = flight.rush = 0; flight.t = 1; flight.to = null;
     aim(time); position.copy(end); lookAt.copy(endLook);
     last.copy(end); look.copy(endLook); move.set(0, 0, 0); face(0, end);   // a cut is not a movement: a flight from here starts from still
 }
@@ -146,8 +148,9 @@ export function updateCamera(dt, time) {
         const left = figure; target = state.targetPlanet; figure = state.figure; free = !!(figure || left || free && t < 1); aimed.w = 9;
         turnedFrom.copy(camera.quaternion); whirl.copy(carried); lensFrom = lens;   // whatever it was doing when you changed your mind, the lens goes on from there
         from.copy(camera.position); began.move.copy(move); Object.assign(began, facing); round = heading = null;
-        t = reducedMotion ? 1 : 0; seconds = target ? FLY_IN_SECONDS : FLY_OUT_SECONDS; intro = false; fYaw = fPitch = 0; fZoom = 1;
-        figure?.aim(0, time); aim(time); hop = figure && from.length() > FAR_OUT ? Math.max(turnedFrom.angleTo(figure.quaternion), .01) : 0; if (hop) seconds = mix(...HOP_SECONDS, hop / Math.PI);
+        t = reducedMotion || openSky() ? 1 : 0; seconds = target ? FLY_IN_SECONDS : FLY_OUT_SECONDS;   // the open sky is all round you already: there is nowhere to fly
+        intro = false; fYaw = fPitch = 0; fZoom = 1;
+        figure?.aim(0, time); aim(time); if (left && !left.id && !target && !figure) seconds = mix(LOOK_DOWN_SECONDS, FLY_OUT_SECONDS, clamp(from.distanceTo(end) / FAR_OUT)); hop = figure && from.length() > FAR_OUT ? Math.max(turnedFrom.angleTo(figure.quaternion), .01) : 0; if (hop) seconds = mix(...HOP_SECONDS, hop / Math.PI);
         if (t < 1 && !hop) { plan(); last.copy(from); }
     }
     figure?.aim(dt, time); aim(time);
@@ -178,7 +181,7 @@ export function updateCamera(dt, time) {
     const breath = flying ? smooth(0, 0.07, t) * (1 - smooth(0.07, 0.3, t)) : 0;
     lens = mix(lensFrom, figure ? figure.lens : BASE_FOV, t < 1 ? smooth(hop ? 0 : 0.1, 1, t) : 1);
     lens += (hop && t < 1 ? OPEN * Math.sin(Math.PI * along(t)) * smooth(0.25, 1.6, hop) : 0) - (hop ? 0 : BREATH * breath); camera.fov = lens + WIDER * flight.rush; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-    bars = damp(bars, (target || figure) && t > 0.3 ? 1 : 0, 3.5, dt);
+    bars = damp(bars, (target || figure?.id) && t > 0.3 ? 1 : 0, 3.5, dt);
     grade.warp.value = 0; grade.bars.value = bars;
     updateFlare(dt);
 }
