@@ -116,9 +116,9 @@ ${PLACE}${WAY}
 void further(vec3 p,inout vec4 f);
 vec4 opening(vec3 v){ return touched>0.?textureLod(drawn,mapped(v),0.):vec4(0.); }
 float cloud(vec3 p,float far,float base,vec4 f,int fine);
-// Light from the lamps, with one look towards each for what stands in between. The first is at your finger, in front of the cloud; the others are inside it and shine through
+// Light from the lamps, with one look towards each for what stands in between. The first is at your finger, in front of the cloud; the others are inside it and shine through, held back where they are brightest so that the folds of the cloud still show
 vec3 lamplight(vec3 p,float far,float base,vec4 f){ vec3 sum=vec3(0.); for(int i=0;i<LAMPS;i++){ vec4 a=lamp[i]; if(a.w<=0.) continue; vec3 v=a.xyz-p; float r=length(v), k=r/a.w; if(k>2.6) continue;
-  float h=min(a.w*.16,r*.6); sum+=lampHue[i]*exp(-k*k*.9)/(.16+k*k)*.16*(i==0?.12+.88*exp(-max(0.,-cloud(p+v/r*h,far,base,f,1))*1.3):.4+2.*exp(-max(0.,-cloud(p+v/r*h*.6,far,base,f,1))*.7))*smoothstep(2.6,2.,k); } return sum/(1.+.16*max(sum.r,sum.b)); }
+  float h=min(a.w*.16,r*.6); vec3 light=lampHue[i]*exp(-k*k*.9)/(.16+k*k)*.16; if(i>0) light/=1.+.4*light.b; sum+=light*(i==0?.12+.88*exp(-max(0.,-cloud(p+v/r*h,far,base,f,1))*1.3):.4+2.*exp(-max(0.,-cloud(p+v/r*h*.6,far,base,f,1))*.7))*smoothstep(2.6,2.,k); } return sum/(1.+.16*max(sum.r,sum.b)); }
 // Sunlight scattered towards you: once, and what is left of it after many times. tau: how much cloud it came through, c: the cosine of how far you look from the Sun
 float lobe(float c,float g){ float q=1.+g*g-2.*g*c; return (1.-g*g)/(q*sqrt(q)); }
 float scatter(float tau,float c){ float s=0., a=1., b=1., e=1.; for(int i=0;i<3;i++){ s+=a*exp(-tau*b)*(.62*lobe(c,.78*e)+.38*lobe(c,-.22*e)); a*=.56; b*=.30; e*=.5; } return s; }

@@ -158,7 +158,7 @@ function storm(world, clouds, list, gloom) {
     // A place inside the nearest cloud round about there, for that is where it shows best. from, to: how far beside your finger, in radians. Your hand hides what is nearer, and what is straight below
     function near(from, to, deep) {
         let best = 999;
-        for (let i = 0; i < 9; i++) { side.set(rand() - .5, rand() * .65 - .15, rand() - .5); side.addScaledVector(finger.ray, -side.dot(finger.ray)).setLength(from + (to - from) * rand()).add(finger.ray).normalize(); const t = distance(side); if (t < best) { best = t; way.copy(side); } }
+        for (let i = 0; i < 9; i++) { side.set(rand() - .5, rand() * .65 - .15, rand() - .5); side.addScaledVector(finger.ray, -side.dot(finger.ray)).setLength(from + (to - from) * rand()).add(finger.ray).normalize(); const t = distance(side) + (side.y < finger.ray.y - .06 ? 400 : 0); if (t < best) { best = t; way.copy(side); } }
         return at.copy(way).multiplyScalar(Math.min(best, 120) + deep);
     }
     const gather = lead => { const to = near(.20, .34 + .05 * Math.min(held, 4), 2 + 3 * rand()); coming = strike(to, (5.5 + to.length() * .2) * (.85 + .4 * rand()), (1.1 + .4 * rand()) * clamp(to.length() / 55, .42, 1), lead); };   // a cloud close by would be nothing but white

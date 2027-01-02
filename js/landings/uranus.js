@@ -63,7 +63,7 @@ function makeRipples({ finger }) {
         update(dt) {
             if (finger.touching && !touched) { from.copy(finger.ray); beat = 0; } touched = finger.touching; rest = touched ? 14 : rest - dt; if (rest <= 0) return;
             // A finger that moves skips over it like a stone over water; one that stays still taps, softer and softer
-            beat += dt; const still = Math.exp(-finger.still * .7) * Math.max(0, Math.sin(beat * 7)) ** 2 * 7, hard = touched ? Math.min(finger.speed, 1.3) * 42 * Math.max(0, Math.sin(beat * 17)) + still : 0, steps = Math.min(4, Math.floor((owed += dt) * 120)); owed = Math.min(owed - steps / 120, 1 / 120);
+            beat += dt; const still = Math.exp(-finger.still * .7) * Math.max(0, Math.sin(beat * 7)) ** 2 * 7, hard = touched ? Math.min(finger.speed, 1.3) * 42 * Math.max(0, Math.sin(beat * 17)) + still : 0, steps = Math.min(8, Math.floor((owed += dt) * 120)); owed = Math.min(owed - steps / 120, 1 / 120);
             to.copy(finger.ray); for (let i = 1; i <= steps; i++) { u.tail.value.lerpVectors(from, to, (i - 1) / steps); u.tip.value.lerpVectors(from, to, i / steps); u.push.value = hard; step(); } if (steps) from.copy(to);
         },
     };
