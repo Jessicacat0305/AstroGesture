@@ -32,6 +32,7 @@ export const state = {
         points: Array.from({ length: 21 }, () => [0, 0, 0]),
         size: 0.2,           // how big it looks
         grip: 0,             // 1 = closed
+        meant: false,        // and it was open before. A hand that comes in closed may only be under your chin
         pose: 'open hand',   // what gestures.js thinks it's seeing, in words
         near: false, far: false, edge: false,   // too close / too far / leaving the webcam picture
     },

@@ -21,7 +21,7 @@ const options = {
 
 // find() looks at the newest picture and promises the points of the hand in it, and the same in metres (world). In a worker, the page goes on drawing meanwhile.
 // Browsers that can't do that find it on the page, where every look holds up the picture on screen.
-let find = null, peek = null;           // peek: the promise of a second one, which looks for another hand in a single picture
+let find = null, peek = null, starting = null;   // peek: a second one, which looks for another hand in a single picture
 async function inWorker(options) {
     const worker = new Worker(new URL('./hand-worker.js', import.meta.url));
     const ask = (source, more) => new Promise((done, fail) => {
@@ -90,44 +90,61 @@ export async function openCamera(seen, changed) {
 export function closeCamera() { stream?.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null; }
 
 // The model follows one hand until it loses it, even when that one rests on the table or under your chin, and it is the other that you hold up: in 148 photographs of people with
-// both in view it followed the wrong one in 63. Looking for two hands all the time would make every picture wait 10 ms longer. So when your hand seems to rest, a second model, which has
-// all the time it needs, looks at a picture in which that hand is covered. Yours goes on being followed meanwhile. A hand that stands is held up: of those that made a sign 95 in 100 did, of idle ones 4.
-// A hand that hangs still may be pointing. So the other is only yours if it is the higher one, as in all 148 photographs, or if it was there the last time and has moved since. (Hair can look like a hand as well.)
-// A chin often rests on a fist, which looks as if it held something. But so does your hand while you squeeze the Sun, and then the other must have moved, or not have been there the last time
-// And when a quick move hides your hand, the model goes to the one that rests. By then it is known where that is, and it is covered until yours is back
+// both in view it followed the wrong one in 63. Looking for two hands all the time would make every picture wait 10 ms longer. So whenever yours hangs still, or lies, a second model, which has
+// all the time it needs, looks at a picture in which yours is covered. Meanwhile yours goes on being followed.
+// The app goes over to the other one if it stands (of hands that made a sign 95 in 100 did, of idle ones 4) and has just come or moved, and yours lies, or hadn't done anything for a while by then:
+// you may be pointing, or squeezing the Sun, and only scratch your nose with it.
+// When yours can't be seen, the first model would go to the one that rests. So that one is covered until yours is back, for as long as the second still sees it there
 const PEEK_AFTER_MS = 4000, PHONE = matchMedia('(pointer: coarse)').matches;   // the second model starts when the first has been at work for this long. A phone is too short of memory for two
-const STANDS = 0.5, LIES_MS = 600, STILL = 0.25, STILL_MS = 1000, AGAIN_MS = 1500, SURE_MS = 150, MOVED = 0.5, GONE_MS = 1000, WAIT = 10;   // how many palm lengths the knuckles are above the wrist; how long a hand must lie, or hang still within so many palm lengths; how long until the next look, and until the one that makes sure; how far the other must have moved; and how long ago yours was seen, and how many pictures it gets to come back
+const STANDS = 0.5, STILL = 0.25, MOVED = 0.5, SHIFTED = 1, LEAPT = 2;   // in palm lengths: how far the knuckles of a hand that stands are above its wrist, how little one moves that hangs still, how far it goes when it does something, how far it may shift while it rests, and how far none goes from one picture to the next
+const LIES_MS = 600, IDLE_MS = 6000, COMES_MS = 1500, RECENT_MS = 2000;   // how long yours must lie, or have done nothing. How long it takes a hand to come up, or to your chin: that isn't doing something. And for how long the other one has just come
+const PAUSE_MS = 300, AGAIN_MS = 500, SURE_MS = 150, BLIND_MS = 3000, GONE_MS = 300, TRY_MS = 400, MISSES = 3;   // how long yours hangs still before the second model looks; how long until its next look, and until one that makes sure; how long something stays covered without one; after how long a hand has come anew; how long the first model gets to go over; and how many looks it takes to believe that there is none
+const NOTHING = [0, 0, 0, 0];
 export function chooser() {
-    let mine = null, seenAt = 0, since = 0, anchor = null, stillAt = 0, liesAt = null, lookAt = 0, rests = null, alone = false, met = null, tries = 0, leapt = false;   // rests: where the other hand was the last time, or null when there was none, and alone when a look has shown that
+    let mine = null, seenAt = -1e9, cameAt = 0, anchor = null, stillAt = 0, liesAt = null, was = null, didAt = -1e9, held = false;   // your hand, and when it was seen last, when it came, since when it hangs still and lies, and when it last did something: went somewhere, took hold or let go
+    let other = null, spot = null, movedAt = -1e9, left = false, alone = false, met = null, missed = 0, lookAt = 0, sureAt = 0, next = null, tryAt = 0;   // the other one, where it was when it last came or moved, and when that was; whether it has left since, or there never was one; what the last look saw; when the next is; and the hand that the first model should go over to
     const read = (l, aspect) => {
         const dist = (a, b) => Math.hypot((l[a].x - l[b].x) * aspect, l[a].y - l[b].y), size = Math.max(dist(0, 9), dist(5, 17) * 1.35), x = l.map(p => p.x), y = l.map(p => p.y), edge = size / 2;
         return { x: (l[0].x + l[9].x) / 2 * aspect, y: (l[0].y + l[9].y) / 2, size, top: l[9].y, stands: l[0].y - l[9].y > size * STANDS, box: [Math.min(...x) - edge / aspect, Math.min(...y) - edge, Math.max(...x) + edge / aspect, Math.max(...y) + edge] };
     };
-    const apart = (a, b, { size } = a) => Math.hypot(a.x - b.x, a.y - b.y) / size;
-    const cover = hand => { which.cover = hand.box; which.look = null; tries = 0; };
-    const which = { cover: null, look: null,   // what to cover in the next picture, and in one to look at for another hand
-        // The hand that was found: whether to show it. Yes, no, or it is your 'other' one
-        take(points, now, aspect) {
-            const hand = points && read(points, aspect); let said = true;
-            if (which.cover) {
-                if (!hand) { if (++tries > (leapt ? WAIT : 3)) { which.cover = null; rests = met = null; if (leapt) mine = null; } return false; }
-                which.cover = null; if (!leapt) { said = 'other'; rests = mine; since = now; anchor = liesAt = null; }
-            } else {
-                if (!hand) { anchor = liesAt = which.look = null; alone = false; return true; }
-                leapt = !!rests && !!mine && seenAt - since > LIES_MS && now - seenAt < GONE_MS && apart(hand, rests) < MOVED && apart(mine, rests) > MOVED * 2;
-                if (leapt) { cover(hand); return false; }
+    const apart = (a, b, { size } = a) => Math.hypot(a.x - b.x, a.y - b.y) / size, lies = now => liesAt !== null && now - liesAt > LIES_MS;
+    const comes = (hand, now) => { mine = anchor = was = hand; cameAt = stillAt = seenAt = now; liesAt = null; didAt = -1e9; }, leave = (hand, worked) => { other = spot = hand; other.worked = worked; movedAt = -1e9; left = false; met = null; };
+    const which = { cover: null, look: null,   // what to cover in the next picture, and in one for the second model, when it should look
+        // The hand that was found in a picture with `asked` covered. Shall the app see it? Yes, not now, it is your 'other' one, or there is 'none'
+        take(points, now, aspect, asked, holds) {
+            if (which.cover && which.cover !== asked) return true;   // the picture is from before
+            const hand = points && read(points, aspect); let said = true; which.look = null;
+            if (next) {
+                if (!hand && now - tryAt < TRY_MS) return false;
+                const over = hand && apart(hand, next) < apart(hand, mine); leave(over ? mine : next, over && didAt > 0); next = which.cover = null;
+                if (!hand) return 'none'; if (over) { comes(hand, now); didAt = now; said = 'other'; }
             }
-            mine = hand; seenAt = now; if (!anchor || apart(hand, anchor) > STILL) { anchor = hand; stillAt = now; } if (hand.stands) liesAt = null; else liesAt ??= now;
-            which.look = now > lookAt && (now - stillAt > STILL_MS || liesAt !== null && now - liesAt > LIES_MS) ? hand.box : null;
+            if (!hand || which.cover && apart(hand, other) < SHIFTED) {
+                if (other && !left && !which.cover && !(other.worked && other.stands)) { which.cover = other.box; sureAt = now; missed = 0; lookAt = now + PAUSE_MS; }
+                if (now - sureAt > BLIND_MS) which.cover = null; else if (which.cover && now > lookAt) which.look = NOTHING;
+                return 'none';
+            }
+            if (now - seenAt > GONE_MS) comes(hand, now);
+            else if (apart(hand, mine) > LEAPT) { if (!which.cover) leave(mine, didAt > 0); comes(hand, now); }   // the first model went over by itself
+            else if (apart(hand, was) > MOVED || holds !== held) { was = hand; if (now - cameAt > COMES_MS) didAt = now; }
+            if (apart(hand, anchor) > STILL) { anchor = hand; stillAt = now; }
+            which.cover = null; liesAt = hand.stands ? null : liesAt ?? now; held = holds; mine = hand; seenAt = now;
+            if (now > lookAt && (now - stillAt > PAUSE_MS || lies(now))) which.look = hand.box;
             return said;
         },
-        // What the second model found with yours covered. A face or a sleeve can look like a hand in one picture, so it looks twice
-        found(points, now, aspect, holding) {
-            const hand = points && read(points, aspect), twice = hand && met && apart(hand, met) < MOVED; lookAt = now + (hand && !twice ? SURE_MS : AGAIN_MS); met = twice ? null : hand;
-            if (!hand) { rests = null; alone = true; }
-            if (!twice || which.cover) return;
-            if (hand.stands && now - seenAt < GONE_MS && (rests ? apart(hand, rests, mine) > MOVED : (alone || !holding) && (!mine.stands || hand.top < mine.top))) { leapt = false; cover(mine); } else rests = hand;
-            alone = false;
+        // What the second model saw in a picture with `asked` covered. A face or a sleeve can look like a hand in one picture, and a hand can be missed in one. So it makes sure
+        found(points, now, aspect, asked) {
+            const hand = points && read(points, aspect), gone = asked === NOTHING; lookAt = now + SURE_MS;
+            if (next || gone !== !!which.cover || hand && !gone && apart(hand, mine) < MOVED) return;   // yours has come back since, or gone, or the first model went over by itself
+            if (hand && !(gone && apart(hand, other) > SHIFTED)) missed = 0; else if (++missed < MISSES) return;
+            if (gone) { if (!missed) { which.cover = hand.box; sureAt = now; } else { which.cover = null; left = true; } }
+            else if (missed) { met = null; left = true; alone = !other; }
+            else {
+                if (spot ? apart(hand, spot, mine) > MOVED : alone || !mine.stands || hand.top < mine.top) { spot = hand; movedAt = now; }
+                const before = met; spot ??= hand; hand.worked = !left && other?.worked; other = met = hand; left = alone = false; if (!before) return;
+                if ((hand.stands || before.stands) && now - movedAt < RECENT_MS && now - seenAt < GONE_MS && (lies(now) || now - cameAt > COMES_MS && movedAt - didAt > IDLE_MS)) { next = hand; tryAt = now; which.cover = mine.box; }
+            }
+            lookAt = now + AGAIN_MS;
         } };
     return which;
 }
@@ -137,19 +154,20 @@ export const pictures = { last: 0, each: 33 };   // when the newest one came, an
 function watch(from, seen, changed) {
     const which = chooser(), now = () => [performance.now(), video.videoWidth / video.videoHeight]; let fresh = null, busy = false, peeking = false;
     // It computes on the processor, not on the graphics card that draws the page. Where the first can't work on a thread of its own, there is no second
-    setTimeout(() => { if (stream === from && find.covers && !PHONE) peek ??= inWorker({ ...options, runningMode: 'IMAGE', baseOptions: { ...options.baseOptions, delegate: 'CPU' } }).catch(() => null); }, PEEK_AFTER_MS);
+    setTimeout(() => { if (stream === from && find.covers && !PHONE) starting ??= inWorker({ ...options, runningMode: 'IMAGE', baseOptions: { ...options.baseOptions, delegate: 'CPU' } }).then(way => { peek = way; }, () => {}); }, PEEK_AFTER_MS);
     const lookAround = async () => {
-        if (!which.look || peeking || !peek || !find.covers) return;
-        const cover = which.look; peeking = true;
-        try { const look = await peek; if (look && stream === from) which.found((await look(video, { cover })).points, ...now(), state.hand.grip); peeking = false; } catch { peek = null; }   // then yours is the only one
+        const cover = which.look; if (!cover || !peek || peeking || !find.covers) return;
+        peeking = true;
+        try { const { points } = await peek(video, { cover }); if (stream === from) which.found(points, ...now(), cover); } catch { peek = null; }   // then yours is the only one
+        peeking = false;
     };
     const look = async () => {
         if (busy || fresh === null || stream !== from) return;
-        const taken = fresh; let got; fresh = null; busy = true;
-        try { got = await find(video, which.cover && { cover: which.cover }).catch(async err => { console.warn('Finding the hand on the page instead:', err); find = await onPage(); }); } finally { busy = false; }
+        const taken = fresh, { cover } = which; let got; fresh = null; busy = true;
+        try { got = await find(video, cover && { cover }).catch(async err => { console.warn('Finding the hand on the page instead:', err); find = await onPage(); }); } finally { busy = false; }
         if (stream !== from) return;   // the camera has been switched off since
-        const { points, world } = got ?? {}, next = which.take(points, ...now()); lookAround();
-        if (next === 'other') changed?.(); if (next) seen(points, taken, world); look();
+        const { points, world } = got ?? {}, said = which.take(points, ...now(), cover, state.hand.meant); lookAround();
+        if (said === 'other') changed?.(); if (said) seen(said === 'none' ? null : points, taken, world); look();
     };
     let count = 0;   // how many the camera has sent. A page that draws slowly doesn't get to see all of them
     const came = (now, about) => { if (stream !== from) return; const at = performance.now(), sent = Math.max(1, (about?.presentedFrames ?? 0) - count); count = about?.presentedFrames ?? 0; pictures.each += (Math.min((at - pictures.last) / sent, 200) - pictures.each) * 0.04; pictures.last = at; fresh = dated(now, about); look(); };
