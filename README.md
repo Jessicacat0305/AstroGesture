@@ -14,6 +14,10 @@ Move your hand across the night sky and the constellations light up behind it:
 
 ![A hand made of night sky held up above the planets. Beside it glows the outline of an archer drawn in stardust, as wide as the solar system in front of it](screenshots/night-sky.jpg)
 
+Hold it at the top, and you rise until there is nothing but stars:
+
+![A hand made of night sky held up beside the Milky Way, which fills the sky from top to bottom. Along the horizon stand the Sea Goat, the Archer and the Scorpion, drawn in stardust](screenshots/open-sky.jpg)
+
 Visit one, and it builds itself a body out of stardust and comes to life:
 
 ![Twelve constellations awake: Orion swinging his club, the Lion roaring, the Archer's arrow leaving as a shooting star, the Scorpion striking, the Water Bearer pouring, the Swan in flight, Cassiopeia hung upside down, the Bull pawing the ground, Andromeda breaking her chains, the Maiden with her ear of wheat, the Little Bear turning the sky by its tail, and the Lyre playing](screenshots/constellations.jpg)
