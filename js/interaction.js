@@ -123,14 +123,14 @@ export function pointTo(x, y, source, moved = null, really = moved) {
     emit('drag', Math.hypot(dx, dy));
 }
 
-// found = your hand had only just come back into sight. How far it goes now isn't all your doing, because the pointer has to catch up with it. meant = it was open before. One that comes in closed may only be under your chin
-export function press(found = false, meant = true) {
+// found = your hand had only just come back into sight. How far it goes now isn't all your doing, because the pointer has to catch up with it. fresh = your fingers were open before. If not, you hold the view, and not what you point at
+export function press(found = false, fresh = true) {
     if (drag || !state.started && pointer.source === 'mouse') return;
     wake(); spin.x = spin.y = 0; state.follow = TIGHT[pointer.source];   // catching a moving view stops it
     const remembered = surfaceMode() && recent?.type === 'planet' ? null : recent;
-    const over = pointer.over ?? (pointer.source === 'hand' && performance.now() - recentAt < (closing ? CLOSING_MEMORY_MS : PINCH_MEMORY_MS) && !remembered?.el?.disabled ? remembered : null);
+    const over = !fresh ? null : pointer.over ?? (pointer.source === 'hand' && performance.now() - recentAt < (closing ? CLOSING_MEMORY_MS : PINCH_MEMORY_MS) && !remembered?.el?.disabled ? remembered : null);
     pointer.pressed = true; pointer.draws = pointer.touch && takesFinger();   // on a phone, what begins on the ground draws there
-    drag = { x: pointer.x, y: pointer.y, x0: pointer.x, y0: pointer.y, t: performance.now(), t0: performance.now(), vx: 0, vy: 0, travel: 0, give: 0, firm: pointer.strength, trail: [], due: found ? null : [0, 0], zoomed: 0, meant, over };
+    drag = { x: pointer.x, y: pointer.y, x0: pointer.x, y0: pointer.y, t: performance.now(), t0: performance.now(), vx: 0, vy: 0, travel: 0, give: 0, firm: pointer.strength, trail: [], due: found ? null : [0, 0], zoomed: 0, over };
     over?.el?.classList.add('is-pressed'); emit('press', over);
 }
 
@@ -163,12 +163,12 @@ export const choosing = () => !!drag?.over;
 // How long the Sun has been held without moving, in seconds, or 0. Holding it is what crushes it (js/finale/director.js)
 export function holdingSun() {
     const free = !state.film && !state.sheet && !surfaceMode() && !isFlying() && state.allow.planets && state.allow.land && state.allow.back;
-    return free && drag?.meant && !pointer.dragging && !pointer.zooming && drag.over?.type === 'planet' && drag.over.index === SUN_INDEX ? (performance.now() - drag.t0) / 1000 : 0;
+    return free && drag && !pointer.dragging && !pointer.zooming && drag.over?.type === 'planet' && drag.over.index === SUN_INDEX ? (performance.now() - drag.t0) / 1000 : 0;
 }
 
 // The same for the constellation you're visiting: that takes it into your hand (js/atlas/atlas.js)
 export function holdingFigure() {
-    return drag?.meant && drag.over?.type === 'figure' && drag.over.id === state.figure?.id && !pointer.dragging && !pointer.zooming && !state.sheet && !isFlying() ? (performance.now() - drag.t0) / 1000 : 0;
+    return drag?.over?.type === 'figure' && drag.over.id === state.figure?.id && !pointer.dragging && !pointer.zooming && !state.sheet && !isFlying() ? (performance.now() - drag.t0) / 1000 : 0;
 }
 
 const FIGURE_NEAR = 1 / 2.2;   // how near you can come to a constellation

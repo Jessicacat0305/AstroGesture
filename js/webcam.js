@@ -166,7 +166,7 @@ function watch(from, seen, changed) {
         const taken = fresh, { cover } = which; let got; fresh = null; busy = true;
         try { got = await find(video, cover && { cover }).catch(async err => { console.warn('Finding the hand on the page instead:', err); find = await onPage(); }); } finally { busy = false; }
         if (stream !== from) return;   // the camera has been switched off since
-        const { points, world } = got ?? {}, said = which.take(points, ...now(), cover, state.hand.meant); lookAround();
+        const { points, world } = got ?? {}, said = which.take(points, ...now(), cover, state.hand.grip > 0); lookAround();
         if (said === 'other') changed?.(); if (said) seen(said === 'none' ? null : points, taken, world); look();
     };
     let count = 0;   // how many the camera has sent. A page that draws slowly doesn't get to see all of them

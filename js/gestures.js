@@ -68,10 +68,10 @@ export function stopHand() { closeCamera(); lose(); setCamera('off'); }
 // Where the middle of your palm is, which way it points and how big it looks: each followed by itself, so that a moving hand doesn't zoom and a still one doesn't turn
 const place = follower(), arrow = follower(), large = follower(), shape = shaper();
 let seenAt = 0, takenAt = 0, clearAt = 0, foundAt = 0, goneAt = -1e9, unseen = true, wide = 0, sized = 0, pose = null, parted = Infinity, usual = 1;   // parted: how far thumb and first finger were apart in the last picture, if that could be seen. usual: how far they are while you point
-let flick = null, uiAt = 0, releasedAt = -1e9, held = null, back = null, holding = false, fresh = false, low = 0, high = Infinity, openSince = null, intent = null, owed = 0, tapAt = null, tapped = true, lastSwipe = -1e9, lastDir = 0, path = [], gaps = [], raised = false;   // fresh: your fingers have been seen open since the last hold
+let flick = null, uiAt = 0, releasedAt = -1e9, held = null, back = null, holding = false, fresh = false, low = 0, high = Infinity, openSince = null, intent = null, owed = 0, tapAt = null, tapped = true, lastSwipe = -1e9, lastDir = 0, path = [], gaps = [], raised = false, known = false;   // fresh: your fingers have been seen open since the last hold. known: your hand has been something else than a fist since it came. One that comes as a fist may only hold up your chin, and takes hold of nothing until then
 function lose() {
     if (state.hand.tracked && seenAt - foundAt > ARRIVE_MS) goneAt = seenAt;   // what was there for a moment wasn't your hand
-    holding = fresh = false; held = null; flick = null; high = Infinity; intent = null; pointer.zooming = false; path = []; gaps = []; tapAt = null; tapped = true; state.hand.tracked = state.hand.meant = false; unseen = true; showHold(0);
+    holding = fresh = false; held = null; flick = null; high = Infinity; intent = null; pointer.zooming = false; path = []; gaps = []; tapAt = null; tapped = true; state.hand.tracked = false; unseen = true; showHold(0);
     for (const f of [place, arrow, large, shape]) f.reset(); for (const m of madeUp) m.set(0); owing = [0, 0]; made = [0, 0];
     wide = sized = stirred = going = 0; slip = [0, 0]; last = middleWas = null; hidePointer(); pointer.strength = 0;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -105,7 +105,7 @@ function see(l, now, world) {
         return;
     }
     const wasUnseen = unseen; unseen = false;   // a computer that is slow to look at the pictures hasn't lost your hand
-    if (!hand.tracked) { foundAt = clock; pose = null; usual = 1; } else if (wasUnseen && clock - seenAt > UNSEEN_MS) backAt = clock;
+    if (!hand.tracked) { foundAt = clock; pose = null; usual = 1; known &&= clock - goneAt < AWAY_MS; } else if (wasUnseen && clock - seenAt > UNSEEN_MS) backAt = clock;
     const late = now - takenAt, apart = clamp(late / 1000, 0, 0.2); takenAt = now; seenAt = clock;
     const dist = (a, b) => Math.hypot((l[a].x - l[b].x) * aspect, l[a].y - l[b].y);
     // How long the palm looks. Everything is measured against it, so near and far hands behave the same.
@@ -147,14 +147,14 @@ function see(l, now, world) {
     // When a clear picture showed them well apart, a smear in which they look closed again is only your hand on its way
     if (holding && !closed) { openSince ??= now; held.opened ||= clear && (risen || gap > PINCH_OFF + PINCH_STEP); }
     else if (holding && (clear || !held.opened)) { openSince = null; held.opened = false; }
-    if (closed && !holding && !doubt && raised && agree(flat, solid, size)) { holding = true; low = fist ? 9 : gap; intent = { size: sized, sides, x: middle[0] / sized, y: middle[1] / sized, t: now, mode: null }; path = []; flick = null; held = { ax, ay, middle, fist, fresh, opened: false, parting: 0, partedAt: clock }; openSince = null; fresh = false; const found = clock - backAt < BACK_MS[1]; backAt = -1e9; press(found, held.fresh); }
+    if (closed && !holding && !doubt && raised && known && agree(flat, solid, size)) { holding = true; low = fist ? 9 : gap; intent = { size: sized, sides, x: middle[0] / sized, y: middle[1] / sized, t: now, mode: null }; path = []; flick = null; held = { ax, ay, middle, fist, fresh, opened: false, parting: 0, partedAt: clock }; openSince = null; fresh = false; const found = clock - backAt < BACK_MS[1]; backAt = -1e9; press(found, held.fresh); }
     else if (holding && openSince !== null && now - openSince >= (pointer.crush > 0 ? CRUSH_RELEASE_MS : RELEASE_MS)) { holding = false; high = gap; intent = null; pointer.zooming = false; path = []; releasedAt = now;
         // remember which way the hold moved, so the stroke back to where you started doesn't count as a flick
         const mx = (ax - held.ax) * aspect / size, my = (ay - held.ay) / size;
         back = Math.hypot(mx, my) > 0.3 ? { x: Math.sign(mx), y: my > 0.3 ? 1 : 0, until: now + DRAG_RETURN_MS } : null;
         const chose = held.fresh && held.parting > 0, opened = held.partedAt; held = null;
         release(false, chose, opened); }
-    if (clear && !closed) fresh = true;
+    if (clear && !closed) fresh = true; known ||= clear && !fist;
     const settled = now - releasedAt > SETTLE_AFTER_MS;
 
     // While holding, decide early whether you mean to turn or to zoom, and stick with it until you clearly do the other,
@@ -204,7 +204,7 @@ function see(l, now, world) {
     if (clear || intent?.t === now) pose = fist ? 'fist' : up[0] && !up[1] && !up[2] && !up[3] && gap > PINCH_OFF ? 'pointing' : 'hand';
     hand.pose = fist ? 'fist' : snap && (tapped || touching) ? 'back tap' : snap && mid < TAP_OFF ? 'nearly a back tap' : open ? 'open hand' : gap < PINCH_OFF ? 'pinch' : 'hand';
     hand.near = smooth > 0.46; hand.far = smooth < 0.1; hand.edge = [0, 5, 9, 17, 8].some(i => l[i].x < -0.02 || l[i].x > 1.02 || l[i].y < -0.02 || l[i].y > 1.06);
-    hand.tracked = true; hand.raised = raised; hand.grip = holding ? 1 : 0; hand.meant = holding && held.fresh;
+    hand.tracked = true; hand.raised = raised; hand.grip = holding ? 1 : 0;
 
     if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) { canvas.width = video.videoWidth; canvas.height = video.videoHeight; }
     ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.fillStyle = holding ? '#ffb066' : '#fff';
