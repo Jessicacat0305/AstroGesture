@@ -41,8 +41,8 @@ void molten_(inout Soil s,vec2 g,float r,vec4 trace){ float in_=smoothstep(.24,.
   // First it is bare; then a skin grows over it, which wrinkles, and tears where it is pulled
   float creep=(1.-exp(-age*.12))*.10, a=noise2(at*70.+creep*9.), b=noise2(at*190.+a*2.3-creep*14.), rope=.5+.5*sin(at.x*300.+at.y*210.+9.*a+5.*b), cool=clamp(age/${COOLS}.,0.,1.);
   float skin=smoothstep(-.10,.08,cool*2.5-.22-(a*.55+b*.45)), tear=max(1.-smoothstep(0.,.030+.05*(1.-cool),abs(a*.5+b*.5-.5)),.7*(1.-smoothstep(0.,.03,abs(b-.36))))*(1.-smoothstep(.60,1.,cool)), hot=.80*exp(-age*.070)+.42*exp(-age*1.8);
-  s.glow*=1.-.75*in_; float k=mix(hot*(.70+.60*b),hot*.14+tear*.86*(1.-.50*cool),skin); s.glow+=ember(k)*in_*(1.-smoothstep(.8,1.15,age/${COOLS}.));
-  s.color=mix(s.color,mix(vec3(.003,.0027,.0033),vec3(.017,.012,.010),rope*a),in_); s.lean+=in_*skin*(vec2(a,b)-.5)*.9+in_*skin*(rope-.5)*vec2(.22,.10); s.sheen=mix(s.sheen,.7,in_*skin); }`;
+  s.glow*=1.-.93*in_; float k=mix(hot*(.70+.60*b),hot*.14+tear*.86*(1.-.50*cool),skin); s.glow+=ember(k)*in_*(1.-smoothstep(.8,1.15,age/${COOLS}.));
+  s.color=mix(s.color,mix(vec3(.003,.0027,.0033),vec3(.017,.012,.010),rope*a),in_); s.lean+=in_*skin*(vec2(a,b)-.5)*.9+in_*skin*(rope-.5)*vec2(.22,.10); s.sheen=mix(s.sheen,mix(.05,.22,cool),in_); }`;
 
 // The lamps: where the lava came up last. Each stands a hand above it, and goes out as it cools
 export function makeLamps({ lava, molten, now }) {
