@@ -7,6 +7,7 @@ import { solarSystem } from './bodies.js';
 import { isFlying } from './camera.js';
 import { state } from './state.js';
 import { onControls, pointer } from './interaction.js';
+import { steering } from './steer.js';
 import { clamp, damp, mix, reducedMotion } from './helpers.js';
 import { direction, smooth } from './landings/detail.js';
 import { createWeather, updateWeather } from './landings/weather.js';
@@ -119,6 +120,11 @@ export function turnSurface(dx, dy) {
     return true;
 }
 
+// The other way about: how far to the right and up your eyes go, in radians (js/steer.js)
+export const lookSurface = (right, up) => turnSurface(-right / HEAD_TURN, -up / HEAD_TURN);
+// How far your eyes have left the place where they were when you arrived: above 0 you are looking up at the sky
+export const raised = () => visit ? visit.pitch - visit.site.pitch : 0;
+
 export function recentreSurface() {
     if (!visit) return false;
     visit.yaw += Math.atan2(-Math.sin(visit.yaw), Math.cos(visit.yaw));
@@ -141,8 +147,8 @@ const aimed = () => pointed.set(pointer.x, pointer.y, .5).unproject(surfaceCamer
 export const takesFinger = () => surfaceMode() === 'landed' && !lens.held && !!visit.world.draws?.(aimed());
 function feel(dt) {
     const free = surfaceMode() === 'landed' && pointer.visible && !onControls() && !state.sheet && (pointer.touch ? pointer.draws || pointer.pressed && !pointer.dragging : !pointer.dragging);
-    // A pinch may be the beginning of looking round. Until that is clear your finger stays where it was: what you hold, you go on holding, but it draws nothing and begins nothing
-    const was = pinched; pinched = pointer.pressed && !pointer.touch; const over = was && !pinched;
+    // A pinch may be the beginning of looking round. Until that is clear your finger stays where it was: what you hold, you go on holding, but it draws nothing and begins nothing. The same while your hand at the edge turns the view
+    const was = pinched; pinched = pointer.pressed && !pointer.touch || steering(); const over = was && !pinched;
     aimed();
     if (!free || !finger.free || over) { finger.still = finger.speed = 0; rested.copy(pointed); }
     else if (pinched) { finger.speed = 0; pointed.copy(finger.ray); }

@@ -5,16 +5,18 @@ import { camera } from './scene.js';
 import { sky, worlds } from './bodies.js';
 import { isFlying } from './camera.js';
 import { pointer, pointerOnSky } from './interaction.js';
-import { atlas, state } from './state.js';
-import { clamp, reducedMotion } from './helpers.js';
+import { shared } from './space.js';
+import { atlas, openSky, state } from './state.js';
+import { clamp, damp, reducedMotion } from './helpers.js';
 import { figures } from './sky-data.js';
 import { facts } from './constellation-facts.js';
-import { STAR_RADIUS, starDirections } from './sky.js';
+import { eyes, STAR_RADIUS, starDirections } from './sky.js';
 import { offGlobe } from './worlds/kit.js';
 
 const DWELL = 0.25, DRAW = 0.6, FADE = 0.8, QUICK_FADE = 0.15;
 const HIT_ANGLE = 3.5, REST_ANGLE = { mouse: 1.1, hand: 1.7 };
 const LINE_COLOR = 0x99bfdc, LINE_OPACITY = { alone: 0.68, drawn: 0.4 };   // drawn: when the figure itself shows with them (js/atlas/lamp.js)
+const IN_THE_DARK = 2.6, GLANCE = .5;   // how many times as bright the stars are once your eyes have got used to the dark in the open sky, and how much brighter when you only look at them from among the worlds
 const cosine = degrees => Math.cos(THREE.MathUtils.degToRad(degrees));
 const HIT_LIMIT = cosine(HIT_ANGLE);
 
@@ -51,14 +53,16 @@ const delta = new THREE.Vector3(), projected = new THREE.Vector3(), facing = new
 const visible = new Map();
 let pending = null, active = null, dwell = 0, lastSource = null, came = null;
 
+// What the lines are drawn with. One that nobody sees hangs in the sky all the time: when the last line is gone the graphics card forgets how it drew them, and would stop to work it out again at the next
+const ink = new THREE.LineBasicMaterial({ color: LINE_COLOR, transparent: true, opacity: 0, depthWrite: false });
+const unseen = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)), ink); unseen.visible = false; sky.add(unseen);
+
 function reveal(shape) {
     const positions = new THREE.BufferAttribute(new Float32Array(shape.segments.length * 6), 3);
     positions.setUsage(THREE.DynamicDrawUsage);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', positions);
-    const lines = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
-        color: LINE_COLOR, transparent: true, opacity: 0, depthWrite: false,
-    }));
+    const lines = new THREE.LineSegments(geo, ink.clone());
     lines.frustumCulled = false;
     sky.add(lines);
 
@@ -142,14 +146,16 @@ function placeLabels(entry, shown) {
     entry.caption.setAttribute('aria-hidden', String(!shown));
 }
 
-// The one showing under the pointer right now, if it is one you can visit
+export const lit = () => !!active;   // one is showing under the pointer
+// Which one that is, if you can visit it. A finger on glass can't point first, so in the open sky it is the one that it comes down on
 atlas.inSky = () => {
-    if (!active || !atlas.has(active.id)) return null;
-    raycaster.setFromCamera(pointer, camera); return nearestFigure(raycaster.ray.direction, [active]) && active.id;
+    const down = pointer.touch && openSky(); if (down ? !pointerOnSky() : !active || !atlas.has(active.id)) return null;
+    raycaster.setFromCamera(pointer, camera); return nearestFigure(raycaster.ray.direction, down ? shapes.filter(({ id }) => atlas.has(id)) : [active])?.id ?? null;
 };
 
 export function updateConstellations(dt) {
     sky.position.copy(camera.position);   // distant stars have no visible parallax here
+    eyes.value = damp(eyes.value, openSky() ? IN_THE_DARK : 1 + GLANCE * shared.gaze.value, 1.3, dt);
     const taken = offGlobe.on; offGlobe.on = false;
     // Where the pointer happens to lie when you arrive somewhere, you aren't pointing at anything yet
     if (isFlying()) came = null; else came ??= { x: pointer.x, y: pointer.y, moved: !state.figure }; if (came && Math.hypot(pointer.x - came.x, pointer.y - came.y) > .08) came.moved = true;

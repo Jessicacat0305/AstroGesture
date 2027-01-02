@@ -130,10 +130,10 @@ sunMesh.add(plasma);
 standOver(GROUPS.slice(0, 2).map(g => { const at = new THREE.Vector3(...g); return { at, along: new THREE.Vector3(at.z, .15, -at.x).normalize() }; }));
 
 export const lamp = { glare: 1 };   // how much of its glare it has from afar. On the title (js/title.js) less, so that you see its face
-const turned = new THREE.Matrix4(), { smoothstep } = THREE.MathUtils;
+const turned = new THREE.Matrix4(), ahead = new THREE.Vector3(), toSun = new THREE.Vector3(), { smoothstep } = THREE.MathUtils;
 // Every frame. `visited` is true while you're visiting the Sun, and `found` while you're pointing at it in the whole system. Gives how far the visit has come, 0 to 1
 export function updateSun(dt, time, visited, found) {
-    corona.quaternion.copy(camera.quaternion);
+    corona.quaternion.setFromUnitVectors(ahead.set(0, 0, -1).applyQuaternion(camera.quaternion), toSun.copy(camera.position).negate().normalize()).multiply(camera.quaternion);   // it faces your eye, and near the edge of a wide picture that isn't where the picture faces
     look.clock.value += dt * CALM * (1 + 2.5 * clamp(shared.crush.value));
     look.awake.value = damp(look.awake.value, found && !visited ? 1 : 0, found ? 5 : 2.5, dt); look.visited.value = damp(look.visited.value, visited ? 1 : 0, visited ? 2 : 6, dt); if (look.visited.value < .002) look.visited.value = 0;
     sunMesh.rotation.y += dt * TURN * CALM; sunMesh.updateMatrixWorld(); look.globe.value.setFromMatrix4(turned.extractRotation(sunMesh.matrixWorld));

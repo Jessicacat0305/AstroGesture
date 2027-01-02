@@ -11,13 +11,14 @@ export const state = {
     started: false,          // false while the title is up
     isSelectionMode: false,  // false = the whole system; true = visiting one planet
     targetPlanet: null,      // the planet object the camera is framing (selection mode)
-    figure: null,            // the constellation it is framing instead (js/atlas/shot.js). Then targetPlanet is null
+    figure: null,            // the constellation it is framing instead, or the open sky, which has no id (js/atlas/shot.js). Then targetPlanet is null
     currentIdx: 2,           // which planet is selected (index into planets[])
     ...HOME,                 // free-mode camera: distance from the Sun and orbit angles
     focusYaw: 0, focusPitch: 0, focusZoom: 1,   // selection-mode camera, relative to the default framing
+    reach: 0,                // how far you have raised your eyes above the whole system, in radians. A little further and you are up among the stars (js/steer.js)
     sheet: false,            // the controls sheet is open
     film: false,             // the film that starts when you crush the Sun is playing (js/finale/director.js)
-    orbits: true,            // orbit trails and lines; O turns them off for a clean sky
+    orbits: true,            // orbit lines and the grid of space; O turns them off for a clean sky
     allow: { turn: true, zoom: true, planets: true, swipe: true, back: true, dock: true, tools: true, land: true, stars: true },   // the tutorial switches these off and on
     follow: 14,              // how tightly the camera follows your hand; low = glides
 
@@ -26,6 +27,7 @@ export const state = {
     hand: {
         camera: 'off',       // 'off' | 'loading' | 'on' | 'blocked'
         tracked: false,      // the webcam can see a real hand
+        raised: true,        // it is held up. One that lies on the table or is on its way to your lap isn't
         present: false,      // a hand (real or stand-in) should be drawn
         points: Array.from({ length: 21 }, () => [0, 0, 0]),
         size: 0.2,           // how big it looks
@@ -40,8 +42,10 @@ export const atlas = {
     asked: undefined,        // the one you wanted before they had come, or null for wherever you were last
     inSky: () => null,       // the one you're resting on in the sky (js/constellations.js)
     waving: false,           // the Sun's light is on its way over the whole sky (js/atlas/lamp.js)
-    visit(id = null) { atlas.asked = id; }, has: () => false, note: () => 2, next() {}, tap() {}, turn() {}, peek() {}, under: () => null, fill() {}, hint: () => '', update() {},
+    visit(id = null) { atlas.asked = id; }, open() {}, has: () => false, note: () => 2, next() {}, tap() {}, turn() {}, look() {}, peek() {}, under: () => null, fill() {}, hint: () => '', update() {},
 };
+// The open sky: among the stars, but not at any one constellation (openSky in js/atlas/shot.js)
+export const openSky = () => !!state.figure && !state.figure.id;
 
 const TURN = Math.PI * 2;
 export const turned = () => Math.abs(state.cameraAngleY - Math.round(state.cameraAngleY / TURN) * TURN);   // how far from facing home

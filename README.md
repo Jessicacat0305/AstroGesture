@@ -14,6 +14,10 @@ Move your hand across the night sky and the constellations light up behind it:
 
 ![A hand made of night sky held up above the planets. Beside it glows the outline of an archer drawn in stardust, as wide as the solar system in front of it](screenshots/night-sky.jpg)
 
+Hold it at the top, and you rise until there is nothing but stars:
+
+![A hand made of night sky held up beside the Milky Way, which fills the sky from top to bottom. Along the horizon stand the Sea Goat, the Archer and the Scorpion, drawn in stardust](screenshots/open-sky.jpg)
+
 Visit one, and it builds itself a body out of stardust and comes to life:
 
 ![Twelve constellations awake: Orion swinging his club, the Lion roaring, the Archer's arrow leaving as a shooting star, the Scorpion striking, the Water Bearer pouring, the Swan in flight, Cassiopeia hung upside down, the Bull pawing the ground, Andromeda breaking her chains, the Maiden with her ear of wheat, the Little Bear turning the sky by its tail, and the Lyre playing](screenshots/constellations.jpg)
@@ -25,6 +29,8 @@ Visit one, and it builds itself a body out of stardust and comes to life:
 *   **Planets Born in Front of You**: Press start and the hand closes on the Sun until its light bursts out between the fingers. Out of the flash come sparks, dust falls into a spinning disc, and the eight planets form in it one by one, each where it belongs.
 *   **A Score Made Live**: The music and sound of the title and the film are made in the browser as they play, with no recordings, and follow the picture. On the title a slow tune of bells rings over low voices. When the hand closes, the planets sound one by one, quicker and quicker, as they are pulled in, and it all swells into the flash. Most browsers keep a page silent until you press something, so on a first visit the music starts with your first click, tap or key.
 *   **One Simple Control**: Point, pinch to choose, hold and move to look around. Hand, mouse and touch all work the same way.
+*   **Look That Way**: Hold your open hand at the side of the window and the view turns that way, for as long as you stay there. The app makes the movement, so it is even however much your hand trembles, and you can go all the way round.
+*   **Up to the Stars**: Hold your hand at the top, from wherever you are in space, and you rise until there is nothing but stars. The paths of the planets fade, the Sun's light runs out under you, and for a moment the signs of the zodiac stand all round you on the horizon. Your eyes get used to the dark, so the brighter stars stand out as they do on a clear night. Hold your hand at the bottom, and you are on your way back down to the planets.
 *   **Worlds You Can Touch**: Visit a world and draw your hand (or the mouse) across it, then hold still.
     *   **Sun**: a loop of plasma rises after your finger. Hold still and it lets go a flare.
     *   **Mercury**: meteors fall where you go. Hold still for a great impact.
@@ -62,7 +68,7 @@ Visit one, and it builds itself a body out of stardust and comes to life:
 *   **A Real Coast on Earth**: Golden-hour light through a scattering sky, a sea that reflects it and glitters in the sun, waves that rise green against the light, break and run up a curving beach, wet sand that mirrors the sky, and grass that glows when the low sun shines through it.
 *   **Gentle on the Stomach**: On a surface, looking around eases in and out. Only Mars's gusts and floating on the cloud worlds add a slight camera movement, and with your system's Reduce Motion setting on, the weather and that movement stop, you land behind a short fade instead of falling, the planets are there from the start, and the film becomes two still scenes with slow fades: the black hole, and the universe in your hand. On the cloud worlds you can't look straight down into the fog.
 *   **Learn by Doing**: A nine-lesson tutorial (it ends with landing on Mars and lifting off again) demonstrates each move, shows what the app sees your hand doing, corrects you when a move isn't landing, and moves on once you've done it. You can hear that you're getting it right: notes climb with the move, and each lesson ends on the next note of the title's tune, which has nine as well. After the last one you hear it whole. The ? button shows every control on one page.
-*   **Your Hand in Space**: Your hand is a window onto a deeper sky, with an eclipse for an edge and a constellation for bones. Pinch to light a star between your fingers, swipe to shed stardust, and squeeze the Sun to see its light through your hand. It lights the worlds it comes near, the asteroid belt moves out of its way, and a faint grid shows space itself dipping under it.
+*   **Your Hand in Space**: Your hand is a window onto a deeper sky, with an eclipse for an edge and a constellation for bones. Pinch to light a star between your fingers, swipe to shed stardust, and squeeze the Sun to see its light through your hand. It lights the worlds it comes near, and the asteroid belt moves out of its way. Point at a world, and a faint grid shows how space dips round it.
 *   **Flights Through Dust**: Flights rush through dust that hangs in space, lit by the Sun and by the world ahead. Change your mind and the path bends. With Reduce Motion, flights are instant and there is no dust.
 *   **Film Camera**: An opening shot that pulls back from the Sun as the planets form, curved flights between planets, and arrivals on the sunlit side.
 *   **Living Sun**: Cells of boiling gas, sunspots, dark filaments, arches of plasma and a streaming corona, with real HDR bloom and a lens flare.
@@ -76,7 +82,7 @@ Visit one, and it builds itself a body out of stardust and comes to life:
 *   **Asteroid Belt**: 9,000 rocks and 15,000 grains of dust between Mars and Jupiter, with the lanes Jupiter keeps empty.
 *   **Comet Flyby**: A bright comet streaks along an inclined orbit, trailing a long fading tail.
 *   **Real Facts**: Distance, sunlight travel time, size beside Earth, day, year and temperature. Numbers roll as you move between planets.
-*   **Fewer Accidental Gestures**: A flick only counts once your hand comes back, so quickly pointing somewhere never switches planets. Drifting back from the camera while you look around never leaves the planet, and just after you let go, your hand can't set off a flick or a back tap. A pinch that sets off at once turns the view, and never chooses what it started on. In a dark room a quick hand is only a smear in the picture, where pinched fingers look open and open ones look folded. So what you were doing goes on for a moment, until a clear picture says otherwise.
+*   **Fewer Accidental Gestures**: A flick only counts once your hand comes back, so quickly pointing somewhere never switches planets. Drifting back from the camera while you look around never leaves the planet, and just after you let go, your hand can't set off a flick or a back tap. Pointing with one finger isn't a back tap, even with your thumb resting on the folded ones, and opening your fist doesn't zoom. A pinch that sets off at once turns the view, and never chooses what it started on. In a dark room a quick hand is only a smear in the picture, where pinched fingers look open and open ones look folded. So what you were doing goes on for a moment, until a clear picture says otherwise.
 *   **Camera Off Any Time**: Press `C` or the camera button to stop the webcam completely and carry on with the mouse.
 
 ---
@@ -115,7 +121,9 @@ There is one rule: **point, pinch to choose, hold to move.**
 | Point | Move your open hand | Move |
 | Visit a planet | Point roughly towards it, then pinch or make a fist | Click |
 | Press a button | Pinch thumb and finger | Click |
-| Look around | Keep pinching (or make a fist) and move | Drag |
+| Look around | Hold your open hand at the side, or keep pinching (or make a fist) and move | Drag |
+| See nothing but stars | Hold your open hand at the top | Press `S` twice, or scroll back from a constellation |
+| Come back from there | Hold your open hand at the bottom | Drag the sky all the way up, or `Esc` |
 | Zoom | Push or pull while holding | Scroll |
 | Crush the Sun | Pinch it (or make a fist) and keep holding, about three seconds | Hold the button down on it |
 | Next / previous planet (the Sun comes after Neptune) or constellation | Flick your open hand left or right and bring it back (not while you're on a planet's surface, so looking around there can't throw you off) | `←` `→`, or the dock |
@@ -133,7 +141,7 @@ There is one rule: **point, pinch to choose, hold to move.**
 | Take it in your hand | Pinch it and keep still | Press it and keep still |
 | Go back | Tap your thumb to your middle finger, once, keeping your first finger up (flicking your open hand up and back down, pinching the Sun in the dock, or pulling a held pinch away also work) | Click the Sun, scroll out, or `Esc` |
 
-On the surface, Go back lifts you off into orbit; do it again to return to the whole system. Look around there by holding a pinch (or dragging) and moving; the view turns gently, like turning your head. On a phone, drag in the sky for that: on the ground a finger draws.
+On the surface, Go back lifts you off into orbit; do it again to return to the whole system. Look around there with your hand at the side or at the top, or by holding a pinch (or dragging) and moving; the view turns gently, like turning your head. On a phone, drag in the sky for that: on the ground a finger draws.
 
 While the film plays, Go back leaves it at once, and so does pressing the words that appear in the corner, with a mouse or a finger. At the end it waits for you to close your hand (or click), and carries on by itself if you don't.
 
@@ -147,7 +155,7 @@ While the film plays, Go back leaves it at once, and so does pressing the words 
 
 ![Above Saturn's cloud tops, with the rings arching across the sky and the Cassini Division labelled](screenshots/landed-saturn.jpg)
 
-Moving an open hand only ever points, so you can rest or reposition it without turning the view. Let go while moving and the view keeps turning, like a globe.
+An open hand only points, so you can rest or reposition it without turning the view. Only when it stays at the very edge for a moment does the view go that way, and it stops as soon as your hand comes back. Let go while moving and the view keeps turning, like a globe.
 
 > The cursor ring closes as your fingers do, so you can see a pinch coming. Buttons pull the cursor in. Rings of light open round the planet nearest your hand, with threads to it from your fingertips. They close as you pinch, its whole orbit appears, and the planets slow down while you choose. Otherwise each planet leaves only a fading trail; zoom right out to see every orbit. Orbits are the real shapes: tilted, slightly oval, faster near the Sun. The star in the middle of the ring lies between your thumb and first finger, where a pinch closes. It stays there as you close and open your fingers, so you can pinch as often as you like without losing your place. Your hand is as sensitive sideways as up and down, near the camera or far from it, and you never run out of room: reach past the edge of the screen and the space you point in comes along. A webcam only sees your hand 15 to 30 times a second, each time a little late, so the app keeps working out where it must be by now, and draws that in every frame (a Kalman filter, in `js/follow.js`). Your video never leaves the computer.
 
@@ -157,7 +165,7 @@ Moving an open hand only ever points, so you can rest or reposition it without t
 
 ![Visiting Earth, with its facts on the left and the Moon beside it](screenshots/selection-mode.jpg)
 
-**More keys:** `1`–`8` go straight to a planet, `0` goes home, `R` recentres, `Enter` selects (and lands on the planet you're visiting), `O` hides the orbit lines for a clean sky. At a constellation, `Enter` wakes it (keep it down to pick it up), and `↑` and `↓` show it from the side for as long as you hold them.
+**More keys:** `1`–`8` go straight to a planet, `0` goes home, `R` recentres, `Enter` selects (and lands on the planet you're visiting), `O` hides the orbit lines and the grid. At a constellation, `Enter` wakes it (keep it down to pick it up), and `↑` and `↓` show it from the side for as long as you hold them.
 
 **Camera off:** click the camera button in the top-right corner, or press `C`. While the camera is on, what it sees stays in a small picture under the buttons. The camera stops completely (its light goes out) and the mouse keeps working. Do the same to turn it back on.
 
@@ -248,7 +256,7 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/flight.js` | The dust you fly through | how much dust, how long its streaks are |
 | `js/sky.js`, `js/sky-data.js` | The real stars (positions, brightness, colour) and the Milky Way, turned so the zodiac lies along the planets' path | how bright the stars and Milky Way are, which way the sky faces |
 | `js/constellations.js`, `js/constellation-facts.js` | Finds the constellation under the pointer and draws it in, with its name and a fact for the famous ones | how quickly figures appear, line colour, the facts |
-| `js/atlas/atlas.js`, `js/atlas/shot.js` | The constellations you can visit: what happens there when you point, pinch, hold and move on, and how the camera stands in front of one | how long you hold still to pick one up, the hints, the framing |
+| `js/atlas/atlas.js`, `js/atlas/shot.js` | The constellations you can visit: what happens there when you point, pinch, hold and move on, how the camera stands in front of one, and how you look about in the open sky | how long you hold still to pick one up, the hints, the framing, how high you rise |
 | `js/atlas/figures.js`, `js/atlas/rigs.js` | The 22 figures: when each one forms, moves, comes apart and is let go, and how each is built | what each one does when you wake it |
 | `js/atlas/dust.js`, `js/atlas/dust-worker.js` | Makes 65,536 grains of stardust out of a drawing from `data/figures/`, on a thread of its own: the relief, the engraving, and which star lights which grain | how fine the strokes are, how strongly the stars light the body |
 | `js/atlas/grains.js`, `js/atlas/lights.js` | Moves and draws that dust on the graphics card, and draws what is sharp in it: the stars, the lines between them, the sparks | how the dust flies and bursts |
@@ -285,6 +293,7 @@ The whole app is one file, `solar_system_web.html`, plus a set of small ES modul
 | `js/follow.js` | Where your hand is at this moment, worked out from pictures that are already old, and how far a blurred one can be believed | how closely and how calmly the pointer follows |
 | `js/hand-worker.js` | Finds the hand in each webcam picture with MediaPipe, on a thread of its own so the picture on screen never waits for it, not even while the graphics card builds the model's shaders | — |
 | `js/interaction.js` | One control layer for hand, mouse, touch and keys | turn speed, throw, tap distance, keys |
+| `js/steer.js` | Looking round with an open hand at the edge of the window, and the way up to the stars | how near the edge your hand has to be, how long it has to stay there, how fast the view turns |
 | `js/lock.js` | The rings of light round the world you point at, the threads to it, the star that flies when you choose, and the mark where you would land | how aiming and choosing look |
 | `js/overlay.js` | Planet names and the hand cursor | where names go |
 | `js/tryout.js` | Has the browser draw each kind of glass, shadow and blurred word once before you need it, so that it doesn't stop to work out how just as you do something | what is tried out, and in which order |
