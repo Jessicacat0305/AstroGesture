@@ -36,7 +36,7 @@ vec3 sheet(vec3 behind,vec3 ray,float y,float seed,vec2 gx,vec2 gy,vec3 air){
   // Over the eye the air sinks and warms, and the ice in it is gone
   if(eyeAt.z>0.&&y<0.) gone=(1.-smoothstep(.95,1.75,length(q*(${DECK}./-y)-eyeAt.xy)/eyeAt.z))*smoothstep(0.,40.,eyeAt.z);
   // What your hand left in the wind: ice that freezes out in its wake. Some strands of it reach further than others
-  vec3 v=normalize(vec3(q+from*(here.y-.45)*abs(y)*.6,y-high).xzy); vec4 hand=textureLod(drawn,vec2(atan(v.x,-v.z)*.15915494+.5,asin(clamp(v.y,-1.,1.))*.31830989+.5),0.); float mine=smoothstep(.02,.8,hand.r)*(.05+1.4*here.y*here.y)*smoothstep(.02,.07,abs(ray.y)); much=(much+mine)*(1.-gone); if(much<.004) return behind;
+  vec3 v=normalize(vec3(q+from*(here.y-.45)*abs(y)*.6,y-high).xzy); vec4 hand=textureLod(drawn,vec2(atan(v.x,-v.z)*.15915494+.5,asin(clamp(v.y,-1.,1.))*.31830989+.5),0.); float mine=smoothstep(.02,.8,hand.r)*(.05+1.4*here.y*here.y)*smoothstep(.01,.17,abs(ray.y)); much=(much+mine)*(1.-gone); if(much<.004) return behind;
   // Each strand is bright where the Sun gets to it, and blue-grey behind others
   float before=ice(w+sunward*1.5,gx,gy,seed).x+.6*body(w+sunward*7.,gx,gy,seed), c=dot(ray,sunDir), lit=exp(-before*.95);
   vec3 col=vec3(1.,.97,.92)*(.05+1.22*lit)*(1.+.35*pow(max(c,0.),6.))+vec3(.065,.160,.320)*(1.-.35*lit); col=mix(col,col*vec3(1.1,.95,.84),clamp(hand.a*mine*2.,0.,1.));

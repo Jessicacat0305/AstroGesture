@@ -171,6 +171,9 @@ void main(){
 const LAY = `uniform sampler2D picture; uniform vec2 whole; ${SHARP}
 void main(){ vec4 v=sharp(picture,gl_FragCoord.xy/whole); o=vec4(max(v.rgb,0.),clamp(v.a,0.,1.)); }`;
 
+// For the skies: what the clouds hide completely need not be worked out. `over` is what makeClouds gives back
+export const COVERED = 'uniform sampler2D over; uniform vec2 whole; bool covered(){ return textureLod(over,gl_FragCoord.xy/whole,0.).a<.0005; }\n';
+
 // For the skies: fine points of light all round you, none of them stretched. how: how finely the sky is divided, much: how many of the divisions have one, size: higher is smaller, own: two random numbers of its own
 export const POINTS = `float points(vec3 ray,float how,float much,float size,out vec2 own){ vec3 q=ray*how, c=floor(q); own=vec2(hash21(c.xy+c.z*17.3),hash21(c.yz+c.x*31.7+5.)); if(own.x>much) return 0.; vec3 m=normalize(c+.5+.5*(vec3(own.x/much,own.y,fract(own.y*57.))-.5))*how, k=abs(m-c-.5), o=m-q; if(max(k.x,max(k.y,k.z))>.36) return 0.; return exp(-dot(o,o)*size); }`;
 // A globe in the direction m, lit by the Sun as it really would be there. xyz: which way its ground faces, a: how much of it this point covers
@@ -232,5 +235,5 @@ export function* makeClouds(world, { shape, look, up, uniforms = {}, air = '', r
         gather.u.before.value = past[0].texture; gather.u.moved.value.subVectors(shared.eye.value, eyeWas); gather.u.fresh.value = fresh ? 1 : clamp(gather.u.moved.value.length() * 1.5); eyeWas.copy(shared.eye.value);
         gather.draw(past[1]); past.reverse(); lay.u.picture.value = past[0].texture; was.value.copy(turn.value).invert();
     }
-    return { ...trace, lamps, hues, update, arrive() { trace.arrive(); landed = true; }, warm: [() => { fit(); trace.warm(); }, () => march.draw(now), () => { gather.u.before.value = past[0].texture; gather.draw(past[1]); }] };
+    return { ...trace, over: { over: lay.u.picture, whole }, lamps, hues, update, arrive() { trace.arrive(); landed = true; }, warm: [() => { fit(); trace.warm(); }, () => march.draw(now), () => { gather.u.before.value = past[0].texture; gather.draw(past[1]); }] };
 }

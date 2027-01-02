@@ -153,7 +153,7 @@ While the film plays, Go back leaves it at once, and so does pressing the words 
 
 ![The same coast a few seconds later: the Sun has set, the Milky Way stands over the cliffs, and the surf glows blue](screenshots/landed-earth-night.jpg)
 
-![Above Saturn's cloud tops, with the rings arching across the sky and the Cassini Division labelled](screenshots/landed-saturn.jpg)
+![In the clouds of the four giant planets, always with the hand made of night sky: lightning leaps to it on Jupiter, a ring of colour stands round the Sun on Saturn, diamonds rain past it on Uranus, and a dark eye opens under it on Neptune](screenshots/landed-clouds.jpg)
 
 An open hand only points, so you can rest or reposition it without turning the view. Only when it stays at the very edge for a moment does the view go that way, and it stops as soon as your hand comes back. Let go while moving and the view keeps turning, like a globe.
 

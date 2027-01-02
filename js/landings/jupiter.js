@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { clamp, damp, loadColor, reducedMotion } from '../helpers.js';
 import { direction, rad, randomFrom } from './detail.js';
-import { GLOBE, makeClouds, SHARP } from './clouds.js';
+import { COVERED, GLOBE, makeClouds, SHARP } from './clouds.js';
 import { buildSky, ringDirection, RING_OBSERVER } from './sky.js';
 import { passingGrains } from './weather.js';
 
@@ -81,7 +81,7 @@ vec3 lit(vec3 p,vec3 ray,float far,vec4 f,float tau,float d,float base,vec4 hand
   return (light+lamplight(p,far,base,f))*tint;
 }`;
 
-const SKY = AIR.replaceAll('sun)', 'sunDir)') + `
+const SKY = COVERED + AIR.replaceAll('sun)', 'sunDir)') + `
 uniform vec3 ringNormal,ringObserver,io,europa; uniform sampler2D portrait; uniform float near;   // near: how close you have come to Io
 ${GLOBE + SHARP}
 vec3 moon(vec3 ray,vec3 m,float size,float which,inout float hides){ vec4 g=globe(ray,m,size); if(g.a<=0.) return vec3(0.); vec3 r=normalize(cross(vec3(0.,1.,0.),m)); vec2 q=vec2(dot(g.xyz,r),dot(g.xyz,cross(m,r)))*.47+.5;
@@ -93,6 +93,7 @@ vec3 moon(vec3 ray,vec3 m,float size,float which,inout float hides){ vec4 g=glob
 vec3 plume(vec3 ray){ vec3 side=normalize(cross(io,vec3(0.,1.,0.))); vec2 p=vec2(dot(ray,side),dot(ray,cross(side,io)))/sin(.0115), up=vec2(-.853,.522); float h=dot(p,up)-.985, w=abs(dot(p,vec2(-up.y,up.x))), top=.19*(1.-w*w/.030), d=h-top;
   float veil=exp(-max(d,0.)*130.)*exp(-max(-d,0.)*16.)*smoothstep(-.05,.03,top), jet=exp(-w*w/(.0006+.006*max(h,0.)))*exp(-max(h,0.)*9.)*.6*smoothstep(-.1,0.,h)*smoothstep(.02,-.05,d); return vec3(.34,.50,.95)*(veil+jet)*smoothstep(1.,1.012,length(p))*(.75+.5*noise2(p*60.+vec2(0.,-time*.6))); }
 vec3 worldSky(vec3 ray,float angle){
+  if(covered()) return vec3(0.);
   vec3 col=vec3(.004,.006,.012)+vec3(1.,.80,.52)*(1.6*exp(-angle*130.)+.30*exp(-angle*26.));
   float along=dot(ray,ringNormal); vec3 ring=ringObserver-ray*dot(ringObserver,ringNormal)/min(along,-.00001); float r=length(ring);
   col+=vec3(.06,.045,.031)*smoothstep(1.735,1.795,r)*(1.-smoothstep(1.797,1.806,r))*(.8+.2*sin(r*900.)*(1.-smoothstep(.001,.004,fwidth(r))))*smoothstep(-.018,.064,ray.y)*step(along,-.00001);
@@ -207,6 +208,7 @@ export default {
         passingGrains(world.group, world.weather, world.renderHeight, false); yield;
         const list = puffs(), data = new THREE.DataTexture(list, list.length / 4, 1, THREE.RGBAFormat, THREE.FloatType); data.needsUpdate = true;
         const clouds = yield* makeClouds(world, { shape: SHAPE, air: AIR, look: LOOK, up: UP, uniforms: { gloom, shade, puffs: { value: data } } }), thunder = storm(world, clouds, list, gloom);
+        Object.assign(sky.material.uniforms, clouds.over);   // the sky leaves out what the clouds hide
         return { sky, wonders: [look], heard, draws: ray => ray.y < .11, warm: clouds.warm, arrive() { clouds.arrive(); thunder.arrive(); }, update(dt, time, camera) { near.value = look.near ?? 0; heard.rub = clouds.rub(.3); const way = (time + 52) % 64 - 32; shade.value.set(way * 9, -95 - way * 1.5); thunder.update(dt); clouds.update(dt, time, camera); } };
     },
 };
