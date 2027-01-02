@@ -67,9 +67,9 @@ void main(){ vec2 uv=gl_FragCoord.xy/vec2(${across}.,${up}.), p=place(uv); float
   for(int a=0;a<8;a++){ float k=float(a)*.785398+hash21(gl_FragCoord.xy)*.785, most=0.; for(int i=0;i<4;i++){ float t=r*.009*exp2(float(i)*1.1); most=max(most,(top(p+vec2(cos(k),sin(k))*t)-here)/t); } open+=1./sqrt(1.+most*most); }
   gl_FragColor=vec4(lean,clamp(lit,0.,1.),open*.125); }`;
 
-const VERTEX = `${ROUND} uniform sampler2D high; varying vec3 vAt; void main(){ vAt=mat3(modelMatrix)*position; vAt.y=textureLod(high,around(vAt.xz),0.).r; gl_Position=projectionMatrix*viewMatrix*vec4(vAt,1.); }`;
+const VERTEX = sway => `${ROUND}${sway && NOISE + sway} uniform sampler2D high; varying vec3 vAt; void main(){ vAt=mat3(modelMatrix)*position; vAt.y=textureLod(high,around(vAt.xz),0.).r${sway && '+sway(vAt.xz)'}; gl_Position=projectionMatrix*viewMatrix*vec4(vAt,1.); }`;
 // look: what the light and the air are like here. In it there may be `float falls(vec3 n,vec3 ray)`: how brightly a slope shines in the Sun. soil: what the ground is made of (see js/landings/mars.js)
-const FRAGMENT = (look, soil, sharp) => `${ROUND}${NOISE}${MARKS}
+const FRAGMENT = (look, soil, sharp, casts) => `${ROUND}${NOISE}${MARKS}
 uniform sampler2D high, light, ripples, grit; uniform vec3 sun; uniform vec2 wind; uniform vec4 lamp; varying vec3 vAt;
 struct Soil { vec3 color; vec2 lean; float sun, open, sheen; vec3 glow; };   // glow: light of its own
 vec2 gx, gy;   // how far it is on the ground from one dot of the screen to the next. In a furrow the card can't tell, and would blur every grain, so it is worked out from how steep the sand is
@@ -90,10 +90,11 @@ void main(){ vec2 g=vAt.xz, uv=around(g); gx=dFdx(g); gy=dFdy(g); vec3 sight=vAt
     t-=step_*clamp(-over/max(was-over,1e-5),0.,1.); m.y+=t/3.14159265; g*=exp(t);
     vec2 e=vec2(.0012,0.); trace=marked(m); vec2 tilt=vec2(marked(m+e/vec2(TAU)).x-marked(m-e/vec2(TAU)).x,marked(m+e.yx/3.14159265).x-marked(m-e.yx/3.14159265).x)/(2.*e.x);
     s.lean+=side*tilt.x+out_*(trace.x+tilt.y); vec2 bent=(lies.xy-s.lean)/max(.06,dot(s.lean,ray.xz)-ray.y); gx+=ray.xz*dot(bent,gx); gy+=ray.xz*dot(bent,gy);
-    // And then towards the Sun, to see whether a heap is in its way
+    ${casts ? `// And then towards the Sun, to see whether a heap is in its way
     vec2 way=normalize(sun.xz); way=vec2(dot(way,side),dot(way,out_)); float rise=max(.05,sun.y/length(sun.xz)-dot(lies.xy,normalize(sun.xz))), lit=1., most=(1.2*HEAPED-trace.x)/rise;
     for(int i=1;i<=16;i++){ float d=most*float(i)/16.; lit=min(lit,1.+(trace.x+d*rise-texture2D(marks,m+way*d/vec2(TAU,3.14159265)).x)/(.0018+d*.03)); }
-    s.sun*=clamp(lit,0.,1.); s.open*=1.-clamp(-trace.x*46.,0.,.5);
+    s.sun*=clamp(lit,0.,1.);` : ''}
+    s.open*=1.-clamp(-trace.x*46.,0.,.5);
   }
   s=soil(s,g,r,far,kind.zw,trace);
   vec3 n=normalize(vec3(-s.lean.x,1.,-s.lean.y)), col=s.color*(SUNLIGHT*s.sun*shaded(vAt)*falls(n,ray)+heaven(n)*s.open)+s.glow;
@@ -104,8 +105,8 @@ void main(){ vec2 g=vAt.xz, uv=around(g); gx=dFdx(g); gy=dFdy(g); vec3 sight=vAt
 
 // Tells where a place's soil, light and stones come from, and builds it all. Gives back { height(x, z), hit(ray), draw(dt), marks, lamp, ... }
 // No wind: then there are no ripples either. wide, sharp: how soft its shadows are far from what throws them, and how much crisper than the picture of them. high, lit, across: more dots and a finer mesh, for a place without haze.
-// keeps: the land may change later on, with ground.again(which, yaw, wide, near, far)
-export function* layGround(world, { land, look, soil, looks = {}, wind, steep = .07, things, marks: how, wide = .016, sharp = 1, high: tall = HIGH, lit = LIGHT, across = ACROSS, keeps = false }) {
+// sway: GLSL with a `float sway(vec2 p)`, how far hot air lifts what you see there. casts: whether what you heap up throws a shadow. keeps: the land may change later on, with ground.again(which, yaw, wide, near, far)
+export function* layGround(world, { land, look, soil, looks = {}, wind, steep = .07, things, marks: how, wide = .016, sharp = 1, high: tall = HIGH, lit = LIGHT, across = ACROSS, keeps = false, sway = '', casts = true }) {
     const { group, site, finger } = world, { sun } = site, flat = Math.hypot(sun.x, sun.z), w = new THREE.Vector2(...wind ?? [1, 0]).normalize(), RIPPLED = wind ? RIPPLES : 1;
     const along = new THREE.Vector3((sun.x * w.x + sun.z * w.y) / flat, (-sun.x * w.y + sun.z * w.x) / flat, sun.y / flat);   // the Sun, as the ripples see it
     const fine = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8 };
@@ -140,7 +141,7 @@ export function* layGround(world, { land, look, soil, looks = {}, wind, steep = 
     const rings = [.0002, ...RINGS.flatMap(([a, b, n], k) => Array.from({ length: n + (k === RINGS.length - 1) }, (_, i) => a * (b / a) ** (i / n)))], row = across + 1, at = new Float32Array(rings.length * row * 3), index = new Uint16Array((rings.length - 1) * across * 6); let o = 0;
     rings.forEach((r, j) => { for (let i = 0; i < row; i++) { const a = (i / across - .5) * TAU / SLICES, k = (j * row + i) * 3; at[k] = Math.sin(a) * r; at[k + 2] = -Math.cos(a) * r; } });
     for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < across; i++) { const a = j * row + i, b = a + row; index.set([a, a + 1, b, a + 1, b + 1, b], o); o += 6; }
-    const slice = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(at, 3)).setIndex(new THREE.BufferAttribute(index, 1)), material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX, fragmentShader: brief(FRAGMENT(look, soil, sharp)) });
+    const slice = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(at, 3)).setIndex(new THREE.BufferAttribute(index, 1)), material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX(sway), fragmentShader: brief(FRAGMENT(look, soil, sharp, casts)) });
     const cake = Array.from({ length: SLICES }, (_, i) => { const m = new THREE.Mesh(slice, material); m.rotation.y = -i * TAU / SLICES; m.frustumCulled = false; group.add(m); return m; }); yield;
 
     // --- Your finger on it ---
