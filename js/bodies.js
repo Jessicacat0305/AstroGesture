@@ -5,7 +5,7 @@
 
 import * as THREE from 'three';
 import { camera } from './scene.js';
-import { loadColor, damp, clamp, spring } from './helpers.js';
+import { damp, clamp, spring } from './helpers.js';
 import { buildSky } from './sky.js';
 import { openSky, state, ZOOM_MAX } from './state.js';
 import { canGoDark, shared, solarSystem } from './space.js';
@@ -29,7 +29,6 @@ const ORBIT_SPEED = 2.6, SPIN_SPEED = 0.045, GAS_SPIN_SPEED = 0.07;
 // The planet you point at in the whole system swells until you can see what it is: to this many pixels across the middle, but never more than MOST times its size
 const SHOW_PX = 40, LEAST = 1.25, MOST = 3;
 
-export const starMap = loadColor('./textures/stars_milky_way.webp', false, true);
 export const sky = buildSky();
 solarSystem.add(sky);
 

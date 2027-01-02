@@ -149,7 +149,7 @@ export default {
             { name: 'Enceladus', note: 'Sprays ice into space', direction: ENCELADUS },
             { name: 'Storm clouds', note: 'High clouds rise above Saturn’s deeper belts', direction: direction(.42, .035) },
         );
-        passingGrains(world.group, world.weather, world.renderHeight, false); yield;
+        passingGrains(world.group, world.weather, world.renderHeight); yield;
         const clouds = yield* makeClouds(world, { torn: .11, shape: SHAPE, air: AIR, look: LOOK, up: UP, uniforms: { across: { value: SHADOW }, veil }, finger: { brush: .046, heal: 24 }, dense: 2.6, deep: [1.1, .038], stride: 1.6, lights: 3, sharp: .47, steps: 76 }), halo = makeHalo(world, veil), rain = makeRain(world), { inRings } = rain;
         Object.assign(sky.material.uniforms, clouds.over);   // the sky leaves out what the clouds hide
         const { flash } = world.weather, { lamps: [, storm], hues: [, glow] } = clouds;   // lightning inside the storm, which you hear as well

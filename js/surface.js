@@ -8,7 +8,7 @@ import { isFlying } from './camera.js';
 import { state } from './state.js';
 import { onControls, pointer } from './interaction.js';
 import { steering } from './steer.js';
-import { clamp, damp, mix, reducedMotion } from './helpers.js';
+import { clamp, damp, reducedMotion } from './helpers.js';
 import { direction, smooth } from './landings/detail.js';
 import { createWeather, updateWeather } from './landings/weather.js';
 import { breathe, CHANGE, fall, glide, makeWay, melt, SECONDS } from './landings/way.js';

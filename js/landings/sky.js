@@ -18,16 +18,7 @@ const SKY_SUN = `
 vec3 sunlight(vec3 ray, float angle) {
     float edge=max(fwidth(angle)*.7,WORLD > 2 ? .00007 : .00019);
     float disc=1.-smoothstep(sunSize-edge,sunSize+edge,angle);
-    float limb=sqrt(max(0.,1.-pow(min(angle/sunSize,1.),2.)));
-#if WORLD == 1
-    vec3 axis=normalize(cross(sunDir,vec3(0,1,0)));
-    float arm=atan(dot(ray,axis),dot(ray,cross(axis,sunDir)));
-    float rays=.42+.4*noise2(vec2(arm*12.,3.))+.18*sin(arm*19.);
-    float corona=exp(-max(0.,angle-sunSize)*130.)*(.13+rays*.18)+exp(-angle*23.)*.044;
-    return vec3(1.04,.89,.73)*corona+vec3(9.,8.7,8.2)*disc*(.7+.3*limb);
-#elif WORLD == 0
-    return vec3(.82,.91,1.15)*(.08*exp(-angle*43.)) + vec3(3.2,3.0,2.7)*disc*(1.-.36*gust);
-#elif WORLD == 3 || WORLD == 8
+#if WORLD == 3 || WORLD == 8
     return vec3(0.);
 #elif WORLD == 4
     vec3 vertical=normalize(vec3(0.,1.,0.)-sunDir*sunDir.y);
@@ -46,15 +37,15 @@ vec3 sunlight(vec3 ray, float angle) {
 // glsl has to hold `vec3 worldSky(vec3 ray, float angle)`: what you see that way, `angle` being how far it is from the Sun. `more` are uniforms of your own, declared in glsl.
 // disc: a `vec3 sunlight(vec3 ray, float angle)` of your own, for what shines there
 export function buildSky({ site, weather, group }, glsl, more = {}, disc = SKY_SUN) {
-    const { time, gust, flash } = weather;
+    const { time, gust } = weather;
     const sky = new THREE.Mesh(new THREE.SphereGeometry(SKY_RADIUS, 36, 22), new THREE.ShaderMaterial({
         defines: { WORLD: site.kind }, side: THREE.BackSide, depthWrite: false,
         uniforms: {
-            time, gust, flash, sunDir: { value: site.sun }, sunSize: { value: site.sunSize }, ...more,
+            time, gust, sunDir: { value: site.sun }, sunSize: { value: site.sunSize }, ...more,
         },
         vertexShader: SKY_VERTEX,
         fragmentShader: `
-            uniform float time,sunSize,gust,flash;
+            uniform float time,sunSize,gust;
             uniform vec3 sunDir;
             varying vec3 vRay;
             ${NOISE}

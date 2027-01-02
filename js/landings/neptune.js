@@ -91,7 +91,7 @@ export default {
             { name: 'Great Dark Spot', note: 'Storm seen by Voyager 2 in 1989', direction: SPOT.clone().setY(-DECK).normalize() },
             { name: 'Triton', note: 'Orbits opposite Neptune’s spin', direction: TRITON },
         );
-        passingGrains(world.group, world.weather, world.renderHeight, false); yield;
+        passingGrains(world.group, world.weather, world.renderHeight); yield;
         const trace = yield* makeTrace(world, { brush: .034, moving: true, heal: 5, wind: FROM.clone().multiplyScalar(-SPEED / 3), shear: 1.7, calm: .9 });
         const sky = buildSky(world, SKY, { from, across, high, grains: { value: trace.noise }, drawn: trace.drawn, eyeAt, spot: { value: SPOT }, triton: { value: TRITON } });
         let open = 0; const heard = { rub: 0, whirl: 0 };

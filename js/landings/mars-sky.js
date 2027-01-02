@@ -2,7 +2,7 @@
 // the Sun, with Phobos crossing it; Phobos itself, lit by the Sun on one side and by Mars all over; and Earth, the evening star, with its Moon beside it
 import * as THREE from 'three';
 import { mix, reducedMotion } from '../helpers.js';
-import { direction, NOISE, rad, smooth, STONE_NOISE, TAU } from './detail.js';
+import { direction, NOISE, rad, STONE_NOISE } from './detail.js';
 import { lens } from './lens.js';
 import { buildSky, SKY_OBJECT_DISTANCE } from './sky.js';
 import { ball } from './stones.js';

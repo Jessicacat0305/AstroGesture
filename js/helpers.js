@@ -64,36 +64,6 @@ export function gradual(steps) {
     };
 }
 
-// Reusable radial-gradient glow sprite texture (comet head).
-export function makeGlowTexture(inner, mid) {
-    const c = document.createElement('canvas'); c.width = c.height = 256;
-    const ctx = c.getContext('2d');
-    // Opaque, fading to BLACK (not transparent). For additive blending black adds nothing,
-    // so the glow looks identical — but there's no semi-transparent alpha for Safari/WebKit to
-    // premultiply differently than Chrome (that mismatch was leaking green into the additive blend).
-    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 256, 256);
-    const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
-    g.addColorStop(0.0, `rgb(${inner})`);
-    g.addColorStop(0.25, `rgb(${mid})`);
-    g.addColorStop(0.55, `rgb(${mid.split(',').map(v => Math.round(v * 0.22)).join(',')})`);
-    g.addColorStop(1.0, 'rgb(0,0,0)');
-    ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 256);
-    const tex = new THREE.CanvasTexture(c);
-    tex.premultiplyAlpha = false;
-    tex.colorSpace = THREE.SRGBColorSpace;   // without this the faint outer glow is lifted into a flat disc
-    return tex;
-}
-
-// Soft round dot for points. Same black-background trick as above.
-export function makeDotTexture() {
-    const c = document.createElement('canvas'); c.width = c.height = 64;
-    const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-    x.fillStyle = '#000'; x.fillRect(0, 0, 64, 64);
-    g.addColorStop(0, '#fff'); g.addColorStop(0.3, '#8c8c8c'); g.addColorStop(1, '#000');
-    x.fillStyle = g; x.fillRect(0, 0, 64, 64);
-    return new THREE.CanvasTexture(c);
-}
-
 // A critically damped spring: reaches its target quickly, never overshoots, and can be given
 // a new target at any moment without a jolt. `response` is roughly how many seconds it takes.
 export function spring(value) {

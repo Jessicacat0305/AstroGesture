@@ -12,7 +12,7 @@ import { isFlying } from './camera.js';
 import { beginDive, liftOff, surfaceMode } from './surface.js';
 import { pictures } from './webcam.js';
 import { burst, climb, gotIt, playTune, wayUp } from './answers.js';
-import { clamp, reducedMotion } from './helpers.js';
+import { clamp } from './helpers.js';
 
 const $ = id => document.getElementById(id);
 const el = $('tutorial'), orbs = $('orbs'), demo = $('t_demo'), bar = $('t_bar'), tip = $('t_tip'), sees = $('t_sees');

@@ -8,7 +8,7 @@ import { direction, NOISE, rad, smooth } from './detail.js';
 import { buildSky } from './sky.js';
 
 // --- The shore ---
-export const PERIOD = 8;   // seconds from one wave to the next
+const PERIOD = 8;   // seconds from one wave to the next
 // The beach across: how high it lies so many metres inland of where still water ends. It is nearly flat where the waves run up, and behind that the wind has heaped up a dune
 const profile = s => .07 * s + 3 * smooth(4, 12, s);
 export const coastX = z => 9.53 + .135 * z + Math.sin(z * .023) * 11 + Math.sin(z * .008) * 14;
@@ -50,7 +50,7 @@ const FOAM = `${TILE} void main(){ vec2 x=gl_FragCoord.xy/dots, w=vec2(mist(x+.2
   gl_FragColor=vec4(mist(x,4.),mist(x+w*.16,7.),max((1.-smoothstep(0.,.30,wide))*.95,(1.-smoothstep(0.,.34,small))*.66)*(.6+.7*loose(x+w*.2,40.)),1.-smoothstep(.05,.7,net(x,90.))*.7); }`;
 const CHOP = `${TILE} float h(vec2 x){ vec2 w=vec2(mist(x,3.),mist(x+.5,3.))-.5; x+=w*.14; float s=0., a=1., n=7.; for(int i=0;i<5;i++){ float v=loose(x*vec2(1.)+float(i)*.31,n); s+=a*(1.-abs(2.*v-1.)*.8-.2*v); n=floor(n*1.9); a*=.52; } return s; }
   void main(){ vec2 x=gl_FragCoord.xy/dots, e=vec2(1./dots,0.); gl_FragColor=vec4(h(x+e)-h(x-e),h(x+e.yx)-h(x-e.yx),h(x)*.5,1.); }`;
-export function paintTiles() {
+function paintTiles() {
     const fine = { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8, wrapT: THREE.RepeatWrapping }, foam = picture(1024, 1024, { ...fine, type: THREE.UnsignedByteType, anisotropy: 4 }), chop = picture(512, 512, fine);
     return { foam, chop, jobs: [[brush(FOAM, { dots: { value: 1024 } }), foam, 12], [brush(CHOP, { dots: { value: 512 } }), chop, 4]] };
 }

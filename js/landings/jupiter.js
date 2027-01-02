@@ -205,7 +205,7 @@ export default {
             { name: 'Io', note: 'The most volcanically active world', direction: IO, size: .0115 },
             { name: 'Europa', note: 'An ocean beneath ice', direction: EUROPA, size: .0078 },
         );
-        passingGrains(world.group, world.weather, world.renderHeight, false); yield;
+        passingGrains(world.group, world.weather, world.renderHeight); yield;
         const list = puffs(), data = new THREE.DataTexture(list, list.length / 4, 1, THREE.RGBAFormat, THREE.FloatType); data.needsUpdate = true;
         const clouds = yield* makeClouds(world, { shape: SHAPE, air: AIR, look: LOOK, up: UP, uniforms: { gloom, shade, puffs: { value: data } } }), thunder = storm(world, clouds, list, gloom);
         Object.assign(sky.material.uniforms, clouds.over);   // the sky leaves out what the clouds hide
