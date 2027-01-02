@@ -1,7 +1,7 @@
-// Venus: cracked slabs of basalt at the bottom of an ocean of air, and a volcano that is not asleep. No shadows: the light comes from the whole sky. The rock splits open behind your finger, and lava comes up in it
+// Venus: cracked slabs of basalt at the bottom of an ocean of air, and a volcano that is not asleep. The light comes from the whole sky, so nothing throws a sharp shadow. The rock splits open behind your finger, and lava comes up in it
 import * as THREE from 'three';
 import { clamp, mix, reducedMotion } from '../helpers.js';
-import { brush, paint, picture } from './bake.js';
+import { brush, mixPaint, paint, picture } from './bake.js';
 import { direction, NOISE, rad, TAU, terrainNoise } from './detail.js';
 import { makeDust } from './dust.js';
 import { layGround } from './ground.js';
@@ -95,8 +95,8 @@ export default {
     sunNote: 'Hidden behind the overcast', sun: direction(-.26, .23), sunSize: rad(.367), pitch: -.065, height: 2.5, way: { from: 420, glide: 1.1, air: { lit: [1.25, .98, .58], deep: [.55, .34, .13], blaze: [3.2, 1.7, .55] } }, fov: 51,
     *build(world) {
         const { landmarks, time, finger } = world, plates = picture(2048, 2048, { wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8 }), patches = picture(512, 512, { wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-        for (const [map, glsl, strips] of [[plates, PLATES, 16], [patches, PATCHES, 1]]) { const ink = brush(glsl, { dots: { value: map.width } }); yield* paint(map, ink, strips); ink.dispose(); }
-        const rift = riftLooks(), looks = { time, plates: { value: plates.texture }, patches: { value: patches.texture }, ...rift, ...fireLooks() }; yield;
+        const inks = [[plates, PLATES], [patches, PATCHES]].map(([map, glsl]) => [brush(glsl, { dots: { value: map.width } }), map]), mixed = mixPaint(inks); yield mixed; for (const [ink, map] of inks) yield* paint(map, ink, map.width / 128); mixed.then(() => { for (const [ink] of inks) ink.dispose(); });
+        const rift = riftLooks(), looks = { time, plates: { value: plates.texture }, patches: { value: patches.texture }, ...rift, ...yield* fireLooks() }; yield;
         const ground = yield* layGround(world, { land: LAND, look: LOOK, soil: SOIL, looks, wide: .55, high: [2048, 1024], lit: [3072, 1792], across: 128, sway: SWAY, casts: false, marks: { dig: SPLIT, settle: HEAL, bend: JAGGED, pens: { hair: HAIR }, life: 20, looks: { now: rift.now } }, *things(ground) {
             const stone = rockFace({ look: LOOK, skin: ROCK }, ground);
             return yield* strewStones(world, ground, { face: stone, seed: 61, big: [[-4.9, -8.2, 1.15], [7.6, -10.8, 1.5], [-11.5, -17, 2.3], [14.5, -19, 1.7], [-1.9, -13.5, .62], [3.4, -7.1, .34], [24, -34, 3.0], [-27, -41, 2.6], [6, 8, 1.3]], tallness: [.16, .34], many: 110, pebbles: 620, near: 3.4, reach: 80, sizes: [.08, .75], accept: (x, z, rand) => terrainNoise(x * .08 + 9, z * .08) > .42 + .35 * rand() });
@@ -119,7 +119,7 @@ export default {
             tip.set(here.x + (x * c - y * s) * far, here.y + (x * s + y * c) * far); marks.line(here, middle.copy(here).lerp(tip, .5), tip, 1, turn ? .3 : .7, marks.pens.hair); from.copy(here); heard.sparks++;
         }
         function tremble() { shook = 0; heard.thumps++; heard.force = 1; if (!reducedMotion) for (let i = 0; i < 26; i++) { const a = (Math.random() - .5) * 2, r = mix(3, 24, Math.random()), x = Math.sin(a) * r, z = -Math.cos(a) * r; dust.puff(x, ground.height(x, z), z, 0, .25, 0, r * .035, mix(3, 5, Math.random()), .16); } }
-        const quiet = () => { stood = 0; shook = 9; ready = false; before.on = false; fire.rest(); lamps.rest(); marks.clear(); };   // each time you land, nobody has been here
+        const quiet = () => { stood = 0; shook = 9; ready = false; before.on = false; fire.rest(); lamps.rest(); marks.clear(); dust.rest(); };   // each time you land, nobody has been here
         return { sky, ground, wonders: [], heard, arrive: quiet, touch: k => { dust.burst(k * .55); heard.thumps++; heard.force = k; }, draws: ray => !!ground.hit(ray), warm: [() => marks.warm()], update(dt, t, camera) {
             const spot = ground.draw(dt), was = fire.age; if (spot) lamp.set(spot.x * .97, spot.y + spot.r * .055, spot.z * .97, Math.min(1, lamp.w + dt * 5)); else lamp.w = Math.max(0, lamp.w - dt * 3);
             const vx = spot && before.on ? (spot.x - before.x) / Math.max(dt, 1e-3) : 0, vz = spot && before.on ? (spot.z - before.z) / Math.max(dt, 1e-3) : 0; heard.rub = spot ? .5 * clamp(Math.hypot(vx, vz) / (spot.r * 1.6)) ** .6 : 0;

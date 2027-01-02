@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { clamp, mix, reducedMotion } from '../helpers.js';
 import { brief } from '../shaders.js';
-import { dab, picture } from './bake.js';
+import { dab, mixPaint, picture } from './bake.js';
 import { NOISE, randomFrom, smooth } from './detail.js';
 import { EMBER } from './venus-rift.js';
 
@@ -26,7 +26,7 @@ const RIVER = {
     vertexShader: 'attribute vec4 how; varying vec4 vHow; void main(){ vHow=how; gl_Position=vec4(position.xy,0.,1.); }',
     fragmentShader: 'varying vec4 vHow; void main(){ float a=abs(vHow.x); gl_FragColor=vec4((1.-smoothstep(.10,.34,a))*vHow.z,a<.8?vHow.y:0.,(1.-a)*(1.-a)*vHow.z,(1.-smoothstep(.10,.34,a))*vHow.w); }',
 };
-function drawRivers() {
+function* drawRivers() {
     const STEP = .006;
     const at = [], how = [], index = [], rand = randomFrom(77), down = h => MAAT.wide * (1 - h ** (1 / STEEP));
     // u: to the side, in metres. h: how high, 1 the summit. turn: which way down the mountain it runs, 0 towards you
@@ -44,13 +44,13 @@ function drawRivers() {
     run(-.28, .80, 0, 1, 1, .20); run(.30, .80, .03, 1, 0, .10); run(.02, .80, .06, .9, 0, .16); run(-.72, .80, .05, .85, 0, .24); run(.80, .80, .08, .85, 0, .22); run(-1.15, .80, .12, .7, 0, .42); run(1.2, .80, .1, .7, 0, .36);
     const shape = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(at, 3)).setAttribute('how', new THREE.Float32BufferAttribute(how, 4)).setIndex(index);
     const ink = new THREE.ShaderMaterial({ ...RIVER, side: THREE.DoubleSide, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor });
-    const map = picture(2048, 768, { wrapS: THREE.ClampToEdgeWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 }), mesh = new THREE.Mesh(shape, ink); mesh.frustumCulled = false; dab(map, new THREE.Scene().add(mesh)); shape.dispose(); ink.dispose(); return map.texture;
+    const map = picture(2048, 768, { wrapS: THREE.ClampToEdgeWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 }), mesh = new THREE.Mesh(shape, ink); const ready = mixPaint([[ink, map]]); mesh.frustumCulled = false; yield ready; dab(map, new THREE.Scene().add(mesh)); shape.dispose(); ready.then(() => ink.dispose()); return map.texture;
 }
 
 // The fountain and the plume: one sheet that stands on the summit and faces you. In kilometres from the vent. how: seconds since it began, how strong the fountain is, how thick the smoke
 const COLUMN = look => ({
     vertexShader: 'varying vec3 vAt; varying vec2 vKm; void main(){ vKm=position.xy; vec4 w=modelMatrix*vec4(position,1.); vAt=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }',
-    fragmentShader: brief(`varying vec3 vAt; varying vec2 vKm; uniform vec3 sun, how; uniform float time; ${NOISE}${look}
+    fragmentShader: brief(`varying vec3 vAt; varying vec2 vKm; uniform vec3 sun, how; ${NOISE}${look}
         // Smoke this thick is made of lumps, which melt into each other. xy: which way it is turned here, z: how far it bulges
         vec3 lump(vec2 q){ vec2 c=floor(q); vec3 sum=vec3(0.,0.,1e-4); for(int i=0;i<9;i++){ vec2 o=c+vec2(i%3-1,i/3-1); float one=hash21(o); vec2 d=q-o-.5-.7*(vec2(one,hash21(o+17.3))-.5); float h=1.-dot(d,d)*mix(.9,2.1,fract(one*13.7)); float w=exp(5.*h); sum+=vec3(d*w,w); } return vec3(sum.xy/sum.z,clamp(log(sum.z)*.2-.12,0.,1.)); }
         void main(){ float t=how.x; vec2 p=vKm; vec3 ray=normalize(vAt-cameraPosition); float tall=2.7*(1.-exp(-t*.36))*(.35+.65*how.y);
@@ -76,7 +76,7 @@ const CLOTS = {
 };
 
 // What the land, the sky and the fire all know of it. ground.js and venus.js need these before there is a mountain
-export const fireLooks = () => ({ rivers: { value: drawRivers() }, flow: { value: new THREE.Vector4(0, 0, 0, 0) }, fire: { value: new THREE.Vector4(0, .2, -1, 0) } });
+export function* fireLooks() { return { rivers: { value: yield* drawRivers() }, flow: { value: new THREE.Vector4(0, 0, 0, 0) }, fire: { value: new THREE.Vector4(0, .2, -1, 0) } }; }
 export function makeFire({ group }, ground, { look }) {
     const { flow, fire } = ground.uniforms, top = ground.height(...AT), vent = new THREE.Vector3(AT[0], top + 120, AT[1]), across = new THREE.Vector3(Math.cos(MAAT.yaw), 0, Math.sin(MAAT.yaw)), how = { value: new THREE.Vector3() }, pixel = { value: new THREE.Vector2() };
     fire.value.set(vent.x, vent.y + 900, vent.z, 0).normalize().setW(0);
@@ -89,12 +89,12 @@ export function makeFire({ group }, ground, { look }) {
     const it = {
         age: OVER, direction: new THREE.Vector3(vent.x, top, vent.z).normalize(),
         // Once more, as soon as the last one has almost gone dark
-        call() { if (it.age < OVER - 8) return false; it.age = 0; return true; },
+        call() { if (it.age < OVER - 1) return false; it.age = 0; return true; },
         rest() { it.age = OVER; },
         update(dt, t) {
             it.age = Math.min(OVER, it.age + dt); const a = it.age, burns = smooth(.5, 3.4, a) * (1 - smooth(12, 18, a)), on = a < OVER;
             how.value.set(reducedMotion ? 9 : a, burns, smooth(1.2, 4, a) * (1 - smooth(18, OVER, a))); pixel.value.set(2 / innerWidth, 2 / innerHeight);
-            flow.value.set(reducedMotion ? 1.2 : clamp((a - 1.5) / 9.5) * 1.15, on ? (1 - smooth(13, OVER, a)) * (reducedMotion ? smooth(.5, 4, a) : 1) : 0, t, 0); fire.value.w = on ? (.30 * smooth(0, .9, a) * (1 - smooth(8, 18, a)) + .85 * burns) * (reducedMotion ? 1 : .93 + .07 * Math.sin(a * 5.3) * Math.sin(a * 3.1)) + .10 * (1 - smooth(18, OVER, a)) * smooth(1, 3, a) : 0;
+            flow.value.set(reducedMotion ? 1.2 : clamp((a - 1.5) / 9.5) * 1.15, on ? (1 - smooth(13, OVER, a)) * smooth(0, reducedMotion ? 4 : 1.5, a) : 0, t, 0); fire.value.w = on ? (.30 * smooth(0, .9, a) * (1 - smooth(8, 18, a)) + .85 * burns) * (reducedMotion ? 1 : .93 + .07 * Math.sin(a * 5.3) * Math.sin(a * 3.1)) + .10 * (1 - smooth(18, OVER, a)) * smooth(1, 3, a) : 0;
             wall.visible = on && a > .3; clots.visible = on && burns > .01 && !reducedMotion;
         },
     };

@@ -18,7 +18,7 @@ vec2 piece(vec2 x){ vec2 c=floor(x), best=vec2(9.), id=vec2(0.); for(int i=0;i<9
 export const SPLIT = `uniform float now; ${PIECES}
 vec4 dig(vec4 m,float q,float t,float deep,vec2 at){ vec2 p=piece(at*17.+bend(at)*9.); float core=.16+(.16+.34*noise2(at*31.+2.))*(.35+.65*deep), in_=1.-smoothstep(core-.13,core+.13,q), near=1.-smoothstep(core,2.3+.6*p.y,q);
   float up=HEAPED*(.35+.65*deep)*(.25+1.25*p.y)*near*smoothstep(0.,.07,p.x);
-  m.y=q<core+.34?now:m.y; m.x=mix(max(m.x,up*(1.-m.z)),-DUG*(.20+.16*deep),in_); m.z=max(m.z,in_);
+  if(q<core+.34||near>.02&&m.z<.05) m.y=now; m.x=mix(max(m.x,up*(1.-m.z)),-DUG*(.20+.16*deep),in_); m.z=max(m.z,in_);
   m.w=max(m.w,(1.-smoothstep(.02,.085,p.x))*smoothstep(.1,.5,near)*(1.-in_)); return m; }`;
 // And before the lava there is only a hair, which runs on ahead of your finger
 export const HAIR = `uniform float now; vec4 dig(vec4 m,float q,float t,float deep,vec2 at){ float c=(1.-smoothstep(.045,.10,q))*(1.-m.z); if(c>.3&&m.w<.2) m.y=now; m.w=max(m.w,c*deep); m.x=min(m.x,mix(m.x,-DUG*.16,c*deep)); return m; }`;
@@ -39,7 +39,7 @@ void molten_(inout Soil s,vec2 g,float r,vec4 trace){ float in_=smoothstep(.24,.
   s.color*=1.-.90*split; s.open*=1.-.6*split; s.glow+=ember(.62*deep_)*split*split*step(age,60.);
   if(in_<.01) return;
   // First it is bare; then a skin grows over it, which wrinkles, and tears where it is pulled
-  float creep=(1.-exp(-age*.12))*.10, a=noise2(at*70.+creep*9.), b=noise2(at*190.+a*2.3-creep*14.), rope=.5+.5*sin(at.x*300.+at.y*210.+9.*a+5.*b), cool=clamp(age/${COOLS}.,0.,1.);
+  float creep=${reducedMotion ? '0.' : '(1.-exp(-age*.12))*.10'}, a=noise2(at*70.+creep*9.), b=noise2(at*190.+a*2.3-creep*14.), rope=.5+.5*sin(at.x*300.+at.y*210.+9.*a+5.*b), cool=clamp(age/${COOLS}.,0.,1.);
   float skin=smoothstep(-.10,.08,cool*2.5-.22-(a*.55+b*.45)), tear=max(1.-smoothstep(0.,.030+.05*(1.-cool),abs(a*.5+b*.5-.5)),.7*(1.-smoothstep(0.,.03,abs(b-.36))))*(1.-smoothstep(.60,1.,cool)), hot=.80*exp(-age*.070)+.42*exp(-age*1.8);
   s.glow*=1.-.93*in_; float k=mix(hot*(.70+.60*b),hot*.14+tear*.86*(1.-.50*cool),skin); s.glow+=ember(k)*in_*(1.-smoothstep(.8,1.15,age/${COOLS}.));
   s.color=mix(s.color,mix(vec3(.003,.0027,.0033),vec3(.017,.012,.010),rope*a),in_); s.lean+=in_*skin*(vec2(a,b)-.5)*.9+in_*skin*(rope-.5)*vec2(.22,.10); s.sheen=mix(s.sheen,mix(.05,.22,cool),in_); }`;

@@ -85,7 +85,7 @@ vec3 lit(vec3 p,vec3 ray,float far,vec4 f,float tau,float d,float base,vec4 hand
 const SKY = COVERED + AIR.replaceAll('sun)', 'sunDir)') + `
 uniform vec3 ringNormal,ringObserver,io,europa; uniform sampler2D portrait; uniform float near;   // near: how close you have come to Io
 ${GLOBE + SHARP}
-vec3 moon(vec3 ray,vec3 m,float size,float which,inout float hides){ vec4 g=globe(ray,m,size); if(g.a<=0.) return vec3(0.); vec3 r=normalize(cross(vec3(0.,1.,0.),m)); vec2 q=vec2(dot(g.xyz,r),dot(g.xyz,cross(m,r)))*.47+.5;
+vec3 moon(vec4 g,vec3 m,float which,inout float hides){ if(g.a<=0.) return vec3(0.); vec3 r=normalize(cross(vec3(0.,1.,0.),m)); vec2 q=vec2(dot(g.xyz,r),dot(g.xyz,cross(m,r)))*.47+.5;
   vec2 at=vec2((q.x+which)*.25,q.y); vec3 c=textureLod(portrait,at,2.).rgb; hides=max(hides,g.a);
   // Close to, the photograph is soft. So its edges are frayed and drawn sharper, and it gets flows and frost too fine for it to show
   if(near>0.&&which<.5){ vec2 k=q+(vec2(hills(q*38.),hills(q*38.+9.))-.5)*.016+(vec2(hills(q*110.+3.),hills(q*110.+21.))-.5)*.007; float fine=hills(q*60.)*.55+hills(k*150.+7.)*.45, flow=smoothstep(.56,.70,hills(k*26.+4.))*smoothstep(.45,.62,hills(k*70.));
@@ -94,14 +94,15 @@ vec3 moon(vec3 ray,vec3 m,float size,float which,inout float hides){ vec4 g=glob
 vec3 plume(vec3 ray){ vec3 side=normalize(cross(io,vec3(0.,1.,0.))); vec2 p=vec2(dot(ray,side),dot(ray,cross(side,io)))/sin(.0115), up=vec2(-.853,.522); float h=dot(p,up)-.985, w=abs(dot(p,vec2(-up.y,up.x))), top=.19*(1.-w*w/.030), d=h-top;
   float veil=exp(-max(d,0.)*130.)*exp(-max(-d,0.)*16.)*smoothstep(-.05,.03,top), jet=exp(-w*w/(.0006+.006*max(h,0.)))*exp(-max(h,0.)*9.)*.6*smoothstep(-.1,0.,h)*smoothstep(.02,-.05,d); return vec3(.34,.50,.95)*(veil+jet)*smoothstep(1.,1.012,length(p))*(.75+.5*noise2(p*60.+vec2(0.,-time*.6))); }
 vec3 worldSky(vec3 ray,float angle){
+  // First what the card works out from the dots beside this one, because some of those may be covered
+  float along=dot(ray,ringNormal); vec3 ring=ringObserver-ray*dot(ringObserver,ringNormal)/min(along,-.00001); float r=length(ring), fine=fwidth(r); vec4 a=globe(ray,io,.0115), b=globe(ray,europa,.0078);
   if(covered()) return vec3(0.);
   vec3 col=vec3(.004,.006,.012)+vec3(1.,.80,.52)*(1.6*exp(-angle*130.)+.30*exp(-angle*26.));
-  float along=dot(ray,ringNormal); vec3 ring=ringObserver-ray*dot(ringObserver,ringNormal)/min(along,-.00001); float r=length(ring);
-  col+=vec3(.06,.045,.031)*smoothstep(1.735,1.795,r)*(1.-smoothstep(1.797,1.806,r))*(.8+.2*sin(r*900.)*(1.-smoothstep(.001,.004,fwidth(r))))*smoothstep(-.018,.064,ray.y)*step(along,-.00001);
+  col+=vec3(.06,.045,.031)*smoothstep(1.735,1.795,r)*(1.-smoothstep(1.797,1.806,r))*(.8+.2*sin(r*900.)*(1.-smoothstep(.001,.004,fine)))*smoothstep(-.018,.064,ray.y)*step(along,-.00001);
   // Far below the gaps lies an older, darker deck
   if(ray.y<-.01){ float t=74./-ray.y; vec2 p=ray.xz*t*vec2(.011,.034)+vec2(time*.012,0.); p.y+=(hills(p*.5)-.5)*2.6; float n=hills(p+vec2(hills(p*1.7+3.)*1.5,0.)), up=hills(p+vec2(hills(p*1.7+3.)*1.5,0.)+normalize(sunDir.xz)*.16);
     col=mix(vec3(.040,.010,.006),vec3(.40,.118,.040),smoothstep(.22,.78,n))*clamp(1.+(n-up)*5.,.25,2.2); return mix(haze(ray),col,clear(ray,t)); }
-  float hides=0.; vec3 moons=moon(ray,io,.0115,0.,hides)+moon(ray,europa,.0078,1.,hides); if(near>0.) moons+=plume(ray)*near;
+  float hides=0.; vec3 moons=moon(a,io,0.,hides)+moon(b,europa,1.,hides); if(near>0.) moons+=plume(ray)*near;
   return mix(haze(ray)*(1.-.6*near),col*(1.-hides)+moons*1.25,clear(ray,6000.));
 }`;
 
@@ -198,7 +199,7 @@ export default {
     readings: ['About −110 °C at the cloud tops', 'About 240% of your Earth weight', 'Winds reach about 600 km/h in major storms', '9 h 56 min'],
     sunNote: 'About one-fifth as wide as from Earth', sun: direction(-.30,.205), sunSize: rad(.051), pitch: -.11, minPitch: -.62, height: 0, way: { from: 1470, glide: 1.1, eye: 60, air: { lit: [1.34, .95, .60], deep: [.42, .23, .12], blaze: [2.6, 1.0, .75] } }, fov: 53,
     *build(world) {
-        const { landmarks } = world, gloom = { value: 0 }, shade = { value: new THREE.Vector2(-999, 0) }, near = { value: 0 }, look = { direction: IO, wide: 3.1 }, heard = { rub: 0 }, sky = buildSky(world, SKY, { gloom, shade, near, io: { value: IO }, europa: { value: EUROPA }, portrait: { value: loadColor('./textures/jupiter_moons.jpg') }, ringNormal: { value: RING_NORMAL }, ringObserver: { value: RING_OBSERVER } });
+        const { landmarks } = world, gloom = { value: 0 }, shade = { value: new THREE.Vector2(-999, 0) }, near = { value: 0 }, look = { direction: IO, wide: 3.1 }, heard = { rub: 0 }, sky = buildSky(world, SKY, { gloom, shade, near, io: { value: IO }, europa: { value: EUROPA }, portrait: { value: listed(loadColor('./textures/jupiter_moons.jpg')) }, ringNormal: { value: RING_NORMAL }, ringObserver: { value: RING_OBSERVER } });
         landmarks.push(
             { name: 'Great Red Spot', note: 'Jupiter’s long-lived storm', direction: direction(.36, .07) },
             { name: 'White oval', note: 'A pale high-pressure storm', direction: direction(.185, .005) },

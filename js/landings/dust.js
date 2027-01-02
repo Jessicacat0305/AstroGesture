@@ -5,8 +5,8 @@ import { mix, reducedMotion } from '../helpers.js';
 import { NOISE, TAU } from './detail.js';
 
 // --- Puffs and grains ---
-// drag: how soon thick air stops a grain. It then sinks slowly, this way and that.
-// Each is given a place, a push and a time to live when it is born. Where it is after that the card works out for itself
+// Each is given a place, a push and a time to live when it is born. Where it is after that the card works out for itself.
+// drag: how soon thick air stops a grain. It then sinks slowly, this way and that
 const PUFF = {
     vertexShader: `attribute vec4 born, going, how; uniform float clock; uniform vec2 breeze; uniform vec3 sun; varying vec2 vUv, vSide; varying vec3 vAt; varying vec4 vHow; varying float vFoot;
         void main(){ float age=clock-born.w, old=age/going.w; vUv=position.xy; vHow=vec4(old,how.y,how.z,0.); vFoot=how.w; gl_Position=vec4(0.,0.,2.,1.); if(old<0.||old>=1.) return;
@@ -42,6 +42,7 @@ export function makeDust({ group, renderHeight }, ground, { look, tint = [.66, .
         clock,
         puff(x, y, z, vx, vy, vz, size, life, thick) { clouds.add([x, y, z, clock.value], [vx, vy, vz, life], [size, thick, rand() * 60, y]); last = Math.max(last, clock.value + life); },
         grain(x, y, z, vx, vy, vz, life) { sand.add([x, y, z, clock.value - rand() * .016], [vx, vy, vz, life]); last = Math.max(last, clock.value + life); },
+        rest() { clock.value = Math.max(clock.value, last); },   // all of it has settled: to be called whenever you land
         // What a finger throws up as it ploughs through: (x, z) is how fast it goes over the ground, in metres a second
         plough(spot, x, z, dt) {
             const fast = Math.hypot(x, z), size = spot.r * .034; if (fast < spot.r * .05) return; const push = Math.min(1, fast / (spot.r * 1.2));

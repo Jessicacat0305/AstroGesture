@@ -66,14 +66,15 @@ const SKY = COVERED + AIR.replaceAll('sun)', 'sunDir)') + RINGS + GLOBE + POINTS
 uniform vec3 titan,enceladus; uniform sampler2D drawn; uniform float near;   // near: how close you have come to Titan
 float hump(float x){ return exp(-x*x); }
 vec3 worldSky(vec3 ray,float angle){
+  // First what the card works out from the dots beside this one, because some of those may be covered
+  float along=dot(ray,ringNormal); vec3 ring=ringObserver-ray*dot(ringObserver,ringNormal)/min(along,-.00001); float r=length(ring), fine=fwidth(r); vec4 e=globe(ray,enceladus,.0055), g=globe(ray,titan,.0105);
   if(covered()) return vec3(0.);
   vec2 own; float star=points(ray,130.,.022,70.,own); vec3 col=vec3(.006,.010,.018)+mix(vec3(1.,.82,.62),vec3(.75,.86,1.),own.y)*star*(.25+own.y*own.y)*pow(max(0.,1.-near),4.);
-  float along=dot(ray,ringNormal); vec3 ring=ringObserver-ray*dot(ringObserver,ringNormal)/min(along,-.00001); float r=length(ring), fine=fwidth(r);
   // Ice blows from the south pole of Enceladus, and shows because the Sun is behind it
   float far=acos(clamp(dot(ray,enceladus),-1.,1.))/.0055, plume=max(0.,dot(normalize(ray-enceladus),-ringNormal)); col+=vec3(.55,.62,.72)*.16*pow(plume,9.)*exp(-max(far-1.,0.)*.42)*step(1.,far);
-  vec4 e=globe(ray,enceladus,.0055); col=mix(col,vec3(1.,1.02,1.05)*(smoothstep(-.1,.7,dot(e.xyz,sunDir))*1.6+.16),e.a);
+  col=mix(col,vec3(1.,1.02,1.05)*(smoothstep(-.1,.7,dot(e.xyz,sunDir))*1.6+.16),e.a);
   // Titan is lit from behind as well, and its air carries the sunlight right round it
-  vec4 g=globe(ray,titan,.0105); float off=length(ray-titan)/.0105, side=dot(normalize(ray-titan),normalize(sunDir-titan));
+  float off=length(ray-titan)/.0105, side=dot(normalize(ray-titan),normalize(sunDir-titan));
   col=mix(col,vec3(.95,.52,.19)*(smoothstep(-.35,.35,dot(g.xyz,sunDir))*1.3+.10),g.a); vec3 lit=vec3(1.,.60,.26)*(hump((off-1.)*9.)*(.22+.9*smoothstep(-.3,1.,side))+.12*exp(-max(off-1.,0.)*2.4)*step(1.,off));
   // Close to: a thick orange haze that reaches higher on the side of the Sun, and over it a thin blue one that floats free, as Cassini saw them
   if(near>0.){ float sunny=.10+.90*smoothstep(-1.1,1.,side), x=off-1., low=x<0.?exp(x*16.):exp(-x*(44.-14.*side)), free=hump((x-.082)*90.)+.28*hump((x-.050)*60.), band=.9+.2*noise2(vec2(x*130.,3.+side)); lit=mix(lit,(vec3(1.5,.74,.27)*low*band+vec3(.26,.36,.85)*free)*sunny,near); }

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { sky as night } from '../bodies.js';
 import { SKY_LOOK, skyDirection } from '../sky.js';
-import { brush, paint, picture } from './bake.js';
+import { brush, mixPaint, paint, picture } from './bake.js';
 import { direction, NOISE } from './detail.js';
 import { buildSky } from './sky.js';
 
@@ -50,7 +50,7 @@ vec3 sunlight(vec3 ray,float angle){ float dot_=max(fwidth(angle)*.8,1e-6), r=an
 
 export function* mercurySky(world) {
     const { site, group, landmarks } = world, corona = picture(2048, 512, { type: THREE.HalfFloatType, format: THREE.RGFormat, wrapT: THREE.ClampToEdgeWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-    const ink = brush(CORONA, { size: { value: new THREE.Vector2(corona.width, corona.height) } }); yield* paint(corona, ink, 8); ink.dispose();
+    const ink = brush(CORONA, { size: { value: new THREE.Vector2(corona.width, corona.height) } }); const ready = mixPaint([[ink, corona]]); yield ready; yield* paint(corona, ink, 8); ready.then(() => ink.dispose());
     // The same sky as out in space, turned so that the Milky Way rises from behind the scarp and goes over the Sun
     const core = skyDirection(266.4, -29), along = skyDirection(283, 2).addScaledVector(core, -skyDirection(283, 2).dot(core)).normalize(), there = direction(.02, .15), up = direction(.28, .42).addScaledVector(there, -direction(.28, .42).dot(there)).normalize(), frame = (a, b) => new THREE.Matrix4().makeBasis(a, b, new THREE.Vector3().crossVectors(a, b));
     const turned = new THREE.Quaternion().setFromRotationMatrix(frame(there, up).multiply(frame(core, along).transpose())), axes = [skyDirection(0, 0), skyDirection(0, 90), skyDirection(270, 0)].map(v => v.applyQuaternion(turned));

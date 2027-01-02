@@ -103,7 +103,7 @@ export default {
         }
         const heard = { rub: 0, whirl: 0, sparks: 0, thumps: 0, force: 0 };
         // There is one out there when you come, so that you know of them
-        const arrive = () => { if (reducedMotion) return; devil.at.set(2, 0, -56, .9); size = 1.8; left = 4.2; swept = false; };
+        const arrive = () => { dust.rest(); if (reducedMotion) return; devil.at.set(2, 0, -56, .9); size = 1.8; left = 4.2; swept = false; };
         return { sky, ground, dust, wonders, arrive, touch: k => { dust.burst(k); heard.thumps++; heard.force = k; }, heard, draws: ray => !!ground.hit(ray), warm: [() => marks.warm()], update(dt, t, camera) {
             turnSky(dt, t);
             const spot = ground.draw(dt, !held); if (spot) lamp.set(spot.x * .97, spot.y + spot.r * .055, spot.z * .97, Math.min(1, lamp.w + dt * 5)); else lamp.w = Math.max(0, lamp.w - dt * 3);

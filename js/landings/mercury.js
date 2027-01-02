@@ -1,7 +1,7 @@
 // Mercury: a plain of craters within craters and a cliff two kilometres high, under a black sky, for there is no air at all. Nothing has moved here for a very long time, and what you do to it stays
 import * as THREE from 'three';
 import { clamp, mix, reducedMotion } from '../helpers.js';
-import { brush, paint, picture } from './bake.js';
+import { brush, mixPaint, paint, picture } from './bake.js';
 import { direction, NOISE, rad, TAU, terrainNoise } from './detail.js';
 import { makeDust } from './dust.js';
 import { layGround } from './ground.js';
@@ -93,7 +93,7 @@ export default {
     sunNote: '2.6 times as wide as from Earth', sun: direction(0.47, 0.172), sunSize: rad(0.69), pitch: -0.10, height: 2.8, near: .6, far: 42000, way: { from: 2200, glide: 1.9 }, fov: 50,
     *build(world) {
         const kept = keep('astrogesture-mercury'), { sky, wonders, update: turnSky } = yield* mercurySky(world);
-        const pocks = picture(1024, 1024, { wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8 }), ink = brush(POCKS, { dots: { value: pocks.width } }); yield* paint(pocks, ink, 8); ink.dispose();
+        const pocks = picture(1024, 1024, { wrapT: THREE.RepeatWrapping, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 8 }), ink = brush(POCKS, { dots: { value: pocks.width } }), mixed = mixPaint([[ink, pocks]]); yield mixed; yield* paint(pocks, ink, 8); mixed.then(() => ink.dispose());
         const ground = yield* layGround(world, { land: LAND, look: LOOK, soil: SOIL, looks: { ...strikeLooks(kept), pocks: { value: pocks.texture } }, high: [2048, 1024], lit: [3072, 1792], across: 156, wide: .024, sharp: 2, keeps: true, marks: { dig: CUT, settle: null }, *things(ground) {
             const stone = rockFace({ look: LOOK, skin: ROCK }, ground);
             return yield* strewStones(world, ground, { face: stone, seed: 23, big: [[-5.6, -9.4, .8], [8.6, -13.5, .55], [-13.5, -24, 1.7], [15.5, -24, 1.25], [-3.2, -12.4, .24], [2.1, -8.2, .17], [26, -36, 1.9], [6, 9, .9], [38, -232, 3.4], [68, -203, 2.6], [112, -200, 4.2], [150, -226, 2.9]], many: 120, pebbles: 1300, near: 4, reach: 110, small: [.014, .13], accept: (x, z, rand) => terrainNoise(x * .09 + 3, z * .09) > .30 + .5 * rand() });
@@ -108,7 +108,7 @@ export default {
         }
         // The ground trembles, and every grain on it leaps
         function tremble() { shook = 0; heard.thumps++; heard.force = .8; if (!reducedMotion) for (let i = 0; i < 420; i++) { const a = (Math.random() - .5) * 2.2 + strike.yaw, r = mix(3, 26, Math.random() ** 1.4), x = Math.sin(a) * r, z = -Math.cos(a) * r, up = mix(.3, 1.3, Math.random() ** 2) * (.5 + r * .04); dust.grain(x, ground.height(x, z), z, (Math.random() - .5) * .3, up, (Math.random() - .5) * .3, 2 * up / GRAVITY); } }
-        return { sky, ground, wonders, heard, leave: kept.close, arrive: () => { stood = 0; ready = false; strike.rest(); }, touch: k => { dust.burst(k); heard.thumps++; heard.force = k; }, draws: ray => !!ground.hit(ray), update(dt, t, camera) {
+        return { sky, ground, wonders, heard, leave: kept.close, arrive: () => { stood = 0; ready = false; strike.rest(); dust.rest(); }, touch: k => { dust.burst(k); heard.thumps++; heard.force = k; }, draws: ray => !!ground.hit(ray), update(dt, t, camera) {
             turnSky(dt, t);
             const spot = ground.draw(dt), was = strike.age; if (spot) lamp.set(spot.x * .97, spot.y + spot.r * .055, spot.z * .97, Math.min(1, lamp.w + dt * 5)); else lamp.w = Math.max(0, lamp.w - dt * 3);
             const vx = spot && before.on ? (spot.x - before.x) / Math.max(dt, 1e-3) : 0, vz = spot && before.on ? (spot.z - before.z) / Math.max(dt, 1e-3) : 0; if (spot && before.on && !reducedMotion) throwUp(spot, vx, vz, dt);
