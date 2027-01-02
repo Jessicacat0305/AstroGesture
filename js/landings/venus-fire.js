@@ -7,9 +7,9 @@ import { dab, picture } from './bake.js';
 import { NOISE, randomFrom, smooth } from './detail.js';
 import { EMBER } from './venus-rift.js';
 
-export const MAAT = { yaw: .14, far: 16000, tall: 3700, wide: 10500 };   // metres. It is further off and higher, but looks just as big from here
+const MAAT = { yaw: .14, far: 16000, tall: 3700, wide: 10500 };   // metres. It is further off and higher, but looks just as big from here
 const AT = [Math.sin(MAAT.yaw) * MAAT.far, -Math.cos(MAAT.yaw) * MAAT.far], STEEP = 1.5, ACROSS = 7000;
-export const OVER = 26;                      // seconds, until all of it is dark again
+const OVER = 26;                      // seconds, until all of it is dark again
 
 // Its shape, for the land. x, z: where its middle is
 export const MOUNTAIN = `
@@ -87,7 +87,7 @@ export function makeFire({ group }, ground, { look }) {
     const clots = new THREE.Mesh(many, new THREE.ShaderMaterial({ uniforms: given, ...CLOTS, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
     for (const [m, order] of [[wall, 2], [clots, 3]]) { m.frustumCulled = false; m.renderOrder = order; m.visible = false; group.add(m); }
     const it = {
-        age: OVER, top, direction: new THREE.Vector3(vent.x, top, vent.z).normalize(),
+        age: OVER, direction: new THREE.Vector3(vent.x, top, vent.z).normalize(),
         // Once more, as soon as the last one has almost gone dark
         call() { if (it.age < OVER - 8) return false; it.age = 0; return true; },
         rest() { it.age = OVER; },
