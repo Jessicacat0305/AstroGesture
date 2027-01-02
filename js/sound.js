@@ -26,7 +26,7 @@ const button = document.getElementById('sound_btn');
 const tip = document.getElementById('sound_tip');
 const surface = {};
 let muted = false, audio, muteTimer;
-let flashHigh = false, sparks = 0, thumps = 0;
+let flashHigh = false, sparks = 0, thumps = 0, place = null;
 let fadeFrom = 0, fadeTo = 0, fadeStart = 0;
 let roomUntil = 0, room = 1;
 try { muted = localStorage.getItem(SETTINGS_KEY) === 'off'; } catch {}
@@ -201,12 +201,14 @@ function thunderRoll(now) {
 
 // A moment of noise: a crackle, or a puff of dust
 function burst(start, type, hz, q, level, rise, fall) {
+    if (level <= 0) return;   // no curve leads down from nothing
     const { ctx, buffer, bus } = audio, source = ctx.createBufferSource(), envelope = ctx.createGain(), gain = envelope.gain;
     source.buffer = buffer; filter(ctx, source, type, hz, q).connect(envelope).connect(bus);
     gain.setValueAtTime(0, start); gain.linearRampToValueAtTime(level, start + rise); gain.exponentialRampToValueAtTime(level * .003, start + rise + fall);
     source.start(start, between(0, NOISE_SECONDS - 5)); source.stop(start + rise + fall);
 }
 function thump(now, force) {
+    if (force <= 0) return;
     const { ctx, bus } = audio, tone = ctx.createOscillator(), envelope = ctx.createGain(), gain = envelope.gain, level = THUMP_LEVEL * force;
     tone.connect(envelope).connect(bus); tone.frequency.setValueAtTime(74, now); tone.frequency.exponentialRampToValueAtTime(36, now + .22);
     gain.setValueAtTime(0, now); gain.linearRampToValueAtTime(level, now + .012); gain.exponentialRampToValueAtTime(level * .003, now + .42); tone.start(now); tone.stop(now + .45);
@@ -238,12 +240,12 @@ export function updateSound(dt) {
     aim(audio.travelHz, 700 + 850 * warp + 370 * rush, now, FOLLOW_CUE);
     aim(audio.thunder, storm ? 1 : 0, now);
     // A place says in `heard` what your finger does there: how fast it goes through something loose and how strong a whirlwind is, both 0 to 1. sparks and thumps count up, one for each
-    const { rub = 0, whirl = 0 } = heard ?? {};
+    const { rub = 0, whirl = 0 } = heard ?? {}; if (heard !== place) { place = heard; sparks = heard?.sparks; thumps = heard?.thumps; }   // what a place had counted before you came is not news
     aim(audio.rub, RUB_LEVEL * rub * settled, now, FOLLOW_CUE);
     aim(audio.whirl, WHIRL_LEVEL * whirl * settled * (1 + .30 * Math.sin(now * 4.6) + .16 * Math.sin(now * 7.1)), now, FOLLOW_CUE);
     aim(audio.whirlHz, 210 + 260 * whirl + 46 * Math.sin(now * 4.6) * whirl, now, FOLLOW_CUE);
     if (heard && heard.sparks > sparks) for (let i = 0, t = now; i < 3; i++, t += between(.008, .05)) burst(t, 'highpass', between(2600, 5200), .7, SPARK_LEVEL * between(.4, 1) * settled, .0006, between(.008, .03));
-    if (heard && heard.thumps > thumps) thump(now, heard.force);
+    if (heard && heard.thumps > thumps) thump(now, heard.force * settled);
     sparks = heard?.sparks ?? 0; thumps = heard?.thumps ?? 0;
 
     let low = 0, air = 0, grain = 0, whistle = 0, lowHz = 110, whistleHz = 590;

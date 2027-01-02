@@ -80,8 +80,10 @@ ${soil}
 void main(){ vec2 g=vAt.xz, uv=around(g); gx=dFdx(g); gy=dFdy(g); vec3 sight=vAt-cameraPosition; float far=length(sight), r2=max(dot(g,g),NEAR*NEAR), r=sqrt(r2); vec3 ray=sight/far;
   vec2 ux=vec2((g.x*gx.y-g.y*gx.x)/TAU,dot(g,gx)/SPAN)/r2, uy=vec2((g.x*gy.y-g.y*gy.x)/TAU,dot(g,gy)/SPAN)/r2;
   vec4 lies=textureGrad(light,uv,ux,uy), kind=textureGrad(high,uv,ux,uy), trace=vec4(0.); Soil s=Soil(vec3(.5),lies.xy,${sharp === 1 ? 'lies.z' : `clamp((lies.z-.5)*${sharp.toFixed(1)}+.5,0.,1.)`},lies.w,0.,vec3(0.));
+  // Nearer than the first ring there is no picture, and a shadow on that ring would run to a point at your feet. There it is as it is all round you
+  float feet=1.-smoothstep(NEAR*.9,NEAR*1.8,length(g)); if(feet>0.){ vec4 a=vec4(0.), b=vec4(0.); for(int i=0;i<8;i++){ vec2 v=vec2((float(i)+.5)*.125,uv.y); a+=textureLod(light,v,5.); b+=textureLod(high,v,5.); } s.lean=mix(s.lean,a.xy*.125,feet); s.sun=mix(s.sun,a.z*.125,feet); s.open=mix(s.open,a.w*.125,feet); kind=mix(kind,b*.125,feet); }
   vec2 out_=g/r, side=vec2(-out_.y,out_.x), m=markAt(g);   // away from you, and to the right
-  if(m.y<1.&&texture2D(drawn,m).r>.003){
+  if(m.y>0.&&m.y<1.&&texture2D(drawn,m).r>.003){
     // You look along the columns of that picture. So walk along this one until your eye meets the sand, heaped up or dug out
     float look_=max(.05,-ray.y/length(ray.xz)+dot(s.lean,out_)), t=-1.2*HEAPED/look_, step_=(DUG+1.2*HEAPED)/look_/24., was=0., over=0.;
     for(int i=0;i<25;i++){ over=-look_*t-texture2D(marks,m+vec2(0.,t/3.14159265)).x; if(over<0.) break; was=over; t+=step_; }
@@ -95,7 +97,7 @@ void main(){ vec2 g=vAt.xz, uv=around(g); gx=dFdx(g); gy=dFdy(g); vec3 sight=vAt
   }
   s=soil(s,g,r,far,kind.zw,trace);
   vec3 n=normalize(vec3(-s.lean.x,1.,-s.lean.y)), col=s.color*(SUNLIGHT*s.sun*shaded(vAt)*falls(n,ray)+heaven(n)*s.open)+s.glow;
-  vec3 half_=normalize(sun-ray); col+=SUNLIGHT*s.sun*s.sheen*pow(max(dot(n,half_),0.),14.)*pow(1.-max(dot(-ray,half_),0.),4.);   // looking towards the Sun, rough ground shines
+  vec3 half_=normalize(sun-ray); col+=SUNLIGHT*s.sun*s.sheen*pow(max(dot(n,half_),0.),14.)*pow(max(1.-max(dot(-ray,half_),0.),0.),4.);   // looking towards the Sun, rough ground shines
   // Your hand
   if(lamp.w>0.){ vec3 d=lamp.xyz-vAt; float near=length(d), size=.11*length(lamp.xz); col+=s.color*HAND*lamp.w*s.open*max(0.,dot(n,d/near))/(1.+pow(near/size,3.)); }
   gl_FragColor=vec4(haze(col,ray,far),1.); }`;
@@ -135,7 +137,7 @@ export function* layGround(world, { land, look, soil, looks = {}, wind, steep = 
     yield* paint(light, jobs[6][0], jobs[6][2]); mixed.then(() => { for (const [material] of [...jobs.filter(j => !keeps || j !== jobs[4] && j !== jobs[6]), [agree], ...keeps ? [] : [[lumps]]]) material.dispose(); }); for (const p of [...turns, wave, felt]) p.dispose(); yield;
 
     // The mesh. Only how far out its rings are is known to the page; the card looks up how high they lie
-    const rings = [.01, ...RINGS.flatMap(([a, b, n], k) => Array.from({ length: n + (k === RINGS.length - 1) }, (_, i) => a * (b / a) ** (i / n)))], row = across + 1, at = new Float32Array(rings.length * row * 3), index = new Uint16Array((rings.length - 1) * across * 6); let o = 0;
+    const rings = [.0002, ...RINGS.flatMap(([a, b, n], k) => Array.from({ length: n + (k === RINGS.length - 1) }, (_, i) => a * (b / a) ** (i / n)))], row = across + 1, at = new Float32Array(rings.length * row * 3), index = new Uint16Array((rings.length - 1) * across * 6); let o = 0;
     rings.forEach((r, j) => { for (let i = 0; i < row; i++) { const a = (i / across - .5) * TAU / SLICES, k = (j * row + i) * 3; at[k] = Math.sin(a) * r; at[k + 2] = -Math.cos(a) * r; } });
     for (let j = 0; j < rings.length - 1; j++) for (let i = 0; i < across; i++) { const a = j * row + i, b = a + row; index.set([a, a + 1, b, a + 1, b + 1, b], o); o += 6; }
     const slice = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(at, 3)).setIndex(new THREE.BufferAttribute(index, 1)), material = new THREE.ShaderMaterial({ uniforms, vertexShader: VERTEX(sway), fragmentShader: brief(FRAGMENT(look, soil, sharp)) });

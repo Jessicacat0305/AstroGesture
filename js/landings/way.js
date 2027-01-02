@@ -68,11 +68,10 @@ void main(){ vec3 ray=normalize(look*vec3((gl_FragCoord.xy/size*2.-1.)*lens,-1.)
   gl_FragColor=vec4(sum,solid)*where.w; }`;
 const small = picture(1, 1, { wrapS: THREE.ClampToEdgeWrapping }), air = brush(VEIL, { lumps: { value: null }, look: { value: new THREE.Matrix3() }, sun: { value: new THREE.Vector3(0, 1, 0) }, to: { value: new THREE.Vector3() }, lit: { value: new THREE.Vector3() }, deep: { value: new THREE.Vector3() },
     lens: { value: new THREE.Vector2(1, 1) }, size: { value: new THREE.Vector2(1, 1) }, where: { value: new THREE.Vector4(1, 0, 0, 1) }, palm: { value: new THREE.Vector4() }, inside: { value: 0 }, clock: { value: 0 }, reach: { value: 40 } });
-let ready = false, started = false;
-// To be done before the first of them, bit by bit
-export function* makeWay() {
-    if (started) return; started = true; air.uniforms.lumps.value = yield* lumps(); yield mixPaint([[air, small]]); small.setSize(16, 16); dab(small, air); grade.veil.value = small.texture; ready = true;
-}
+let ready = false, steps = null, owed;
+function* make() { air.uniforms.lumps.value = yield* lumps(); yield mixPaint([[air, small]]); small.setSize(16, 16); dab(small, air); grade.veil.value = small.texture; ready = true; }
+// To be done before the first of them, bit by bit. It is the same for every place, so the next one goes on with it where you left the last. owed: what the graphics card is still busy with
+export function* makeWay() { steps ??= make(); while (!ready) { yield owed; if (!ready) owed = steps.next().value; } }
 
 const spin = new THREE.Matrix3(), turn = new THREE.Matrix4(), toSun = new THREE.Vector3(), target = new THREE.Vector3(), sized = new THREE.Vector2(), spot = new THREE.Vector3(); let seen = false;
 // Draws what there is in the air between you and the place, and says to the last pass how it glows. hand: where your hand is on screen and how much of it there is. rising: on the way up nothing burns
@@ -96,6 +95,6 @@ export function breathe(site, world, p, dt, hand, rising) {
 // Where there is no air, the last picture of the one scene melts into the other, and goes on growing as it would have
 let kept = 0;
 export function melt(p, back) {
-    const late = back ? CHANGE - p : p - CHANGE; if (late < 0) { holdPass.enabled = late > -.09; kept = now.high; return; }
+    const late = back ? CHANGE - p : p - CHANGE; if (late < 0) { holdPass.enabled = late > -.09; kept = now.high; grade.hold.value = 0; grade.grown.value = 1; return; }
     spot.copy(now.eye.position).addScaledVector(now.to, 1000).project(now.eye); grade.ahead.value.set(spot.x * .5 + .5, spot.y * .5 + .5); grade.grown.value = kept / now.high; grade.hold.value = 1 - smooth(0, .10, late);
 }

@@ -22,7 +22,7 @@ float calm(float r){ return 1.-smoothstep(.82,1.03,r); }   // and how still the 
 vec2 ring(vec2 p){ if(quake.w<=0.) return vec2(0.); float r=length(p-quake.xy), w=7.+quake.z*.035, x=(r-quake.z)/w, e=exp(-x*x*.10)*smoothstep(0.,40.,r)*quake.w; return vec2(cos(x*1.7),-sin(x*1.7)*1.7/w)*e; }
 // Near your finger everything is drawn together, as by a magnet. Where the grain that is here now would have been
 vec2 drawn(vec2 p){ vec2 o=p-pull.xy; return p+o*pull.w*.85*exp(-dot(o,o)/(pull.z*pull.z)); }
-float heightOf(vec2 p, vec4 g){ float r=length(p-spotAt.xy)/spotAt.z, deep=spotIn(r); return g.r*1.15*(1.-calm(r)*.97)-15.*deep*deep+ring(p).x*5.; }
+float heightOf(vec2 p, vec4 g){ float r=length(p-spotAt.xy)/spotAt.z, deep=spotIn(r); return g.r*.72*(1.-calm(r)*.97)-15.*deep*deep+ring(p).x*5.; }
 `;
 
 // The rows lie closer together the nearer they are to the horizon, as you see them. Each is a distance, as a share of how far away the horizon is
@@ -62,8 +62,8 @@ ${FLOOR}
 // The same picture without the corners that show when it is this close
 vec4 soft(vec2 uv){ vec2 s=uv*1024., i=floor(s-.5)+.5, f=s-i, f2=f*f, f3=f2*f, a=(1.-f)*(1.-f)*(1.-f)/6., b=(4.-6.*f2+3.*f3)/6., d=f3/6., c=1.-a-b-d, g=a+b, h=c+d; vec2 l=(i-1.+b/g)/1024., r=(i+1.+d/h)/1024.;
     return (textureLod(grains,l,0.)*g.x+textureLod(grains,vec2(r.x,l.y),0.)*h.x)*g.y+(textureLod(grains,vec2(l.x,r.y),0.)*g.x+textureLod(grains,r,0.)*h.x)*h.y; }
-// How a glowing gas looks at each heat: 0 nearly black, .5 deep orange, 1 white gold
-vec3 glow(float t){ t=max(t,0.); return vec3(1.95,.47,.018)*pow(vec3(t),vec3(1.75,3.1,5.))+vec3(.3,.50,.15)*pow(smoothstep(.62,1.3,t),1.6); }
+// How a glowing gas looks at each heat: 0 nearly black, .4 ember red, .7 orange, 1 white gold
+vec3 glow(float t){ t=max(t,0.); return vec3(1.95,.47,.018)*pow(vec3(t),vec3(1.38,3.2,5.))+vec3(.3,.50,.15)*pow(smoothstep(.62,1.3,t),1.6); }
 void main(){
     vec2 uv=drawn(vAt)/TILE; float close=max(length(dFdx(uv)),length(dFdy(uv)))*1024.;
     vec4 g=texture2D(grains,uv); if(close<.8) g=mix(soft(uv),g,smoothstep(.45,.8,close));
@@ -73,10 +73,13 @@ void main(){
     vec2 n=mix(texture2D(dust,w-way*p1*60.).rg,texture2D(dust,w+.37-way*p2*60.).gr,abs(p1*2.-1.))-.5;
     // Drawn out along the way it goes, so that it runs over the edges in fine threads
     float fray=0.; if(close<1.6){ vec2 go=-g.gb/max(length(g.gb),.35)*.0016, v=uv*3.; float f=fract(time*.6), all=0.; for(int i=0;i<7;i++){ float k=float(i)-3.-f+.5, c=exp(-k*k*.16); fray+=textureLod(dust,v+go*k*3.,0.).b*c; all+=c; } fray=(fray/all-.5)*(1.-smoothstep(.9,1.6,close))*smoothstep(0.,1.2,length(g.gb)); }
-    vec3 N=normalize(vec3(-g.g*.7,1.,-g.b*.7)*vec3(1.-calm(r),1.,1.-calm(r))); float mu=max(dot(N,V),0.);
+    vec3 N=normalize(vec3(-g.g*.45,1.,-g.b*.45)*vec3(1.-calm(r),1.,1.-calm(r))); float mu=max(dot(N,V),0.);
     // Hottest where it wells up, and cooler all the way to the edge. No two grains are equally hot, and each boils in itself
-    float lane=smoothstep(.6,3.2,g.a), well=smoothstep(1.3,-1.5,g.a), big=texture2D(dust,uv*.9+.2).r-.5, small=texture2D(grains,uv*3.+.31-way*.02).a;
-    float below=smoothstep(.35,.85,mu), t=(.34+.60*well)*(1.-lane*mix(.60,.36,below))+.034*(g.r-3.9)+big*.55-.075*smoothstep(-1.,2.6,small)*(1.-lane)+(n.x+n.y*.6)*(.12+.30*well)+fray*.9*(1.-lane*.3); t+=below*(.17*lane+.13*well); t*=.86+.14*mu; t+=.16*pow(1.-mu,3.)*(1.-lane); t*=mix(.86,1.,smoothstep(170.,800.,length(cameraPosition-vWorld)));   // the words stand on what is nearest
+    float lane=smoothstep(1.5,3.6,g.a), well=smoothstep(1.3,-1.5,g.a), big=texture2D(dust,uv*.9+.2).r-.5, small=texture2D(grains,uv*3.+.31-way*.02).a;
+    float below=smoothstep(.35,.85,mu), t=(.42+.68*well)*(1.-lane*mix(.24,.14,below))+.034*(g.r-3.9)+big*.55-.075*smoothstep(-1.,2.6,small)*(1.-lane)+(n.x+n.y*.6)*(.12+.30*well)+max(fray,-.10-.25*(1.-lane))*.45*(1.-lane*.5); t+=below*(.17*lane+.13*well);
+    // You look into the side of a grain that is turned to you, and deeper down it is hotter. So those sides glow, as they really do, and it does not look like stones with the light from above
+    vec2 to=normalize(cameraPosition.xz-vAt); t+=.20*smoothstep(.1,1.3,dot(-g.gb,to))*(1.-lane);
+    t*=.86+.14*mu; t+=.16*pow(1.-mu,3.)*(1.-lane); t*=mix(.92,1.,smoothstep(170.,800.,length(cameraPosition-vWorld)));   // the words stand on what is nearest
     // The sunspot. Magnetism lets no gas well up there, so it is dark; round it the gas can only run along the field, in hairs as long as a country and as thin as a city
     if(r<1.3){ vec2 qx=dFdx(q), qy=dFdy(q); float far=max(length(q),1.), turn=atan(q.y,q.x)*.15915494+.5+.05*r; vec2 gx=vec2((q.x*qx.y-q.y*qx.x)/far*.15915494,dot(q,qx)/spotAt.z)/far, gy=vec2((q.x*qy.y-q.y*qy.x)/far*.15915494,dot(q,qy)/spotAt.z)/far;
         const vec2 A=vec2(5.,.035), B=vec2(9.,.075), C=vec2(2.,.10); vec2 at=vec2(turn,r);

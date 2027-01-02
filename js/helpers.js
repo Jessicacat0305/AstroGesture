@@ -28,7 +28,7 @@ export function loadPicture(url, later = false) {
         return plainly(from, manager);
     };
     const inFull = () => load(url, picture => card.change(tex, picture)).catch(() => console.warn('No picture came from', url));
-    if (twice) queue.push(inFull);
+    if (twice) { queue.push(inFull); next(); }
     if (later) rest.push(inFull); else load(first, picture => { show(picture, false); picture.close(); }, THREE.DefaultLoadingManager).catch(() => {});
     return tex;
 }
