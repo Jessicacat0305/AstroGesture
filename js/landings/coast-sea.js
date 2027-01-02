@@ -17,7 +17,8 @@ const SPREAD = `precision highp sampler2D; uniform sampler2D was; uniform vec2 a
 vec4 at(ivec2 p){ return texelFetch(was,ivec2((p.x+${WIDE})%${WIDE},clamp(p.y,0,${HIGH - 1})),0); }
 void main(){ ivec2 p=ivec2(gl_FragCoord.xy); vec4 m=at(p); float round_=(at(p+ivec2(1,0)).x+at(p-ivec2(1,0)).x+at(p+ivec2(0,1)).x+at(p-ivec2(0,1)).x)*.2+(at(p+ivec2(1,1)).x+at(p-ivec2(1,1)).x+at(p+ivec2(1,-1)).x+at(p-ivec2(1,-1)).x)*.05;
   m.y=(m.y+(round_-m.x)*.62)*exp(-dt*1.5); m.x=(m.x+m.y)*exp(-dt*.5); m.z*=exp(-dt*1.15); m.w*=exp(-dt*.9);
-  if(press>0.){ vec2 o=gl_FragCoord.xy*${(TAU / WIDE).toFixed(9)}, v=b-a; o.x+=floor((a.x-o.x)/6.28318531+.5)*6.28318531; float t=clamp(dot(o-a,v)/max(dot(v,v),1e-9),0.,1.), q=length(o-a-v*t)/${WIDTH}, in_=exp(-q*q*1.6);
+  if(press>0.){ vec2 o=gl_FragCoord.xy*${(TAU / WIDE).toFixed(9)}, v=b-a; o.x+=floor((a.x-o.x)/6.28318531+.5)*6.28318531; float l=max(length(v),1e-6), s=dot(o-a,v)/l, q=length(o-a-v*clamp(s/l,0.,1.))/${WIDTH}, in_=exp(-q*q*1.6);
+    vec2 ends=tanh(clamp(vec2(s,l-s)/${(WIDTH * .4).toFixed(4)},-8.,8.)); in_*=mix(1.,.5*(ends.x+ends.y),smoothstep(.6,1.6,l/${WIDTH}));   // a quick finger goes far in one step: where two steps meet each presses half as hard, or there would be a row of beads
     m.x=mix(m.x,-press*.9,in_*.45); m.z=max(m.z,press*exp(-q*q*.9)); m.w=max(m.w,press*exp(-pow(abs(q-.9)*2.6,2.))*.9); }
   gl_FragColor=m; }`;
 export function makeWake() {
