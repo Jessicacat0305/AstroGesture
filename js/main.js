@@ -32,7 +32,7 @@ import { tryOut } from './tryout.js';
 import { closeHand } from './title.js';
 import { clamp, damp, firstPictures, loadRest, mix, reducedMotion } from './helpers.js';
 
-const LIGHT_MS = 500, LONGEST_DOWNLOAD_MS = 6000, LONGEST_WAIT_MS = 12000, IDLE_MS = 8000, TUTORIAL_DELAY_MS = INTRO_SECONDS * 900;
+const LIGHT_MS = 500, LONGEST_DOWNLOAD_MS = 6000, LONGEST_WAIT_MS = 12000, LONGEST_TRY_MS = 20000, IDLE_MS = 8000, TUTORIAL_DELAY_MS = INTRO_SECONDS * 900;
 let time = 0, grip = 0, drawn = 0;
 
 // A screen that refreshes 120 times a second is more than some computers can keep up with, and sixty even frames a second look
@@ -142,7 +142,7 @@ canGoDark(solarSystem);
 const wait = ms => new Promise(done => setTimeout(done, ms)), pictures = Promise.race([firstPictures, wait(LONGEST_DOWNLOAD_MS)]), { dataset, classList } = document.body;
 Promise.race([prepareOpening(pictures), wait(LONGEST_WAIT_MS)]).then(async () => {
     loadRest(); preloadModel(); seekStars();
-    await tryOut(() => !('asked' in dataset) && performance.now() < LONGEST_WAIT_MS);   // the title's photograph hides every hitch, so this is the time, as long as you aren't waiting for it
+    await tryOut(() => !('asked' in dataset) && performance.now() < LONGEST_TRY_MS);   // the title's photograph hides every hitch, so this is the time: up to LONGEST_TRY_MS, and for as long as you aren't waiting for it
     for (const { animationName, effect, currentTime } of $('dawn').getAnimations()) if (animationName === 'settle') renderer.domElement.animate(effect.getKeyframes(), effect.getTiming()).currentTime = currentTime;   // if the photograph is still settling, the real one settles with it
     startSound();   // most browsers keep it silent until you press something, but then it is there at once
     classList.add('ready'); drawn = performance.now(); animate(drawn);

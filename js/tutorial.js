@@ -59,7 +59,7 @@ const MOUSE = [
 
 // --- Running it ------------------------------------------------------------------------
 const landing = () => surfaceMode() === 'diving' || surfaceMode() === 'landed';
-let lessons = null, n = 0, done = 0, right = 0, time = 0, shown = 0, tipFor = 0;   // right: how many you have got right this time
+let lessons = null, n = 0, done = 0, right = 0, time = 0, shown = 0, tipFor = 0, half = 0;   // right: how many you have got right this time
 export const tutoring = () => !!lessons;
 const seen = s => { try { return (localStorage.getItem(KEY) || '').includes(s); } catch { return false; } };
 const remember = s => { try { localStorage.setItem(KEY, (localStorage.getItem(KEY) || '') + s + ' '); } catch { /* private window: it just runs again next time */ } };
@@ -130,7 +130,7 @@ onUI('select', () => { if (lessons && L.seenSelect !== undefined && state.curren
 
 export function updateTutorial(dt, t) {
     time += dt;
-    if (controls.open) document.querySelectorAll('#controls canvas').forEach(c => drawDemo(c, c.dataset.demo, time));
+    if (controls.open) { const all = document.querySelectorAll('#controls canvas'); all.forEach((c, i) => { if (all.length < 10 || i % 2 === half) drawDemo(c, c.dataset.demo, time); }); half = 1 - half; }   // ten hands are too much for one frame: every other one each time
     if (!lessons) return;
     const l = lessons[n], h = state.hand;
     if (el.dataset.source === 'hand' && h.camera !== 'on') return close();   // camera switched off part-way
